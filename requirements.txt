@@ -1,0 +1,43 @@
+# ================================
+# PREDICTOR DE MERCADO ARGENTINO
+# requirements.txt
+# ================================
+
+# === APIs y Web ===
+requests>=2.31.0
+beautifulsoup4>=4.12.0
+lxml>=5.1.0
+
+# === LLM y Embeddings ===
+# Ollama se instala por separado (ver SETUP.md)
+sentence-transformers>=2.3.0
+transformers>=4.36.0
+
+# === GPU Acceleration ===
+torch>=2.1.0
+# Para CUDA: pip install torch --index-url https://download.pytorch.org/whl/cu121
+
+# === Machine Learning ===
+xgboost>=2.0.0
+optuna>=3.5.0
+scikit-learn>=1.4.0
+scipy>=1.11.0
+
+# === Data Processing ===
+pandas>=2.1.0
+numpy>=1.24.0
+pandas-ta>=0.3.14b
+
+# === Visualization ===
+matplotlib>=3.8.0
+seaborn>=0.13.0
+Pillow>=10.1.0
+
+# === PDF Generation ===
+reportlab>=4.0.0
+markdown>=3.5.0
+
+# === Utilities ===
+python-dotenv>=1.0.0
+tqdm>=4.66.0
+pyyaml>=6.0.0

@@ -1,0 +1,55 @@
+# Entorno virtual
+venv/
+.env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pkl
+*.log
+*.sqlite3
+
+# Builds / distribución
+build/
+dist/
+*.egg-info/
+.eggs/
+*.spec
+
+# Jupyter / análisis
+.ipynb_checkpoints/
+*.ipynb
+
+# VSCode / IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# Sistemas
+.DS_Store
+Thumbs.db
+
+# Datos y outputs
+data/
+*.csv
+*.parquet
+*.xlsx
+*.json
+outputs/
+reports/
+*.pdf
+
+# Modelos pesados
+models/
+checkpoints/
+*.pt
+*.bin
+
+# CUDA / compilados
+*.obj
+*.dll
+*.exp
+*.lib
+*.pdb
