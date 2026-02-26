@@ -1,157 +1,251 @@
 """
-Metrics - Evaluación de modelos y generación de predicciones
+Metrics - Sistema completo de métricas
+Implementación COMPLETA
 """
+from sklearn.metrics import mean_squared_error, mean_absolute_error
+import xgboost as xgb
 import pandas as pd
 import numpy as np
-from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
-import logging
 from typing import Dict, Tuple
+import logging
 
 logger = logging.getLogger(__name__)
 
 
-def calculate_metrics(models: Dict, dataset: pd.DataFrame) -> Dict:
+def calculate_regression_metrics(
+    y_true: np.ndarray,
+    y_pred: np.ndarray
+) -> Dict:
     """
-    Calcular métricas de performance de los modelos
-    
-    Args:
-        models: Dict de modelos entrenados {horizon: model}
-        dataset: DataFrame con features y targets
+    Calcular métricas de regresión
     
     Returns:
-        Dict con métricas por horizonte
+        Dict con RMSE, MAE, MAPE
     """
-    logger.info("Calculando metricas de modelos...")
+    # RMSE
+    rmse = np.sqrt(mean_squared_error(y_true, y_pred))
     
-    metrics = {}
-    horizons = {'2w': 'target_2w', '1m': 'target_1m', '6m': 'target_6m'}
+    # MAE
+    mae = mean_absolute_error(y_true, y_pred)
     
-    for horizon, target_col in horizons.items():
-        if horizon not in models:
-            continue
-        
-        model = models[horizon]
-        
-        # Preparar datos
-        feature_cols = [col for col in dataset.columns 
-                       if col not in ['ticker', 'nombre', 'date', 'target_2w', 'target_1m', 'target_6m']
-                       and dataset[col].dtype in [np.float64, np.int64]]
-        
-        X = dataset[feature_cols].fillna(0)
-        y_true = dataset[target_col].fillna(0)
-        
-        # Predecir
-        y_pred = model.predict(X)
-        
-        # Calcular métricas
-        rmse = np.sqrt(mean_squared_error(y_true, y_pred))
-        mae = mean_absolute_error(y_true, y_pred)
-        r2 = r2_score(y_true, y_pred)
-        
-        # Accuracy direccional
-        direction_true = np.sign(y_true)
-        direction_pred = np.sign(y_pred)
-        direction_acc = np.mean(direction_true == direction_pred)
-        
-        metrics[horizon] = {
-            'rmse': float(rmse),
-            'mae': float(mae),
-            'r2': float(r2),
-            'direction_accuracy': float(direction_acc),
-            'n_samples': len(y_true)
-        }
-        
-        logger.info(f"{horizon}: RMSE={rmse:.6f}, MAE={mae:.6f}, R2={r2:.4f}, Dir Acc={direction_acc:.2%}")
+    # MAPE (Mean Absolute Percentage Error)
+    # Evitar división por cero
+    mask = y_true != 0
+    if mask.sum() > 0:
+        mape = np.mean(np.abs((y_true[mask] - y_pred[mask]) / y_true[mask])) * 100
+    else:
+        mape = np.nan
     
-    return metrics
+    return {
+        'rmse': rmse,
+        'mae': mae,
+        'mape': mape
+    }
 
 
-def evaluate_and_predict(dataset: pd.DataFrame, trainer, 
-                        companies: list) -> Tuple[Dict, pd.DataFrame]:
+def calculate_direction_metrics(
+    y_true: np.ndarray,
+    y_pred: np.ndarray
+) -> Dict:
     """
-    Evaluar modelos y generar predicciones para empresas
-    
-    Args:
-        dataset: DataFrame con features
-        trainer: ModelTrainer con modelos entrenados
-        companies: Lista de empresas
+    Calcular métricas de direccionalidad
     
     Returns:
-        (metrics, predictions_df)
+        Dict con accuracy, precision, recall, F1
     """
-    logger.info("="*60)
-    logger.info("FASE 5: EVALUACION Y PREDICCION")
-    logger.info("="*60)
+    # Convertir a clases binarias (sube=1, baja=0)
+    y_true_binary = (y_true > 0).astype(int)
+    y_pred_binary = (y_pred > 0).astype(int)
     
-    # Calcular métricas
-    metrics = calculate_metrics(trainer.models, dataset)
+    # Accuracy
+    accuracy = (y_true_binary == y_pred_binary).sum() / len(y_true) * 100
     
-    # Generar predicciones para última observación de cada empresa
-    logger.info("\nGenerando predicciones para cada empresa...")
+    # Precision alcista (de las que predije "sube", cuántas subieron)
+    pred_up = y_pred_binary == 1
+    if pred_up.sum() > 0:
+        precision_up = (y_true_binary[pred_up] == 1).sum() / pred_up.sum() * 100
+    else:
+        precision_up = 0
     
-    predictions = []
+    # Recall alcista (de las que subieron, cuántas predije)
+    true_up = y_true_binary == 1
+    if true_up.sum() > 0:
+        recall_up = (y_pred_binary[true_up] == 1).sum() / true_up.sum() * 100
+    else:
+        recall_up = 0
     
-    for company in companies:
-        ticker = company['ticker']
+    # F1-score alcista
+    if precision_up + recall_up > 0:
+        f1_up = 2 * (precision_up * recall_up) / (precision_up + recall_up)
+    else:
+        f1_up = 0
+    
+    # Precision bajista
+    pred_down = y_pred_binary == 0
+    if pred_down.sum() > 0:
+        precision_down = (y_true_binary[pred_down] == 0).sum() / pred_down.sum() * 100
+    else:
+        precision_down = 0
+    
+    # Recall bajista
+    true_down = y_true_binary == 0
+    if true_down.sum() > 0:
+        recall_down = (y_pred_binary[true_down] == 0).sum() / true_down.sum() * 100
+    else:
+        recall_down = 0
+    
+    # F1-score bajista
+    if precision_down + recall_down > 0:
+        f1_down = 2 * (precision_down * recall_down) / (precision_down + recall_down)
+    else:
+        f1_down = 0
+    
+    return {
+        'accuracy': accuracy,
+        'precision_alcista': precision_up,
+        'recall_alcista': recall_up,
+        'f1_alcista': f1_up,
+        'precision_bajista': precision_down,
+        'recall_bajista': recall_down,
+        'f1_bajista': f1_down
+    }
+
+
+def calculate_trading_metrics(
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+    risk_free_rate: float = 0.0
+) -> Dict:
+    """
+    Calcular métricas de trading simulado
+    
+    Returns:
+        Dict con Sharpe, max_drawdown, win_rate
+    """
+    # Estrategia simple: invertir según dirección predicha
+    # Si predigo +5%, voy largo; si predigo -5%, voy corto
+    
+    # Retornos de la estrategia
+    strategy_returns = np.where(y_pred > 0, y_true, -y_true)
+    
+    # Retorno acumulado
+    cumulative_return = np.prod(1 + strategy_returns) - 1
+    
+    # Sharpe ratio
+    if len(strategy_returns) > 1:
+        avg_return = np.mean(strategy_returns)
+        std_return = np.std(strategy_returns)
+        if std_return > 0:
+            sharpe = (avg_return - risk_free_rate) / std_return * np.sqrt(252)  # Anualizado
+        else:
+            sharpe = 0
+    else:
+        sharpe = 0
+    
+    # Max drawdown
+    cumulative = np.cumprod(1 + strategy_returns)
+    running_max = np.maximum.accumulate(cumulative)
+    drawdown = (cumulative - running_max) / running_max
+    max_drawdown = np.min(drawdown) * 100
+    
+    # Win rate
+    wins = (strategy_returns > 0).sum()
+    win_rate = wins / len(strategy_returns) * 100 if len(strategy_returns) > 0 else 0
+    
+    return {
+        'cumulative_return': cumulative_return * 100,
+        'sharpe_ratio': sharpe,
+        'max_drawdown': max_drawdown,
+        'win_rate': win_rate
+    }
+
+
+def calculate_metrics(
+    models: Dict[str, xgb.XGBRegressor],
+    dataset: pd.DataFrame
+) -> Dict[str, Dict]:
+    """
+    Calcular todas las métricas para cada horizonte
+    
+    Returns:
+        Dict {horizon: {todas_las_metricas}}
+    """
+    logger.info("Calculando métricas de performance...")
+    
+    # Preparar features
+    exclude_cols = ['date', 'ticker', 'target_2w', 'target_1m', 'target_6m']
+    feature_cols = [col for col in dataset.columns if col not in exclude_cols]
+    
+    all_metrics = {}
+    
+    for horizon in ['2w', '1m', '6m']:
+        target_col = f'target_{horizon}'
         
-        # Filtrar datos de esta empresa
-        company_data = dataset[dataset['ticker'] == ticker]
+        # Filtrar datos válidos
+        mask = dataset[target_col].notna()
+        X = dataset.loc[mask, feature_cols].fillna(0)
+        X = X.replace([np.inf, -np.inf], [1e6, -1e6])
+        y_true = dataset.loc[mask, target_col].values
         
-        if len(company_data) == 0:
-            logger.warning(f"{ticker}: sin datos para predecir")
-            continue
+        # Predicciones
+        y_pred = models[horizon].predict(X)
         
-        # Usar última fila (más reciente)
-        latest_data = company_data.iloc[-1:]
+        # Calcular todas las métricas
+        metrics = {}
         
-        # Preparar features
-        feature_cols = [col for col in dataset.columns 
-                       if col not in ['ticker', 'nombre', 'date', 'target_2w', 'target_1m', 'target_6m']
-                       and dataset[col].dtype in [np.float64, np.int64]]
+        # Regresión
+        reg_metrics = calculate_regression_metrics(y_true, y_pred)
+        metrics.update(reg_metrics)
         
-        X = latest_data[feature_cols].fillna(0)
+        # Direccionalidad
+        dir_metrics = calculate_direction_metrics(y_true, y_pred)
+        metrics.update(dir_metrics)
         
-        # Predecir para cada horizonte
-        pred_row = {
-            'ticker': ticker,
-            'nombre': company['nombre'],
-            'precio_actual': float(latest_data['close'].iloc[0])
-        }
+        # Trading
+        trade_metrics = calculate_trading_metrics(y_true, y_pred)
+        metrics.update(trade_metrics)
         
-        for horizon in ['2w', '1m', '6m']:
-            if horizon in trainer.models:
-                model = trainer.models[horizon]
-                pred = model.predict(X)[0]
-                pred_row[f'pred_{horizon}'] = float(pred)
-                
-                # Calcular precio objetivo
-                target_price = pred_row['precio_actual'] * (1 + pred)
-                pred_row[f'target_price_{horizon}'] = float(target_price)
-                
-                # Probabilidad alcista/bajista (simplificado)
-                if pred > 0.02:
-                    pred_row[f'outlook_{horizon}'] = 'alcista'
-                    pred_row[f'prob_{horizon}'] = min(0.5 + pred * 5, 0.95)
-                elif pred < -0.01:
-                    pred_row[f'outlook_{horizon}'] = 'bajista'
-                    pred_row[f'prob_{horizon}'] = min(0.5 - pred * 5, 0.95)
-                else:
-                    pred_row[f'outlook_{horizon}'] = 'neutral'
-                    pred_row[f'prob_{horizon}'] = 0.5
+        # Metadata
+        metrics['n_samples'] = len(y_true)
         
-        predictions.append(pred_row)
+        all_metrics[horizon] = metrics
+        
+        # Log principal
+        logger.info(
+            f"  {horizon}: "
+            f"Accuracy={metrics['accuracy']:.1f}% | "
+            f"MAPE={metrics['mape']:.1f}% | "
+            f"Sharpe={metrics['sharpe_ratio']:.2f}"
+        )
     
-    # Convertir a DataFrame
-    predictions_df = pd.DataFrame(predictions)
+    logger.info("✓ Métricas calculadas")
     
-    # Ordenar por predicción 2w descendente
-    predictions_df = predictions_df.sort_values('pred_2w', ascending=False)
+    return all_metrics
+
+
+if __name__ == "__main__":
+    # Test
+    import logging
+    logging.basicConfig(level=logging.INFO)
     
-    logger.info(f"\nPredicciones generadas para {len(predictions_df)} empresas")
-    logger.info(f"Top 3 oportunidades (2 semanas):")
-    for i, row in predictions_df.head(3).iterrows():
-        logger.info(f"  {row['ticker']}: {row['pred_2w']*100:+.2f}% - {row['outlook_2w']}")
+    # Datos sintéticos
+    y_true = np.array([0.05, -0.03, 0.08, -0.02, 0.04] * 20)
+    y_pred = y_true + np.random.randn(100) * 0.02
     
-    logger.info("\nFASE 5 COMPLETADA")
+    reg = calculate_regression_metrics(y_true, y_pred)
+    dir_m = calculate_direction_metrics(y_true, y_pred)
+    trade = calculate_trading_metrics(y_true, y_pred)
     
-    return metrics, predictions_df
+    print("\n✓ Métricas de regresión:")
+    print(f"  RMSE: {reg['rmse']:.4f}")
+    print(f"  MAE: {reg['mae']:.4f}")
+    print(f"  MAPE: {reg['mape']:.2f}%")
+    
+    print("\n✓ Métricas de direccionalidad:")
+    print(f"  Accuracy: {dir_m['accuracy']:.1f}%")
+    print(f"  Precision alcista: {dir_m['precision_alcista']:.1f}%")
+    print(f"  F1 alcista: {dir_m['f1_alcista']:.1f}%")
+    
+    print("\n✓ Métricas de trading:")
+    print(f"  Sharpe: {trade['sharpe_ratio']:.2f}")
+    print(f"  Win rate: {trade['win_rate']:.1f}%")

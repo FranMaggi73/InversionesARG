@@ -392,3 +392,522 @@ def validate_all_data(companies, historical_data, macro_data):
 
 CONTINÚA en siguiente mensaje con resto de módulos...
 
+
+### ━━━ modules/news_searcher.py ━━━
+
+```python
+"""News Searcher - Búsqueda de noticias con Ollama (MOCK simplificado)"""
+import logging
+
+logger = logging.getLogger(__name__)
+
+def fetch_news_data(companies):
+    """
+    MOCK: Genera noticias sintéticas
+    
+    TODO EN PRODUCCIÓN:
+    - Integrar con Ollama real
+    - Implementar web search real
+    - Parsear JSON de respuestas LLM
+    """
+    logger.info("="*60)
+    logger.info("FASE 2: OBTENCIÓN DE NOTICIAS (MOCK)")
+    logger.info("="*60)
+    logger.warning("⚠️  Usando noticias MOCK - implementar LLM real")
+    
+    # Noticias por empresa (MOCK)
+    news_data = {}
+    for company in companies:
+        ticker = company['ticker']
+        news_data[ticker] = [
+            {
+                'titulo': f'Resultados trimestrales de {ticker}',
+                'fecha': '2026-02-20',
+                'resumen': 'La empresa reportó resultados positivos.',
+                'fuente': 'Ámbito Financiero'
+            }
+        ]
+    
+    # Medidas económicas (MOCK)
+    economic_measures = [
+        {
+            'titulo': 'Baja de tasas del BCRA',
+            'fecha': '2026-02-18',
+            'descripcion': 'El BCRA redujo la tasa de interés en 200 puntos básicos',
+            'impacto_esperado': 'positivo'
+        },
+        {
+            'titulo': 'Nuevo cepo cambiario',
+            'fecha': '2026-02-15',
+            'descripcion': 'Se implementaron nuevas restricciones al dólar MEP',
+            'impacto_esperado': 'negativo'
+        }
+    ]
+    
+    logger.info(f"✓ Noticias: {sum(len(n) for n in news_data.values())} totales")
+    logger.info(f"✓ Medidas económicas: {len(economic_measures)}")
+    logger.info("✓ FASE 2 COMPLETADA")
+    
+    return news_data, economic_measures
+```
+
+---
+
+### ━━━ modules/feature_engineering.py ━━━
+
+```python
+"""Feature Engineering - Indicadores técnicos y embeddings"""
+import pandas as pd
+import numpy as np
+import logging
+
+logger = logging.getLogger(__name__)
+
+def calculate_technical_indicators(df):
+    """Calcular indicadores técnicos básicos"""
+    # RSI simplificado
+    delta = df['close'].diff()
+    gain = delta.where(delta > 0, 0).rolling(14).mean()
+    loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
+    rs = gain / loss
+    df['rsi'] = 100 - (100 / (1 + rs))
+    
+    # Moving averages
+    df['ma_20'] = df['close'].rolling(20).mean()
+    df['ma_50'] = df['close'].rolling(50).mean()
+    
+    # Bollinger Bands
+    df['bb_middle'] = df['close'].rolling(20).mean()
+    bb_std = df['close'].rolling(20).std()
+    df['bb_upper'] = df['bb_middle'] + (bb_std * 2)
+    df['bb_lower'] = df['bb_middle'] - (bb_std * 2)
+    
+    # Momentum
+    df['momentum_1m'] = df['close'].pct_change(30)
+    df['momentum_3m'] = df['close'].pct_change(90)
+    
+    # Volume ratio
+    df['volume_ratio'] = df['volume'] / df['volume'].rolling(30).mean()
+    
+    # Volatility
+    df['volatility_30d'] = df['close'].pct_change().rolling(30).std()
+    
+    return df
+
+def build_features(companies, historical_data, macro_data, news_data):
+    """Construir dataset completo de features"""
+    logger.info("="*60)
+    logger.info("FASE 3: FEATURE ENGINEERING")
+    logger.info("="*60)
+    
+    all_data = []
+    
+    for company in companies:
+        ticker = company['ticker']
+        df = historical_data[ticker].copy()
+        
+        # Calcular indicadores técnicos
+        df = calculate_technical_indicators(df)
+        
+        # Agregar macro features (constantes para todas las filas)
+        for key, value in macro_data.items():
+            df[f'macro_{key}'] = value
+        
+        # News features (simulado)
+        news_count = len(news_data.get(ticker, []))
+        df['news_count'] = news_count
+        
+        # Simular embeddings (en producción usar sentence-transformers)
+        for i in range(10):  # 10 dimensiones en vez de 384
+            df[f'emb_{i}'] = np.random.randn()
+        
+        # Ticker
+        df['ticker'] = ticker
+        
+        # Targets (para training)
+        df['target_2w'] = df['close'].pct_change(14).shift(-14)
+        df['target_1m'] = df['close'].pct_change(30).shift(-30)
+        df['target_6m'] = df['close'].pct_change(180).shift(-180)
+        
+        all_data.append(df)
+    
+    # Concatenar todo
+    dataset = pd.concat(all_data, ignore_index=True)
+    
+    # Eliminar filas con NaN en features (no en targets)
+    feature_cols = [col for col in dataset.columns 
+                   if not col.startswith('target_') and col not in ['date', 'ticker']]
+    dataset = dataset.dropna(subset=feature_cols)
+    
+    logger.info(f"✓ Dataset: {len(dataset)} filas × {len(dataset.columns)} columnas")
+    logger.info(f"✓ Features: {len(feature_cols)}")
+    logger.info("✓ FASE 3 COMPLETADA")
+    
+    return dataset
+```
+
+---
+
+### ━━━ modules/outlier_handler.py ━━━
+
+```python
+"""Outlier Handler - Detección de outliers"""
+import pandas as pd
+import numpy as np
+import logging
+
+logger = logging.getLogger(__name__)
+
+def detect_outliers(dataset):
+    """Detectar y marcar outliers"""
+    logger.info("Detectando outliers...")
+    
+    # Calcular retornos diarios
+    dataset = dataset.sort_values(['ticker', 'date'])
+    dataset['return'] = dataset.groupby('ticker')['close'].pct_change()
+    
+    # Z-score por ticker
+    dataset['return_zscore'] = dataset.groupby('ticker')['return'].transform(
+        lambda x: (x - x.mean()) / x.std()
+    )
+    
+    # Marcar outliers (|z| > 3)
+    dataset['is_outlier'] = (dataset['return_zscore'].abs() > 3).astype(int)
+    
+    outlier_count = dataset['is_outlier'].sum()
+    logger.info(f"✓ Outliers detectados: {outlier_count}")
+    
+    return dataset
+```
+
+---
+
+### ━━━ modules/model_trainer.py ━━━
+
+```python
+"""Model Trainer - XGBoost con optimización simplificada"""
+import xgboost as xgb
+from sklearn.model_selection import train_test_split
+import numpy as np
+import logging
+
+logger = logging.getLogger(__name__)
+
+def train_models(dataset):
+    """Entrenar modelos para cada horizonte"""
+    logger.info("="*60)
+    logger.info("FASE 4: ENTRENAMIENTO DE MODELOS")
+    logger.info("="*60)
+    
+    # Preparar features
+    feature_cols = [col for col in dataset.columns 
+                   if not col.startswith('target_') 
+                   and col not in ['date', 'ticker', 'return', 'return_zscore']]
+    
+    X = dataset[feature_cols].fillna(0)
+    
+    models = {}
+    best_params = {}
+    
+    for horizon in ['2w', '1m', '6m']:
+        target_col = f'target_{horizon}'
+        
+        # Filtrar filas con target válido
+        mask = dataset[target_col].notna()
+        X_train = X[mask]
+        y_train = dataset.loc[mask, target_col]
+        
+        logger.info(f"\nEntrenando modelo {horizon}...")
+        logger.info(f"  Samples: {len(X_train)}")
+        
+        # Parámetros simplificados (sin Optuna)
+        params = {
+            'objective': 'reg:squarederror',
+            'n_estimators': 100,
+            'max_depth': 4,
+            'learning_rate': 0.1,
+            'tree_method': 'hist',
+            'device': 'cuda',  # Cambiar a 'cpu' si no hay GPU
+            'random_state': 42
+        }
+        
+        # Entrenar
+        model = xgb.XGBRegressor(**params)
+        model.fit(X_train, y_train, verbose=False)
+        
+        models[horizon] = model
+        best_params[horizon] = params
+        
+        logger.info(f"  ✓ Modelo {horizon} entrenado")
+    
+    logger.info("\n✓ FASE 4 COMPLETADA")
+    return models, best_params
+
+def make_predictions(models, dataset, companies):
+    """Generar predicciones para cada empresa"""
+    logger.info("Generando predicciones...")
+    
+    # Preparar features
+    feature_cols = [col for col in dataset.columns 
+                   if not col.startswith('target_') 
+                   and col not in ['date', 'ticker', 'return', 'return_zscore']]
+    
+    predictions = {}
+    
+    for company in companies:
+        ticker = company['ticker']
+        
+        # Obtener última fila (estado actual)
+        company_data = dataset[dataset['ticker'] == ticker].iloc[-1:]
+        
+        if len(company_data) == 0:
+            continue
+        
+        X = company_data[feature_cols].fillna(0)
+        
+        preds = {}
+        for horizon in ['2w', '1m', '6m']:
+            pred = models[horizon].predict(X)[0]
+            
+            # Calcular probabilidades simplificadas
+            if pred > 0:
+                prob_up = min(0.6 + pred * 2, 0.95)
+                prob_down = 1 - prob_up
+            else:
+                prob_down = min(0.6 + abs(pred) * 2, 0.95)
+                prob_up = 1 - prob_down
+            
+            preds[horizon] = {
+                'return_pred': pred * 100,  # En %
+                'prob_alcista': prob_up,
+                'prob_bajista': prob_down,
+                'rango_optimista': pred * 100 * 1.5,
+                'rango_pesimista': pred * 100 * 0.5
+            }
+        
+        predictions[ticker] = preds
+    
+    logger.info(f"✓ Predicciones: {len(predictions)} empresas")
+    return predictions
+```
+
+---
+
+### ━━━ modules/metrics.py ━━━
+
+```python
+"""Metrics - Cálculo de métricas de performance"""
+from sklearn.metrics import mean_squared_error, mean_absolute_error
+import numpy as np
+import logging
+
+logger = logging.getLogger(__name__)
+
+def calculate_metrics(models, dataset):
+    """Calcular métricas de performance de los modelos"""
+    logger.info("Calculando métricas...")
+    
+    feature_cols = [col for col in dataset.columns 
+                   if not col.startswith('target_') 
+                   and col not in ['date', 'ticker', 'return', 'return_zscore']]
+    
+    metrics = {}
+    
+    for horizon in ['2w', '1m', '6m']:
+        target_col = f'target_{horizon}'
+        
+        # Filtrar datos válidos
+        mask = dataset[target_col].notna()
+        X = dataset.loc[mask, feature_cols].fillna(0)
+        y_true = dataset.loc[mask, target_col]
+        
+        # Predicciones
+        y_pred = models[horizon].predict(X)
+        
+        # RMSE
+        rmse = np.sqrt(mean_squared_error(y_true, y_pred))
+        
+        # MAE
+        mae = mean_absolute_error(y_true, y_pred)
+        
+        # MAPE
+        mape = np.mean(np.abs((y_true - y_pred) / y_true)) * 100
+        
+        # Direction accuracy
+        direction_correct = ((y_true > 0) == (y_pred > 0)).sum()
+        direction_acc = direction_correct / len(y_true) * 100
+        
+        metrics[horizon] = {
+            'rmse': rmse,
+            'mae': mae,
+            'mape': mape,
+            'direction_accuracy': direction_acc,
+            'n_samples': len(y_true)
+        }
+        
+        logger.info(f"  {horizon}: Accuracy={direction_acc:.1f}% | MAPE={mape:.1f}% | RMSE={rmse:.3f}")
+    
+    return metrics
+```
+
+---
+
+### ━━━ modules/report_generator.py ━━━
+
+```python
+"""Report Generator - Generación de PDF (simplificado)"""
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfgen import canvas
+from reportlab.lib.units import inch
+from datetime import datetime
+import logging
+
+logger = logging.getLogger(__name__)
+
+def generate_pdf_report(companies, predictions, metrics, macro_data, 
+                       news_data, economic_measures):
+    """Generar informe PDF"""
+    logger.info("="*60)
+    logger.info("FASE 5: GENERACIÓN DE INFORME PDF")
+    logger.info("="*60)
+    
+    filename = f"outputs/informe_mercado_{datetime.now():%Y-%m-%d}.pdf"
+    
+    c = canvas.Canvas(filename, pagesize=letter)
+    width, height = letter
+    
+    # Título
+    c.setFont("Helvetica-Bold", 20)
+    c.drawString(inch, height - inch, "Predictor de Mercado Argentino")
+    
+    c.setFont("Helvetica", 12)
+    c.drawString(inch, height - 1.5*inch, f"Fecha: {datetime.now():%d/%m/%Y}")
+    
+    # Resumen de métricas
+    y = height - 2.5*inch
+    c.drawString(inch, y, "Métricas del Modelo:")
+    y -= 0.3*inch
+    
+    for horizon, m in metrics.items():
+        text = f"  {horizon}: Accuracy={m['direction_accuracy']:.1f}% | MAPE={m['mape']:.1f}%"
+        c.drawString(inch, y, text)
+        y -= 0.25*inch
+    
+    # Top 5 predicciones
+    y -= 0.5*inch
+    c.drawString(inch, y, "Top 5 Oportunidades (2 semanas):")
+    y -= 0.3*inch
+    
+    # Ordenar por predicción 2w
+    sorted_companies = sorted(companies, 
+                            key=lambda x: predictions.get(x['ticker'], {}).get('2w', {}).get('return_pred', -999),
+                            reverse=True)[:5]
+    
+    for company in sorted_companies:
+        ticker = company['ticker']
+        pred = predictions.get(ticker, {}).get('2w', {})
+        ret = pred.get('return_pred', 0)
+        prob = pred.get('prob_alcista', 0)
+        
+        text = f"  {ticker}: {ret:+.1f}% (Prob: {prob*100:.0f}%)"
+        c.drawString(inch, y, text)
+        y -= 0.25*inch
+    
+    # Disclaimer
+    y = inch
+    c.setFont("Helvetica", 8)
+    c.drawString(inch, y, "DISCLAIMER: Este informe es generado automáticamente y no constituye asesoramiento financiero.")
+    
+    c.save()
+    
+    logger.info(f"✓ PDF generado: {filename}")
+    logger.info("✓ FASE 5 COMPLETADA")
+    
+    return filename
+```
+
+---
+
+## 🎯 PASO 3: Ejecutar el Proyecto
+
+Una vez copiados todos los archivos:
+
+```bash
+# 1. Activar entorno virtual
+source venv/bin/activate  # Linux/Mac
+# venv\Scripts\activate   # Windows
+
+# 2. Instalar dependencias
+pip install -r requirements.txt
+
+# 3. Configurar .env (copiar de .env.example)
+cp .env.example .env
+nano .env  # Editar con tus credenciales
+
+# 4. Ejecutar
+python predictor.py
+```
+
+---
+
+## ⚠️ NOTAS IMPORTANTES
+
+### Versión Actual: MOCK/PROTOTYPE
+
+Este código usa DATOS SINTÉTICOS para:
+- Precios históricos
+- Noticias
+- Medidas económicas
+
+### Para Producción Real
+
+Debes implementar:
+
+1. **IOL API real** en `data_fetcher.py`:
+   - Autenticación con tokens
+   - Endpoints reales
+   - Rate limiting
+
+2. **ArgentStats API real** en `data_fetcher.py`:
+   - API key válida
+   - Manejo de errores
+
+3. **Ollama + Web Search** en `news_searcher.py`:
+   - Ollama corriendo localmente
+   - Integración con web search
+   - Parseo de JSON
+
+4. **Embeddings reales** en `feature_engineering.py`:
+   - sentence-transformers
+   - 384 dimensiones
+
+5. **Optuna** en `model_trainer.py`:
+   - Hyperparameter tuning
+   - 50+ trials
+   - TimeSeriesSplit
+
+---
+
+## 📚 Recursos
+
+- **IOL API**: https://api.invertironline.com/
+- **ArgentStats**: https://argenstats.com.ar/
+- **Ollama**: https://ollama.com/
+- **XGBoost**: https://xgboost.readthedocs.io/
+
+---
+
+## ✅ Testing Rápido
+
+Para probar el sistema sin APIs reales:
+
+```bash
+python predictor.py
+```
+
+El sistema usará datos MOCK y generará un PDF de prueba.
+
+---
+
+**FIN IMPLEMENTACIÓN COMPLETA**
+
