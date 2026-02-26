@@ -1,11 +1,11 @@
 """
 Model Trainer - XGBoost con Optuna hyperparameter tuning
-Implementación COMPLETA
+Implementación COMPLETA (con filtrado de columnas no numéricas)
 """
 import xgboost as xgb
 import optuna
 from sklearn.model_selection import TimeSeriesSplit
-from sklearn.metrics import mean_squared_error, accuracy_score
+from sklearn.metrics import mean_squared_error
 import pandas as pd
 import numpy as np
 from typing import Dict, Tuple, List
@@ -22,8 +22,8 @@ class ModelTrainer:
     def __init__(self, n_trials: int = 50, use_gpu: bool = True):
         self.n_trials = n_trials
         self.device = 'cuda' if use_gpu else 'cpu'
-        self.best_params = {}
-        self.models = {}
+        self.best_params: Dict[str, Dict] = {}
+        self.models: Dict[str, xgb.XGBRegressor] = {}
     
     def _prepare_data(
         self,
@@ -34,7 +34,7 @@ class ModelTrainer:
         Preparar datos para training
         
         Returns:
-            X: Features
+            X: Features (solo numéricas)
             y: Target
         """
         # Columnas de features (excluir targets, metadata)
@@ -48,11 +48,22 @@ class ModelTrainer:
         X = dataset.loc[mask, feature_cols].copy()
         y = dataset.loc[mask, target_col].copy()
         
+        # CRÍTICO: Eliminar columnas no numéricas (strings, fechas, etc.)
+        # XGBoost solo acepta int, float, bool o category
+        non_numeric_cols = X.select_dtypes(include=['object', 'datetime']).columns.tolist()
+        
+        if non_numeric_cols:
+            logger.warning(f"  Eliminando {len(non_numeric_cols)} columnas no numéricas: {non_numeric_cols}")
+            X = X.drop(columns=non_numeric_cols)
+        
         # Fill NaN en features con 0
         X = X.fillna(0)
         
         # Reemplazar inf con valores grandes
         X = X.replace([np.inf, -np.inf], [1e6, -1e6])
+        
+        # Asegurar que todo es numérico
+        X = X.select_dtypes(include=[np.number])
         
         return X, y
     
@@ -118,7 +129,8 @@ class ModelTrainer:
         
         combined_score = 0.6 * avg_rmse + 0.4 * (1 - avg_direction)
         
-        return combined_score
+        # Convertir explícitamente a float nativo de Python
+        return float(combined_score)
     
     def optimize_hyperparameters(
         self,
@@ -210,6 +222,11 @@ def train_models(
         X, y = trainer._prepare_data(dataset, horizon)
         logger.info(f"  Samples: {len(X)} | Features: {len(X.columns)}")
         
+        # Skip si no hay datos suficientes
+        if len(X) == 0:
+            logger.warning(f"  ⚠️  Sin datos para {horizon}, saltando...")
+            continue
+        
         # Optimizar hiperparámetros
         params = trainer.optimize_hyperparameters(X, y, horizon)
         best_params[horizon] = params
@@ -238,9 +255,12 @@ def make_predictions(
     """
     logger.info("Generando predicciones...")
     
-    # Preparar features
+    # Preparar features (excluir targets y metadata)
     exclude_cols = ['date', 'ticker', 'target_2w', 'target_1m', 'target_6m']
     feature_cols = [col for col in dataset.columns if col not in exclude_cols]
+    
+    # Filtrar columnas no numéricas
+    numeric_cols = dataset[feature_cols].select_dtypes(include=[np.number]).columns.tolist()
     
     predictions = {}
     
@@ -254,12 +274,17 @@ def make_predictions(
             logger.warning(f"  Sin datos para {ticker}")
             continue
         
-        X = company_data[feature_cols].fillna(0)
+        X = company_data[numeric_cols].fillna(0)
         X = X.replace([np.inf, -np.inf], [1e6, -1e6])
         
         preds = {}
         for horizon in ['2w', '1m', '6m']:
-            pred = models[horizon].predict(X)[0]
+            # Skip si el modelo no existe
+            if horizon not in models:
+                continue
+            
+            pred_array = models[horizon].predict(X)
+            pred = float(pred_array[0])  # Convertir a float nativo
             
             # Probabilidades simplificadas
             if pred > 0:
@@ -292,6 +317,5 @@ if __name__ == "__main__":
     import logging
     logging.basicConfig(level=logging.INFO)
     
-    # Test rápido (sin Optuna)
     print("Test de model_trainer...")
     print("Para test completo, usar desde predictor.py")
