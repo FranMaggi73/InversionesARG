@@ -26,7 +26,7 @@ scipy>=1.11.0
 # === Data Processing ===
 pandas>=2.1.0
 numpy>=1.24.0
-pandas-ta>=0.3.14b
+#pandas-ta>=0.3.14b
 
 # === Visualization ===
 matplotlib>=3.8.0

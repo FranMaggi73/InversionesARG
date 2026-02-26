@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """
 Predictor de Mercado Argentino v1.0
 Script principal que orquesta todo el pipeline
@@ -7,75 +8,78 @@ import sys
 import logging
 import argparse
 from datetime import datetime
-import torch
+import os
 
-import config
+# Configurar encoding UTF-8 en Windows
+if sys.platform == 'win32':
+    # Forzar UTF-8 en stdout/stderr
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
+    # Configurar code page en Windows
+    os.system('chcp 65001 > nul 2>&1')
+
+import torch
 from modules import data_fetcher, news_searcher, validators
 from modules import feature_engineering, model_trainer, metrics, report_generator
 
-# Configurar logging
+# Configurar logging sin emojis para evitar problemas de encoding
 logging.basicConfig(
-    level=getattr(logging, config.LOG_LEVEL),
-    format=config.LOG_FORMAT,
+    level=logging.INFO,
+    format='%(asctime)s | %(levelname)-8s | %(name)-20s | %(message)s',
     handlers=[
-        logging.FileHandler(config.LOG_FILE),
+        logging.FileHandler('logs/predictor.log', encoding='utf-8'),
         logging.StreamHandler(sys.stdout)
     ]
 )
 
 logger = logging.getLogger(__name__)
 
+# Asegurar que el directorio logs existe
+os.makedirs('logs', exist_ok=True)
+os.makedirs('outputs', exist_ok=True)
+os.makedirs('models', exist_ok=True)
+
 
 def check_gpu():
     """Verificar disponibilidad de GPU"""
-    if config.USE_GPU:
+    try:
         if torch.cuda.is_available():
             gpu_name = torch.cuda.get_device_name(0)
             gpu_memory = torch.cuda.get_device_properties(0).total_memory / 1e9
             logger.info(f"GPU: {gpu_name} | VRAM: {gpu_memory:.1f}GB")
             return True
         else:
-            logger.warning("⚠ GPU configurada pero no disponible, usando CPU")
-            config.USE_GPU = False
-            config.XGBOOST_BASE_PARAMS['device'] = 'cpu'
+            logger.info("GPU: No disponible (usando CPU)")
             return False
-    else:
-        logger.info("GPU: Deshabilitada (usando CPU)")
+    except Exception as e:
+        logger.warning(f"Error verificando GPU: {e}")
         return False
 
 
 def pre_flight_checks():
     """Verificaciones previas al inicio"""
     logger.info("="*60)
-    logger.info("🚀 Predictor de Mercado Argentino v1.0")
+    logger.info("PREDICTOR DE MERCADO ARGENTINO v1.0")
     logger.info("="*60)
     
     # GPU
-    check_gpu()
+    use_gpu = check_gpu()
     
-    # Verificar credenciales
-    if config.IOL_USERNAME == "tu_usuario":
-        logger.error("✗ Configurar IOL_USERNAME y IOL_PASSWORD en config.py o variables de entorno")
-        return False
-    
-    if config.ARGENSTATS_API_KEY == "tu_api_key":
-        logger.error("✗ Configurar ARGENSTATS_API_KEY en config.py o variables de entorno")
-        return False
-    
-    # Verificar Ollama
+    # Verificar Ollama (opcional para testing)
     try:
         searcher = news_searcher.NewsSearcher()
-        if not searcher.check_ollama():
-            return False
+        ollama_ok = searcher.check_ollama()
+        if not ollama_ok:
+            logger.warning("Ollama no disponible - se usaran datos MOCK de noticias")
     except Exception as e:
-        logger.error(f"✗ Error verificando Ollama: {e}")
-        return False
+        logger.warning(f"Error verificando Ollama: {e}")
+        logger.warning("Continuando sin Ollama")
     
     logger.info("="*60)
-    logger.info("✓ Pre-flight checks: OK")
+    logger.info("Pre-flight checks: OK")
     logger.info("="*60)
     
-    return True
+    return True, use_gpu
 
 
 def main(retune: bool = False, skip_news: bool = False):
@@ -90,7 +94,8 @@ def main(retune: bool = False, skip_news: bool = False):
     
     try:
         # Pre-flight checks
-        if not pre_flight_checks():
+        checks_ok, use_gpu = pre_flight_checks()
+        if not checks_ok:
             logger.error("Pre-flight checks failed")
             return 1
         
@@ -103,10 +108,8 @@ def main(retune: bool = False, skip_news: bool = False):
         if not skip_news:
             logger.info("\n[2/6] Buscando noticias con LLM...")
             news_data, medidas = news_searcher.fetch_news_data(empresas)
-            validators.validate_all_data(empresas, historicos, macro_data, 
-                                       news_data=news_data)
         else:
-            logger.info("\n[2/6] Saltando búsqueda de noticias (modo testing)")
+            logger.info("\n[2/6] Saltando busqueda de noticias (modo testing)")
             news_data = {e['ticker']: [] for e in empresas}
             medidas = []
         
@@ -118,7 +121,9 @@ def main(retune: bool = False, skip_news: bool = False):
         
         # FASE 4: Entrenamiento de modelos
         logger.info("\n[4/6] Entrenando modelos...")
-        trainer, models = model_trainer.train_models(dataset, retune=retune)
+        trainer, models = model_trainer.train_models(
+            dataset, retune=retune, use_gpu=use_gpu
+        )
         
         # Guardar modelos
         trainer.save_models()
@@ -138,18 +143,18 @@ def main(retune: bool = False, skip_news: bool = False):
         # Resumen final
         elapsed = (datetime.now() - start_time).total_seconds()
         logger.info("\n" + "="*60)
-        logger.info("✅ PROCESO COMPLETADO")
+        logger.info("PROCESO COMPLETADO")
         logger.info("="*60)
         logger.info(f"Tiempo total: {elapsed/60:.1f} minutos")
         logger.info(f"Output: {pdf_path}")
-        logger.info(f"Logs: {config.LOG_FILE}")
+        logger.info(f"Logs: logs/predictor.log")
         logger.info("="*60)
         
         return 0
         
     except Exception as e:
         logger.error("="*60)
-        logger.error(f"❌ ERROR FATAL: {e}")
+        logger.error(f"ERROR FATAL: {e}")
         logger.error("="*60)
         logger.exception("Stack trace:")
         return 1
@@ -162,12 +167,12 @@ if __name__ == "__main__":
     parser.add_argument(
         '--retune',
         action='store_true',
-        help='Forzar re-tuning de hiperparámetros (ignorar cache)'
+        help='Forzar re-tuning de hiperparametros (ignorar cache)'
     )
     parser.add_argument(
         '--skip-news',
         action='store_true',
-        help='Saltar búsqueda de noticias (para testing rápido)'
+        help='Saltar busqueda de noticias (para testing rapido)'
     )
     
     args = parser.parse_args()

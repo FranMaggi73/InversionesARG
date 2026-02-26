@@ -256,3 +256,12 @@ __all__ = [
     'LogConfig',
     'validate_config'
 ]
+LOG_LEVEL = LogConfig.LEVEL
+LOG_FORMAT = LogConfig.FORMAT
+LOG_FILE = f"{OutputConfig.LOG_DIR}/{OutputConfig.LOG_FILENAME}"
+
+USE_GPU = GPUConfig.ENABLE_GPU
+XGBOOST_BASE_PARAMS = ModelConfig.XGBOOST_BASE_PARAMS
+
+IOL_USERNAME = APIConfig.IOL_USERNAME
+ARGENSTATS_API_KEY = APIConfig.ARGENSTATS_API_KEY
