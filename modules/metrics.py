@@ -1,21 +1,22 @@
 """
-Metrics - Sistema completo de métricas
+Metrics - Sistema completo de métricas (sin errores de Pylance)
 Implementación COMPLETA
 """
 from sklearn.metrics import mean_squared_error, mean_absolute_error
 import xgboost as xgb
 import pandas as pd
 import numpy as np
-from typing import Dict, Tuple
+from numpy.typing import NDArray
+from typing import Dict, Any
 import logging
 
 logger = logging.getLogger(__name__)
 
 
 def calculate_regression_metrics(
-    y_true: np.ndarray,
-    y_pred: np.ndarray
-) -> Dict:
+    y_true: NDArray[np.floating[Any]],
+    y_pred: NDArray[np.floating[Any]]
+) -> Dict[str, float]:
     """
     Calcular métricas de regresión
     
@@ -23,18 +24,17 @@ def calculate_regression_metrics(
         Dict con RMSE, MAE, MAPE
     """
     # RMSE
-    rmse = np.sqrt(mean_squared_error(y_true, y_pred))
+    rmse = float(np.sqrt(mean_squared_error(y_true, y_pred)))
     
     # MAE
-    mae = mean_absolute_error(y_true, y_pred)
+    mae = float(mean_absolute_error(y_true, y_pred))
     
     # MAPE (Mean Absolute Percentage Error)
-    # Evitar división por cero
     mask = y_true != 0
     if mask.sum() > 0:
-        mape = np.mean(np.abs((y_true[mask] - y_pred[mask]) / y_true[mask])) * 100
+        mape = float(np.mean(np.abs((y_true[mask] - y_pred[mask]) / y_true[mask])) * 100)
     else:
-        mape = np.nan
+        mape = float('nan')
     
     return {
         'rmse': rmse,
@@ -44,9 +44,9 @@ def calculate_regression_metrics(
 
 
 def calculate_direction_metrics(
-    y_true: np.ndarray,
-    y_pred: np.ndarray
-) -> Dict:
+    y_true: NDArray[np.floating[Any]],
+    y_pred: NDArray[np.floating[Any]]
+) -> Dict[str, float]:
     """
     Calcular métricas de direccionalidad
     
@@ -58,47 +58,47 @@ def calculate_direction_metrics(
     y_pred_binary = (y_pred > 0).astype(int)
     
     # Accuracy
-    accuracy = (y_true_binary == y_pred_binary).sum() / len(y_true) * 100
+    accuracy = float((y_true_binary == y_pred_binary).sum() / len(y_true) * 100)
     
-    # Precision alcista (de las que predije "sube", cuántas subieron)
+    # Precision alcista
     pred_up = y_pred_binary == 1
     if pred_up.sum() > 0:
-        precision_up = (y_true_binary[pred_up] == 1).sum() / pred_up.sum() * 100
+        precision_up = float((y_true_binary[pred_up] == 1).sum() / pred_up.sum() * 100)
     else:
-        precision_up = 0
+        precision_up = 0.0
     
-    # Recall alcista (de las que subieron, cuántas predije)
+    # Recall alcista
     true_up = y_true_binary == 1
     if true_up.sum() > 0:
-        recall_up = (y_pred_binary[true_up] == 1).sum() / true_up.sum() * 100
+        recall_up = float((y_pred_binary[true_up] == 1).sum() / true_up.sum() * 100)
     else:
-        recall_up = 0
+        recall_up = 0.0
     
     # F1-score alcista
     if precision_up + recall_up > 0:
-        f1_up = 2 * (precision_up * recall_up) / (precision_up + recall_up)
+        f1_up = float(2 * (precision_up * recall_up) / (precision_up + recall_up))
     else:
-        f1_up = 0
+        f1_up = 0.0
     
     # Precision bajista
     pred_down = y_pred_binary == 0
     if pred_down.sum() > 0:
-        precision_down = (y_true_binary[pred_down] == 0).sum() / pred_down.sum() * 100
+        precision_down = float((y_true_binary[pred_down] == 0).sum() / pred_down.sum() * 100)
     else:
-        precision_down = 0
+        precision_down = 0.0
     
     # Recall bajista
     true_down = y_true_binary == 0
     if true_down.sum() > 0:
-        recall_down = (y_pred_binary[true_down] == 0).sum() / true_down.sum() * 100
+        recall_down = float((y_pred_binary[true_down] == 0).sum() / true_down.sum() * 100)
     else:
-        recall_down = 0
+        recall_down = 0.0
     
     # F1-score bajista
     if precision_down + recall_down > 0:
-        f1_down = 2 * (precision_down * recall_down) / (precision_down + recall_down)
+        f1_down = float(2 * (precision_down * recall_down) / (precision_down + recall_down))
     else:
-        f1_down = 0
+        f1_down = 0.0
     
     return {
         'accuracy': accuracy,
@@ -112,10 +112,10 @@ def calculate_direction_metrics(
 
 
 def calculate_trading_metrics(
-    y_true: np.ndarray,
-    y_pred: np.ndarray,
+    y_true: NDArray[np.floating[Any]],
+    y_pred: NDArray[np.floating[Any]],
     risk_free_rate: float = 0.0
-) -> Dict:
+) -> Dict[str, float]:
     """
     Calcular métricas de trading simulado
     
@@ -123,34 +123,31 @@ def calculate_trading_metrics(
         Dict con Sharpe, max_drawdown, win_rate
     """
     # Estrategia simple: invertir según dirección predicha
-    # Si predigo +5%, voy largo; si predigo -5%, voy corto
-    
-    # Retornos de la estrategia
     strategy_returns = np.where(y_pred > 0, y_true, -y_true)
     
     # Retorno acumulado
-    cumulative_return = np.prod(1 + strategy_returns) - 1
+    cumulative_return = float(np.prod(1 + strategy_returns) - 1)
     
     # Sharpe ratio
     if len(strategy_returns) > 1:
         avg_return = np.mean(strategy_returns)
         std_return = np.std(strategy_returns)
         if std_return > 0:
-            sharpe = (avg_return - risk_free_rate) / std_return * np.sqrt(252)  # Anualizado
+            sharpe = float((avg_return - risk_free_rate) / std_return * np.sqrt(252))
         else:
-            sharpe = 0
+            sharpe = 0.0
     else:
-        sharpe = 0
+        sharpe = 0.0
     
     # Max drawdown
     cumulative = np.cumprod(1 + strategy_returns)
     running_max = np.maximum.accumulate(cumulative)
     drawdown = (cumulative - running_max) / running_max
-    max_drawdown = np.min(drawdown) * 100
+    max_drawdown = float(np.min(drawdown) * 100)
     
     # Win rate
     wins = (strategy_returns > 0).sum()
-    win_rate = wins / len(strategy_returns) * 100 if len(strategy_returns) > 0 else 0
+    win_rate = float(wins / len(strategy_returns) * 100 if len(strategy_returns) > 0 else 0)
     
     return {
         'cumulative_return': cumulative_return * 100,
@@ -163,7 +160,7 @@ def calculate_trading_metrics(
 def calculate_metrics(
     models: Dict[str, xgb.XGBRegressor],
     dataset: pd.DataFrame
-) -> Dict[str, Dict]:
+) -> Dict[str, Dict[str, Any]]:
     """
     Calcular todas las métricas para cada horizonte
     
@@ -172,26 +169,48 @@ def calculate_metrics(
     """
     logger.info("Calculando métricas de performance...")
     
-    # Preparar features
-    exclude_cols = ['date', 'ticker', 'target_2w', 'target_1m', 'target_6m']
+    # Preparar features (excluir targets, metadata, y columnas no numéricas)
+    exclude_cols = [
+        'date', 'ticker', 
+        'target_2w', 'target_1m', 'target_6m',
+        'macro_fecha',  # CRÍTICO: Excluir columnas string
+        'fecha'
+    ]
     feature_cols = [col for col in dataset.columns if col not in exclude_cols]
     
-    all_metrics = {}
+    # CRÍTICO: Filtrar solo columnas numéricas
+    numeric_cols = dataset[feature_cols].select_dtypes(include=[np.number]).columns.tolist()
+    
+    all_metrics: Dict[str, Dict[str, Any]] = {}
     
     for horizon in ['2w', '1m', '6m']:
+        # Skip si el modelo no existe
+        if horizon not in models:
+            logger.warning(f"  ⚠️  Modelo {horizon} no disponible, saltando métricas...")
+            continue
+        
         target_col = f'target_{horizon}'
         
         # Filtrar datos válidos
         mask = dataset[target_col].notna()
-        X = dataset.loc[mask, feature_cols].fillna(0)
+        X = dataset.loc[mask, numeric_cols].fillna(0)
         X = X.replace([np.inf, -np.inf], [1e6, -1e6])
-        y_true = dataset.loc[mask, target_col].values
+        
+        # Convertir explícitamente a numpy array
+        y_true_series = dataset.loc[mask, target_col]
+        y_true = np.asarray(y_true_series, dtype=np.float64)
+        
+        # Skip si no hay datos
+        if len(X) == 0:
+            logger.warning(f"  ⚠️  Sin datos válidos para {horizon}, saltando métricas...")
+            continue
         
         # Predicciones
-        y_pred = models[horizon].predict(X)
+        y_pred_array = models[horizon].predict(X)
+        y_pred = np.asarray(y_pred_array, dtype=np.float64)
         
         # Calcular todas las métricas
-        metrics = {}
+        metrics: Dict[str, Any] = {}
         
         # Regresión
         reg_metrics = calculate_regression_metrics(y_true, y_pred)
@@ -229,12 +248,12 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     
     # Datos sintéticos
-    y_true = np.array([0.05, -0.03, 0.08, -0.02, 0.04] * 20)
-    y_pred = y_true + np.random.randn(100) * 0.02
+    y_true_test = np.array([0.05, -0.03, 0.08, -0.02, 0.04] * 20, dtype=np.float64)
+    y_pred_test = y_true_test + np.random.randn(100) * 0.02
     
-    reg = calculate_regression_metrics(y_true, y_pred)
-    dir_m = calculate_direction_metrics(y_true, y_pred)
-    trade = calculate_trading_metrics(y_true, y_pred)
+    reg = calculate_regression_metrics(y_true_test, y_pred_test)
+    dir_m = calculate_direction_metrics(y_true_test, y_pred_test)
+    trade = calculate_trading_metrics(y_true_test, y_pred_test)
     
     print("\n✓ Métricas de regresión:")
     print(f"  RMSE: {reg['rmse']:.4f}")
