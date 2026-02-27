@@ -15,6 +15,13 @@ IDs de variables usados:
   27 → Inflación mensual IPC (%)
   28 → Inflación interanual IPC (%)
   30 → CER (Base 2.2.2002=1)
+
+Nota sobre días históricos:
+  La API de IOL devuelve todos los datos disponibles para el rango dado,
+  pudiendo superar los 3000 días según el ticker. Esto es correcto y deseable:
+  más historia = mejor entrenamiento del modelo XGBoost. DataConfig.HISTORICAL_WINDOW_DAYS
+  es el mínimo requerido para validación, no el máximo a solicitar.
+  fetch_all_data solicita HISTORICAL_FETCH_DAYS (10 años) para maximizar datos de entrenamiento.
 """
 import requests
 import pandas as pd
@@ -29,6 +36,10 @@ import os
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 logger = logging.getLogger(__name__)
+
+# Ventana de fetch: 10 años de historia para maximizar datos de entrenamiento
+# (validación sigue usando DataConfig.HISTORICAL_WINDOW_DAYS como mínimo requerido)
+HISTORICAL_FETCH_DAYS = 365 * 10
 
 
 # ============================================================
@@ -135,7 +146,18 @@ class IOLDataFetcher:
             logger.error(f"[ERROR] Obteniendo empresas: {str(e)}")
             raise
 
-    def get_historical_data(self, ticker: str, days: int = 180) -> pd.DataFrame:
+    def get_historical_data(self, ticker: str, days: int = HISTORICAL_FETCH_DAYS) -> pd.DataFrame:
+        """
+        Obtener datos históricos de un ticker.
+
+        Args:
+            ticker: símbolo del papel
+            days:   ventana en días hacia atrás desde hoy (default: 10 años)
+                    La API de IOL puede devolver más o menos días según disponibilidad.
+
+        Returns:
+            DataFrame OHLCV ordenado por fecha ascendente.
+        """
         try:
             fecha_hasta = datetime.now()
             fecha_desde = fecha_hasta - timedelta(days=days)
@@ -317,7 +339,6 @@ class BCRAOficialClient:
             hasta = datetime.now().strftime('%Y-%m-%d')
 
         logger.info("Descargando series históricas de API oficial BCRA...")
-        logger.info(f"  Período: {desde} → {hasta}")
 
         result: Dict[str, pd.Series] = {}
 
@@ -343,6 +364,15 @@ class BCRAOficialClient:
         """
         Snapshot del valor más reciente de cada serie.
         Usado para el informe PDF — siempre refleja datos actuales del BCRA.
+
+        Claves del dict retornado:
+            dolar_oficial, dolar_oficial_fecha
+            inflacion_mensual, inflacion_mensual_fecha
+            inflacion_interanual, inflacion_interanual_fecha
+            cer, cer_fecha
+            reservas, reservas_fecha
+            tasa_badlar, tasa_badlar_fecha
+            fecha  (fecha de generación del snapshot)
         """
         if all_series is None:
             all_series = self.get_all_series()
@@ -353,9 +383,6 @@ class BCRAOficialClient:
                 snapshot[nombre] = float(serie.iloc[-1])
                 snapshot[f'{nombre}_fecha'] = serie.index[-1].strftime('%Y-%m-%d')
 
-        # Brecha cambiaria si tenemos ambos datos
-        # (dólar blue no está en la API oficial del BCRA — es informal)
-        # Calculamos brecha con lo disponible si hubiera MEP, si no, lo omitimos
         snapshot['fecha'] = datetime.now().strftime('%Y-%m-%d')
         return snapshot
 
@@ -393,7 +420,8 @@ def fetch_all_data() -> Tuple[List[Dict], Dict[str, pd.DataFrame], Dict, Dict[st
             continue
         if i > 1:
             time.sleep(0.5)
-        df = iol.get_historical_data(ticker, days=180)
+        # Solicitar ventana completa de 10 años — más historia = mejor modelo
+        df = iol.get_historical_data(ticker, days=HISTORICAL_FETCH_DAYS)
         if not df.empty:
             historical_data[ticker] = df
             logger.info(f"  [{i}/{len(companies)}] [OK] {ticker}: {len(df)} dias")

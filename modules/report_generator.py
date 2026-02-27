@@ -148,7 +148,7 @@ class ReportGenerator:
             self.story.append(Paragraph(
                 f"<b>{label}:</b> "
                 f"Accuracy direccional: {m.get('accuracy', 0):.1f}% | "
-                f"MAE: {m.get('mae', 0)*100:.2f}% | "
+                f"MAE: {m.get('mae', 0)*100:.2f}pp | "
                 f"Sharpe simulado: {m.get('sharpe_ratio', 0):.2f}",
                 self.styles['CustomBody']
             ))
@@ -220,41 +220,40 @@ class ReportGenerator:
         self.story.append(Paragraph("Contexto Macroeconómico", self.styles['CustomHeading']))
         self.story.append(Paragraph(
             f"Datos al {macro_data.get('fecha', datetime.now().strftime('%Y-%m-%d'))} "
-            f"— Fuente: ArgenStats",
+            f"— Fuente: BCRA (API oficial)",
             self.styles['NewsBody']
         ))
         self.story.append(Spacer(1, 0.1 * inch))
 
-        # Tabla macro
+        # Claves que provienen de BCRAOficialClient.get_current_snapshot()
+        # Variables disponibles: dolar_oficial, inflacion_mensual, inflacion_interanual,
+        #                        cer, reservas, tasa_badlar
         macro_rows = []
 
         if macro_data.get('dolar_oficial'):
-            macro_rows.append(['Dólar Oficial', f"${macro_data['dolar_oficial']:.2f}"])
-        if macro_data.get('dolar_mep'):
-            macro_rows.append(['Dólar MEP', f"${macro_data['dolar_mep']:.2f}"])
-        if macro_data.get('dolar_ccl'):
-            macro_rows.append(['Dólar CCL', f"${macro_data['dolar_ccl']:.2f}"])
-        if macro_data.get('dolar_blue'):
-            macro_rows.append(['Dólar Blue', f"${macro_data['dolar_blue']:.2f}"])
-        if macro_data.get('brecha_cambiaria'):
-            macro_rows.append(['Brecha Cambiaria', f"{macro_data['brecha_cambiaria']:.1f}%"])
+            fecha_dolar = macro_data.get('dolar_oficial_fecha', '')
+            label = f"Dólar Oficial ({fecha_dolar})" if fecha_dolar else "Dólar Oficial"
+            macro_rows.append([label, f"${macro_data['dolar_oficial']:.2f}"])
+
         if macro_data.get('inflacion_mensual'):
-            macro_rows.append(['Inflación Mensual', f"{macro_data['inflacion_mensual']:.1f}%"])
-        if macro_data.get('inflacion_anual'):
-            macro_rows.append(['Inflación Anual', f"{macro_data['inflacion_anual']:.1f}%"])
-        if macro_data.get('cer_valor'):
-            macro_rows.append(['CER', f"{macro_data['cer_valor']:.4f}"])
-        if macro_data.get('emae_valor'):
-            macro_rows.append(['EMAE', f"{macro_data['emae_valor']:.2f}"])
-        if macro_data.get('emae_variacion_mensual'):
-            macro_rows.append(['EMAE Var. Mensual', f"{macro_data['emae_variacion_mensual']:.1f}%"])
-        if macro_data.get('pobreza_pct'):
-            macro_rows.append(['Pobreza', f"{macro_data['pobreza_pct']:.1f}%"])
-        if macro_data.get('desempleo_pct'):
-            macro_rows.append(['Desempleo', f"{macro_data['desempleo_pct']:.1f}%"])
+            fecha_inf = macro_data.get('inflacion_mensual_fecha', '')
+            label = f"Inflación Mensual ({fecha_inf})" if fecha_inf else "Inflación Mensual"
+            macro_rows.append([label, f"{macro_data['inflacion_mensual']:.1f}%"])
+
+        if macro_data.get('inflacion_interanual'):
+            macro_rows.append(['Inflación Interanual', f"{macro_data['inflacion_interanual']:.1f}%"])
+
+        if macro_data.get('tasa_badlar'):
+            macro_rows.append(['Tasa BADLAR', f"{macro_data['tasa_badlar']:.1f}%"])
+
+        if macro_data.get('reservas'):
+            macro_rows.append(['Reservas BCRA', f"USD {macro_data['reservas']:.0f} MM"])
+
+        if macro_data.get('cer'):
+            macro_rows.append(['CER (Base 2.2.2002=1)', f"{macro_data['cer']:.4f}"])
 
         if macro_rows:
-            table = Table(macro_rows, colWidths=[2.5*inch, 2*inch])
+            table = Table(macro_rows, colWidths=[2.8*inch, 2*inch])
             table.setStyle(TableStyle([
                 ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
                 ('ALIGN', (1, 0), (1, -1), 'RIGHT'),
@@ -266,6 +265,11 @@ class ReportGenerator:
                 ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
             ]))
             self.story.append(table)
+        else:
+            self.story.append(Paragraph(
+                "Datos macroeconómicos no disponibles.",
+                self.styles['NewsBody']
+            ))
 
         self.story.append(PageBreak())
 
