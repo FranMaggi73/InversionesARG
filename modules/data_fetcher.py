@@ -212,10 +212,25 @@ class ArgenStatsClient:
 
         if data and data.get('success'):
             payload = data.get('data', {})
-            result['dolar_oficial'] = float(payload.get('oficial', {}).get('venta', 0) or 0)
-            result['dolar_mep'] = float(payload.get('mep', {}).get('venta', 0) or 0)
-            result['dolar_ccl'] = float(payload.get('ccl', {}).get('venta', 0) or 0)
-            result['dolar_blue'] = float(payload.get('blue', {}).get('venta', 0) or 0)
+
+            # La API devuelve claves en MAYÚSCULAS con campos sellPrice/buyPrice/averagePrice
+            # Ejemplo: payload['OFICIAL']['sellPrice'], payload['MEP']['sellPrice']
+            def _price(key: str) -> float:
+                entry = payload.get(key) or payload.get(key.lower(), {})
+                if isinstance(entry, dict):
+                    # Preferir sellPrice, luego averagePrice, luego venta (formato viejo)
+                    return float(
+                        entry.get('sellPrice')
+                        or entry.get('averagePrice')
+                        or entry.get('venta')
+                        or 0
+                    )
+                return 0.0
+
+            result['dolar_oficial'] = _price('OFICIAL')
+            result['dolar_mep']     = _price('MEP')
+            result['dolar_ccl']     = _price('CCL')
+            result['dolar_blue']    = _price('BLUE')
 
             if result['dolar_oficial'] > 0 and result['dolar_mep'] > 0:
                 result['brecha_cambiaria'] = (
@@ -240,14 +255,27 @@ class ArgenStatsClient:
 
         if data and data.get('success'):
             payload = data.get('data', {})
-            result['inflacion_mensual'] = float(payload.get('monthly', 0) or 0)
-            result['inflacion_anual'] = float(payload.get('annual', 0) or 0)
+            # Intentar distintos campos posibles según la respuesta real de la API
+            result['inflacion_mensual'] = float(
+                payload.get('monthly')
+                or payload.get('monthly_rate')
+                or payload.get('inflacion_mensual')
+                or 0
+            )
+            result['inflacion_anual'] = float(
+                payload.get('annual')
+                or payload.get('annual_rate')
+                or payload.get('inflacion_anual')
+                or 0
+            )
             logger.info(
                 f"  [OK] Inflación mensual: {result['inflacion_mensual']:.1f}% | "
                 f"Anual: {result['inflacion_anual']:.1f}%"
             )
         else:
             logger.warning("  [WARN] No se pudo obtener inflación de ArgenStats")
+            result['inflacion_mensual'] = 0.0
+            result['inflacion_anual'] = 0.0
 
         return result
 
@@ -257,10 +285,16 @@ class ArgenStatsClient:
 
         if data and data.get('success'):
             payload = data.get('data', {})
-            result['cer_valor'] = float(payload.get('value', 0) or 0)
+            result['cer_valor'] = float(
+                payload.get('value')
+                or payload.get('cer')
+                or payload.get('valor')
+                or 0
+            )
             logger.info(f"  [OK] CER: {result['cer_valor']:.4f}")
         else:
             logger.warning("  [WARN] No se pudo obtener CER de ArgenStats")
+            result['cer_valor'] = 0.0
 
         return result
 
@@ -279,6 +313,9 @@ class ArgenStatsClient:
             )
         else:
             logger.warning("  [WARN] No se pudo obtener EMAE de ArgenStats")
+            result['emae_valor'] = 0.0
+            result['emae_variacion_mensual'] = 0.0
+            result['emae_variacion_anual'] = 0.0
 
         return result
 
@@ -293,6 +330,8 @@ class ArgenStatsClient:
             logger.info(f"  [OK] Pobreza: {result['pobreza_pct']:.1f}%")
         else:
             logger.warning("  [WARN] No se pudo obtener pobreza de ArgenStats")
+            result['pobreza_pct'] = 0.0
+            result['indigencia_pct'] = 0.0
 
         return result
 
@@ -307,6 +346,8 @@ class ArgenStatsClient:
             logger.info(f"  [OK] Desempleo: {result['desempleo_pct']:.1f}%")
         else:
             logger.warning("  [WARN] No se pudo obtener mercado laboral de ArgenStats")
+            result['desempleo_pct'] = 0.0
+            result['empleo_pct'] = 0.0
 
         return result
 
@@ -324,7 +365,10 @@ class ArgenStatsClient:
 
         macro['fecha'] = datetime.now().strftime('%Y-%m-%d')
 
-        variables_ok = len([v for v in macro.values() if v and v != macro['fecha']])
+        variables_ok = len([
+            v for k, v in macro.items()
+            if k != 'fecha' and isinstance(v, (int, float)) and v != 0.0
+        ])
         logger.info(f"[OK] Macro: {len(macro)} variables obtenidas ({variables_ok} con datos reales)")
         return macro
 
