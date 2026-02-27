@@ -1,6 +1,6 @@
 """
 Validators - Validación exhaustiva de datos
-Implementación COMPLETA con validaciones detalladas
+Adaptado para usar BCRAStatsClient en lugar de ArgenStats
 """
 import pandas as pd
 import numpy as np
@@ -65,25 +65,20 @@ class DataValidator:
 
         # 1. Número mínimo de días
         if len(df) < 150:
-            self.errors.append(
-                f"{ticker}: solo {len(df)} días (mínimo 150)"
-            )
+            self.errors.append(f"{ticker}: solo {len(df)} días (mínimo 150)")
             return False
 
         # 2. Columnas requeridas
         required_cols = ['date', 'open', 'high', 'low', 'close', 'volume']
         missing_cols = set(required_cols) - set(df.columns)
-
         if missing_cols:
-            self.errors.append(
-                f"{ticker}: columnas faltantes {missing_cols}"
-            )
+            self.errors.append(f"{ticker}: columnas faltantes {missing_cols}")
             return False
 
         # 3. Valores faltantes
         for col in ['open', 'high', 'low', 'close']:
             missing_pct = df[col].isna().sum() / len(df)
-            if missing_pct > 0.05:  # 5% máximo
+            if missing_pct > 0.05:
                 self.errors.append(
                     f"{ticker}: {col} tiene {missing_pct*100:.1f}% NaN (máx 5%)"
                 )
@@ -103,125 +98,99 @@ class DataValidator:
         # 6. Días con volumen
         days_with_volume = (df['volume'] > 0).sum()
         volume_pct = days_with_volume / len(df)
-
-        if volume_pct < 0.70:  # 70% mínimo
+        if volume_pct < 0.70:
             self.warnings.append(
                 f"{ticker}: solo {volume_pct*100:.1f}% días con volumen"
             )
 
-        # 7. Validar OHLC lógico
+        # 7. OHLC lógico
         if not (df['high'] >= df['low']).all():
             self.errors.append(f"{ticker}: high < low en algunos días")
             return False
 
-        # Verificar close entre low y high (permitir pequeños errores)
         close_in_range = (
             (df['close'] >= df['low'] * 0.99) &
             (df['close'] <= df['high'] * 1.01)
         )
         if not close_in_range.all():
             invalid_count = (~close_in_range).sum()
-            if invalid_count > len(df) * 0.01:  # Más de 1% inválido
+            if invalid_count > len(df) * 0.01:
                 self.errors.append(
                     f"{ticker}: {invalid_count} días con close fuera de rango [low, high]"
                 )
                 return False
 
-        # 8. Detectar jumps extremos (posibles errores)
+        # 8. Saltos extremos
         returns = df['close'].pct_change().abs()
         max_jump = returns.max()
-
-        if max_jump > 0.50:  # 50% en un día
+        if max_jump > 0.50:
             self.warnings.append(
                 f"{ticker}: salto de precio {max_jump*100:.1f}% (posible split o error)"
             )
 
         return True
 
-    def validate_macro_data(self, macro_data: Dict) -> bool:
-        """Validar datos macroeconómicos"""
-        logger.info("Validando datos macroeconómicos...")
+    def validate_macro_snapshot(self, macro_snapshot: Dict) -> bool:
+        """
+        Validar snapshot macro actual (proveniente de BCRAStatsClient).
 
-        # Variables requeridas
-        required = [
-            'dolar_oficial', 'dolar_mep', 'dolar_ccl',
-            'inflacion_mensual', 'inflacion_anual',
-            'cer_valor', 'emae_valor', 'pobreza_pct'
+        A diferencia de la versión anterior con ArgenStats, aquí los datos
+        vienen de BCRA directamente y son más confiables. La validación es
+        más flexible — solo advertimos en lugar de fallar si algo falta.
+        """
+        logger.info("Validando datos macroeconómicos (BCRA)...")
+
+        # Variables esperadas del snapshot BCRA
+        expected = [
+            'dolar_oficial', 'dolar_blue', 'brecha_cambiaria',
+            'inflacion_mensual', 'inflacion_interanual',
+            'cer', 'reservas', 'tasa_badlar'
         ]
 
-        # 1. Todas presentes
-        missing = set(required) - set(macro_data.keys())
-        if missing:
-            self.errors.append(f"Macro: variables faltantes {missing}")
-            return False
+        # Avisar si falta alguna — no es error crítico
+        for var in expected:
+            if var not in macro_snapshot:
+                self.warnings.append(f"Macro BCRA: {var} no disponible")
+            elif isinstance(macro_snapshot[var], float) and np.isnan(macro_snapshot[var]):
+                self.warnings.append(f"Macro BCRA: {var} es NaN")
 
-        # 2. No NaN o None
-        for var in required:
-            value = macro_data.get(var)
-            if value is None:
-                self.errors.append(f"Macro: {var} es None")
-                return False
-            if isinstance(value, float) and np.isnan(value):
-                self.errors.append(f"Macro: {var} es NaN")
-                return False
-
-        # 3. Rangos razonables — solo advertir si el dato es no-cero
+        # Rangos razonables para Argentina 2024-2026
         ranges = {
-            'dolar_oficial': (500, 5000),
-            'dolar_mep': (500, 5000),
-            'dolar_ccl': (500, 5000),
-            'inflacion_mensual': (-5, 50),
-            'inflacion_anual': (0, 500),
-            'cer_valor': (0, 1000),
-            'emae_valor': (50, 200),
-            'pobreza_pct': (0, 100)
+            'dolar_oficial':        (500, 10000),
+            'dolar_blue':           (500, 15000),
+            'brecha_cambiaria':     (-10, 500),   # % — puede ser negativa en cepo
+            'inflacion_mensual':    (-5, 50),      # %
+            'inflacion_interanual': (0, 1000),     # %
+            'cer':                  (0, 100000),
+            'reservas':             (0, 100000),   # USD MM
+            'tasa_badlar':          (0, 500),      # %
         }
 
         for var, (min_val, max_val) in ranges.items():
-            if var in macro_data:
-                value = macro_data[var]
-                # Si el valor es 0 es porque la API no lo devolvió — no alertar de rango
-                if value == 0.0:
-                    self.warnings.append(
-                        f"Macro: {var}=0.0 (API no devolvió dato real)"
-                    )
-                elif not (min_val <= value <= max_val):
-                    self.warnings.append(
-                        f"Macro: {var}={value} fuera de rango esperado [{min_val}, {max_val}]"
-                    )
-
-        # 4. Consistencia lógica — solo si hay datos reales
-        oficial = macro_data.get('dolar_oficial', 0)
-        mep = macro_data.get('dolar_mep', 0)
-        ccl = macro_data.get('dolar_ccl', 0)
-
-        if oficial > 0:
-            # MEP y CCL suelen ser >= oficial
-            if mep > 0 and mep < oficial * 0.9:
+            value = macro_snapshot.get(var)
+            if value is None or value == 0.0:
+                continue  # no disponible, ya avisado arriba
+            if not (min_val <= value <= max_val):
                 self.warnings.append(
-                    f"Macro: MEP ({mep}) mucho menor que oficial ({oficial})"
-                )
-            if ccl > 0 and ccl < oficial * 0.9:
-                self.warnings.append(
-                    f"Macro: CCL ({ccl}) mucho menor que oficial ({oficial})"
+                    f"Macro BCRA: {var}={value:.2f} fuera de rango esperado "
+                    f"[{min_val}, {max_val}]"
                 )
 
-            # Brecha cambiaria consistente — SOLO si oficial > 0 (evita ZeroDivisionError)
-            if 'brecha_cambiaria' in macro_data and mep > 0:
-                brecha_calc = (mep - oficial) / oficial * 100
-                brecha_data = macro_data['brecha_cambiaria']
-                if abs(brecha_calc - brecha_data) > 1:  # 1% tolerancia
-                    self.warnings.append(
-                        f"Macro: brecha cambiaria inconsistente "
-                        f"(data={brecha_data:.1f}%, calc={brecha_calc:.1f}%)"
-                    )
-        else:
+        # Consistencia: blue >= oficial (en condiciones normales)
+        oficial = macro_snapshot.get('dolar_oficial', 0)
+        blue = macro_snapshot.get('dolar_blue', 0)
+        if oficial > 0 and blue > 0 and blue < oficial * 0.85:
             self.warnings.append(
-                "Macro: dolar_oficial=0, no se pueden validar brechas cambiarias"
+                f"Macro: blue (${blue:.0f}) mucho menor que oficial (${oficial:.0f})"
             )
 
-        logger.info(f"✓ Macro: {len(macro_data)} variables validadas")
-        return True
+        vars_ok = sum(
+            1 for v in expected
+            if macro_snapshot.get(v, 0) not in (None, 0.0)
+            and not (isinstance(macro_snapshot.get(v), float) and np.isnan(macro_snapshot.get(v, 0)))
+        )
+        logger.info(f"✓ Macro: {vars_ok}/{len(expected)} variables con datos reales")
+        return True  # nunca es error crítico — el modelo puede correr sin macro
 
     def get_report(self) -> str:
         """Obtener reporte de validación"""
@@ -243,7 +212,7 @@ class DataValidator:
         return "\n".join(report)
 
     def raise_if_errors(self):
-        """Lanzar excepción si hay errores (fail-fast)"""
+        """Lanzar excepción si hay errores críticos (fail-fast)"""
         if self.errors:
             report = self.get_report()
             raise ValueError(f"\n{report}")
@@ -252,13 +221,18 @@ class DataValidator:
 def validate_all_data(
     companies: List[Dict],
     historical_data: Dict[str, pd.DataFrame],
-    macro_data: Dict
+    macro_snapshot: Dict
 ) -> bool:
     """
-    Validar todos los datos
+    Validar todos los datos.
+
+    Args:
+        companies:      lista de empresas del Merval
+        historical_data: dict {ticker: DataFrame OHLCV}
+        macro_snapshot: snapshot actual de BCRA (para validación e informe)
 
     Raises:
-        ValueError si hay errores críticos
+        ValueError si hay errores críticos en companies o historical_data
     """
     logger.info("=" * 60)
     logger.info("VALIDACIÓN DE DATOS")
@@ -266,67 +240,17 @@ def validate_all_data(
 
     validator = DataValidator()
 
-    # Validar datos cuantitativos
     validator.validate_companies(companies)
     validator.validate_historical_data(historical_data)
-    validator.validate_macro_data(macro_data)
+    validator.validate_macro_snapshot(macro_snapshot)
 
-    # Mostrar reporte
     report = validator.get_report()
     if validator.warnings:
         logger.warning(f"\n{report}\n")
     else:
         logger.info(f"\n{report}\n")
 
-    # Fail-fast si hay errores
     validator.raise_if_errors()
 
     logger.info("✓ VALIDACIÓN COMPLETADA")
-
     return True
-
-
-if __name__ == "__main__":
-    # Test
-    import logging
-    logging.basicConfig(level=logging.INFO)
-
-    # Datos de prueba
-    companies = [
-        {'ticker': f'TEST{i}', 'nombre': f'Empresa {i}',
-         'precio': 100, 'volumen': 1000, 'cap_mercado': 1e9}
-        for i in range(20)
-    ]
-
-    df_test = pd.DataFrame({
-        'date': pd.date_range('2023-07-01', periods=180),
-        'open': np.random.uniform(90, 110, 180),
-        'high': np.random.uniform(95, 115, 180),
-        'low': np.random.uniform(85, 105, 180),
-        'close': np.random.uniform(90, 110, 180),
-        'volume': np.random.randint(1000, 10000, 180)
-    })
-
-    # Asegurar OHLC válido
-    df_test['high'] = df_test[['open', 'high', 'close']].max(axis=1)
-    df_test['low'] = df_test[['open', 'low', 'close']].min(axis=1)
-
-    historical_data = {f'TEST{i}': df_test.copy() for i in range(20)}
-
-    macro_data = {
-        'dolar_oficial': 1000,
-        'dolar_mep': 1100,
-        'dolar_ccl': 1150,
-        'brecha_cambiaria': 10,
-        'inflacion_mensual': 5.5,
-        'inflacion_anual': 150,
-        'cer_valor': 500,
-        'emae_valor': 105,
-        'pobreza_pct': 40
-    }
-
-    try:
-        validate_all_data(companies, historical_data, macro_data)
-        print("\n✓ Validación exitosa")
-    except ValueError as e:
-        print(f"\n✗ Error:\n{e}")

@@ -90,18 +90,19 @@ def run_pipeline(quick_mode: bool = False):
         logger.info("[OK] Config OK")
 
         logger.info("\n[2/8] Obteniendo datos...")
-        companies, historical_data, macro_data = fetch_all_data()
+        # fetch_all_data ahora retorna 4 valores:
+        #   companies, historical_data, macro_snapshot, bcra_series
+        companies, historical_data, macro_snapshot, bcra_series = fetch_all_data()
 
         logger.info("\n[3/8] Validando...")
-        validate_all_data(companies, historical_data, macro_data)
+        validate_all_data(companies, historical_data, macro_snapshot)
 
         logger.info("\n[4/8] Buscando noticias...")
-        # Retorna Dict {ticker: {'resumen': str, 'noticias': List, 'cantidad': int}}
         news_data = fetch_news_data(companies)
 
         logger.info("\n[5/8] Feature engineering...")
-        # Las noticias ya NO entran al modelo, solo van al PDF
-        dataset = build_features(companies, historical_data, macro_data)
+        # build_features ahora recibe bcra_series para el join histórico sin leakage
+        dataset = build_features(companies, historical_data, macro_snapshot, bcra_series)
         dataset = detect_outliers(dataset)
 
         logger.info("\n[6/8] Entrenando modelos...")
@@ -114,13 +115,20 @@ def run_pipeline(quick_mode: bool = False):
 
         models, best_params = train_models(dataset, n_trials=n_trials, use_gpu=use_gpu)
 
+        # Liberar VRAM entre fases
+        try:
+            import torch
+            torch.cuda.empty_cache()
+        except:
+            pass
+
         logger.info("\n[7/8] Generando predicciones...")
         predictions = make_predictions(models, dataset, companies)
         metrics = calculate_metrics(models, dataset)
 
         logger.info("\n[8/8] Generando PDF...")
         pdf_path = generate_pdf_report(
-            companies, predictions, metrics, macro_data, news_data
+            companies, predictions, metrics, macro_snapshot, news_data
         )
 
         # Resumen final
