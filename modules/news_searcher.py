@@ -1,366 +1,306 @@
 """
-News Searcher - Búsqueda de noticias con Ollama LLM
-Implementación COMPLETA con fallback a MOCK
+News Searcher - RSS real de medios argentinos + Ollama para resumen
+Fuentes: Ámbito, El Cronista, La Nación
+Ventana temporal: últimas 2 semanas (14 días)
 """
 import requests
+import feedparser
 import json
 import logging
-from typing import Dict, List, Tuple
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
+import re
+import calendar
+from typing import Dict, List
+from datetime import datetime, timedelta
+import time
 import os
 
 logger = logging.getLogger(__name__)
 
+# ===== Feeds RSS =====
+RSS_FEEDS = {
+    'ambito': [
+        'https://www.ambito.com/rss/pages/finanzas.xml',
+        'https://www.ambito.com/rss/pages/economia.xml',
+        'https://www.ambito.com/rss/pages/negocios.xml',
+    ],
+    'cronista': [
+        'https://www.cronista.com/files/feed/rss/mercados-y-finanzas.xml',
+        'https://www.cronista.com/files/feed/rss/finanzas.xml',
+    ],
+    'lanacion': [
+        'https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml&category=economia',
+        'https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml&category=finanzas',
+        'https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml&category=negocios',
+    ]
+}
+
+# Nombres completos de empresas para búsqueda por keyword
+COMPANY_NAMES = {
+    'ALUA':  ['Aluar', 'ALUA'],
+    'BBAR':  ['BBVA', 'Banco BBVA', 'BBAR'],
+    'BMA':   ['Banco Macro', 'BMA'],
+    'BYMA':  ['BYMA', 'Bolsas y Mercados'],
+    'CEPU':  ['Central Puerto', 'CEPU'],
+    'COME':  ['Sociedad Comercial del Plata', 'COME'],
+    'CRES':  ['Cresud', 'CRES'],
+    'ECOG':  ['Ecogener', 'ECOG'],
+    'EDN':   ['Edenor', 'EDN'],
+    'GGAL':  ['Galicia', 'Grupo Galicia', 'GGAL'],
+    'IRSA':  ['IRSA', 'Inversiones y Representaciones'],
+    'METR':  ['Metrogas', 'METR'],
+    'PAMP':  ['Pampa Energia', 'Pampa Energía', 'PAMP'],
+    'SUPV':  ['Supervielle', 'SUPV'],
+    'TECO2': ['Telecom', 'TECO2'],
+    'TGNO4': ['Transportadora Gas del Norte', 'TGN', 'TGNO4'],
+    'TGSU2': ['Transportadora Gas del Sur', 'TGS', 'TGSU2'],
+    'TRAN':  ['Transener', 'TRAN'],
+    'TXAR':  ['Ternium', 'TXAR'],
+    'YPFD':  ['YPF', 'YPFD'],
+}
+
+
+class RSSFetcher:
+    """Obtiene y filtra noticias de RSS de medios argentinos"""
+
+    def __init__(self, days: int = 14):
+        self.days = days
+        self.cutoff_date = datetime.now() - timedelta(days=days)
+
+    def _fetch_feed(self, url: str, source: str) -> List[Dict]:
+        """Parsear un feed RSS y retornar entradas válidas"""
+        try:
+            feed = feedparser.parse(url)
+            entries = []
+
+            for entry in feed.entries:
+                # Parsear fecha usando calendar.timegm para evitar problemas de tipos
+                pub_date = None
+                parsed = getattr(entry, 'published_parsed', None) or getattr(entry, 'updated_parsed', None)
+                if parsed and isinstance(parsed, tuple) and len(parsed) >= 6:
+                    try:
+                        time_tuple = (int(parsed[0]), int(parsed[1]), int(parsed[2]),
+                                      int(parsed[3]), int(parsed[4]), int(parsed[5]),
+                                      0, 1, -1)
+                        pub_date = datetime.fromtimestamp(calendar.timegm(time_tuple))
+                    except (ValueError, OSError):
+                        pub_date = None
+
+                # Filtrar por antigüedad
+                if pub_date and pub_date < self.cutoff_date:
+                    continue
+
+                titulo = str(entry.get('title') or '').strip()
+                resumen_raw = entry.get('summary') or entry.get('description') or ''
+                resumen = re.sub(r'<[^>]+>', '', str(resumen_raw)).strip()
+
+                if not titulo:
+                    continue
+
+                entries.append({
+                    'titulo': titulo,
+                    'resumen': resumen[:500],  # Limitar largo
+                    'fecha': pub_date.strftime('%Y-%m-%d') if pub_date else datetime.now().strftime('%Y-%m-%d'),
+                    'fuente': source,
+                    'url': entry.get('link', '')
+                })
+
+            return entries
+
+        except Exception as e:
+            logger.warning(f"  [WARN] Error fetching {url}: {str(e)}")
+            return []
+
+    def fetch_all(self) -> List[Dict]:
+        """Obtener todas las noticias de todos los feeds"""
+        all_news = []
+
+        for source, urls in RSS_FEEDS.items():
+            for url in urls:
+                entries = self._fetch_feed(url, source)
+                all_news.extend(entries)
+                time.sleep(0.3)  # Respetar los servidores
+
+        # Deduplicar por título
+        seen_titles = set()
+        unique_news = []
+        for item in all_news:
+            title_key = item['titulo'].lower()[:80]
+            if title_key not in seen_titles:
+                seen_titles.add(title_key)
+                unique_news.append(item)
+
+        logger.info(f"  [OK] RSS: {len(unique_news)} noticias únicas de los últimos {self.days} días")
+        return unique_news
+
+    def filter_by_company(self, all_news: List[Dict], ticker: str) -> List[Dict]:
+        """Filtrar noticias relevantes para una empresa específica"""
+        keywords = COMPANY_NAMES.get(ticker, [ticker])
+        relevant = []
+
+        for item in all_news:
+            text = f"{item['titulo']} {item['resumen']}".lower()
+            if any(kw.lower() in text for kw in keywords):
+                relevant.append(item)
+
+        return relevant
+
 
 class NewsSearcher:
-    """Búsqueda de noticias usando Ollama LLM"""
-    
+    """Búsqueda de noticias con RSS + resumen vía Ollama"""
+
     def __init__(self):
         self.ollama_host = os.getenv('OLLAMA_HOST', 'http://localhost:11434')
         self.model = 'llama3.1:8b'
-        self.temperature = 0.1
-        self.timeout = 120
-        self.use_mock = False
-        
-        # Verificar si Ollama está disponible
+        self.use_ollama = False
+
+        # Verificar Ollama
         try:
             response = requests.get(f"{self.ollama_host}/api/tags", timeout=2)
-            if response.status_code != 200:
-                logger.warning("⚠️  Ollama: Servidor no responde - usando MOCK")
-                self.use_mock = True
+            if response.status_code == 200:
+                self.use_ollama = True
+                logger.info("  [OK] Ollama disponible para resúmenes")
+            else:
+                logger.warning("  [WARN] Ollama no responde, se usarán titulares sin resumir")
         except:
-            logger.warning("⚠️  Ollama: No disponible - usando MOCK")
-            self.use_mock = True
-    
-    def _call_ollama(self, prompt: str) -> Dict:
-        """Llamar a Ollama API"""
-        if self.use_mock:
-            return {'response': self._generate_mock_response(prompt)}
-        
+            logger.warning("  [WARN] Ollama no disponible, se usarán titulares sin resumir")
+
+    def _summarize_with_ollama(self, ticker: str, news_list: List[Dict]) -> str:
+        """Pedirle a Ollama que resuma las noticias de una empresa"""
+        if not news_list:
+            return "Sin noticias relevantes en las últimas 2 semanas."
+
+        # Construir contexto de noticias
+        noticias_texto = "\n".join([
+            f"- [{item['fecha']}] {item['titulo']}. {item['resumen']}"
+            for item in news_list[:10]  # Máximo 10 noticias
+        ])
+
+        prompt = f"""Sos un analista financiero especializado en el mercado argentino.
+
+Estas son las noticias recientes de {ticker} de las últimas 2 semanas:
+
+{noticias_texto}
+
+Escribí un resumen ejecutivo breve (3-5 oraciones) en español que destaque:
+1. Los hechos más relevantes que pueden impactar el precio
+2. El tono general (positivo, negativo o neutro)
+3. Cualquier riesgo u oportunidad importante
+
+Respondé SOLO con el resumen, sin títulos ni formato adicional."""
+
         try:
-            url = f"{self.ollama_host}/api/generate"
-            
-            payload = {
-                "model": self.model,
-                "prompt": prompt,
-                "stream": False,
-                "options": {
-                    "temperature": self.temperature
-                }
-            }
-            
             response = requests.post(
-                url,
-                json=payload,
-                timeout=self.timeout
+                f"{self.ollama_host}/api/generate",
+                json={
+                    "model": self.model,
+                    "prompt": prompt,
+                    "stream": False,
+                    "options": {"temperature": 0.2}
+                },
+                timeout=60
             )
-            
-            if response.status_code != 200:
-                logger.warning(f"Ollama error {response.status_code}, usando mock")
-                self.use_mock = True
-                return {'response': self._generate_mock_response(prompt)}
-            
-            return response.json()
-            
+
+            if response.status_code == 200:
+                return response.json().get('response', '').strip()
+            else:
+                return self._fallback_summary(news_list)
+
         except Exception as e:
-            logger.warning(f"Error Ollama: {str(e)}, usando mock")
-            self.use_mock = True
-            return {'response': self._generate_mock_response(prompt)}
-    
-    def _generate_mock_response(self, prompt: str) -> str:
-        """Generar respuesta JSON mock"""
-        # Extraer ticker del prompt si es búsqueda de empresa
-        if "ticker:" in prompt:
-            ticker = prompt.split("ticker:")[1].split(")")[0].strip()
-            return json.dumps({
-                "noticias": [
-                    {
-                        "titulo": f"Resultados trimestrales positivos para {ticker}",
-                        "fecha": datetime.now().strftime("%Y-%m-%d"),
-                        "resumen": f"La empresa {ticker} reportó un aumento del 15% en sus ganancias trimestrales.",
-                        "fuente": "Ámbito Financiero"
-                    },
-                    {
-                        "titulo": f"{ticker} anuncia expansión de operaciones",
-                        "fecha": datetime.now().strftime("%Y-%m-%d"),
-                        "resumen": f"{ticker} planea invertir USD 50M en nuevas instalaciones.",
-                        "fuente": "El Cronista"
-                    }
-                ]
-            })
-        else:
-            # Medidas económicas
-            return json.dumps({
-                "medidas": [
-                    {
-                        "titulo": "BCRA mantiene tasa de interés",
-                        "fecha": datetime.now().strftime("%Y-%m-%d"),
-                        "descripcion": "El Banco Central mantuvo la tasa de política monetaria en 40%.",
-                        "impacto_esperado": "neutral"
-                    },
-                    {
-                        "titulo": "Gobierno anuncia reducción de subsidios",
-                        "fecha": datetime.now().strftime("%Y-%m-%d"),
-                        "descripcion": "Se reduce un 20% el subsidio a tarifas energéticas.",
-                        "impacto_esperado": "negativo"
-                    },
-                    {
-                        "titulo": "Mejora en el balance comercial",
-                        "fecha": datetime.now().strftime("%Y-%m-%d"),
-                        "descripcion": "El superávit comercial alcanzó los USD 1.8B en el último mes.",
-                        "impacto_esperado": "positivo"
-                    }
-                ]
-            })
-    
-    def search_company_news(
-        self, 
-        ticker: str, 
-        company_name: str,
-        days: int = 14
-    ) -> List[Dict]:
+            logger.warning(f"  [WARN] Ollama error para {ticker}: {str(e)}")
+            return self._fallback_summary(news_list)
+
+    def _fallback_summary(self, news_list: List[Dict]) -> str:
+        """Resumen simple sin LLM: lista de titulares"""
+        if not news_list:
+            return "Sin noticias relevantes en las últimas 2 semanas."
+        titulares = [f"• {item['titulo']} ({item['fecha']})" for item in news_list[:5]]
+        return "\n".join(titulares)
+
+    def search_all_companies(
+        self,
+        companies: List[Dict]
+    ) -> Dict[str, Dict]:
         """
-        Buscar noticias relevantes de una empresa
-        
+        Obtener resúmenes de noticias para todas las empresas
+
         Returns:
-            Lista de dicts con: titulo, fecha, resumen, fuente
+            Dict {ticker: {'resumen': str, 'noticias': List, 'cantidad': int}}
         """
-        try:
-            prompt = f"""Eres un asistente financiero experto en el mercado argentino.
+        logger.info("=" * 60)
+        logger.info("FASE 2: NOTICIAS RSS (Ámbito, Cronista, La Nación)")
+        logger.info("=" * 60)
 
-Busca las noticias MÁS RELEVANTES de {company_name} (ticker: {ticker}) 
-de las últimas {days} días que IMPACTEN el precio de la acción.
+        # 1. Obtener todas las noticias una sola vez
+        logger.info("Obteniendo feeds RSS...")
+        fetcher = RSSFetcher(days=14)
+        all_news = fetcher.fetch_all()
 
-Incluye: resultados financieros, anuncios importantes, cambios regulatorios, 
-contratos grandes, cambios en management, outlook de analistas.
+        if not all_news:
+            logger.warning("  [WARN] No se obtuvieron noticias de los RSS")
 
-Excluye: noticias menores, rumores no confirmados, contenido irrelevante.
+        # 2. Filtrar y resumir por empresa
+        results = {}
+        logger.info(f"Procesando noticias para {len(companies)} empresas...")
 
-Responde ÚNICAMENTE con un JSON válido en este formato:
-{{
-  "noticias": [
-    {{
-      "titulo": "Título completo de la noticia",
-      "fecha": "YYYY-MM-DD",
-      "resumen": "Resumen de 1-2 oraciones del impacto",
-      "fuente": "Nombre del medio"
-    }}
-  ]
-}}
+        for i, company in enumerate(companies, 1):
+            ticker = company['ticker']
 
-CRÍTICO: Responde SOLO el JSON, sin texto adicional antes o después."""
+            # Filtrar noticias de esta empresa
+            company_news = fetcher.filter_by_company(all_news, ticker)
 
-            response = self._call_ollama(prompt)
-            text = response.get('response', '')
-            
-            # Parsear JSON (buscar el objeto JSON en la respuesta)
-            start = text.find('{')
-            end = text.rfind('}') + 1
-            
-            if start == -1 or end == 0:
-                logger.warning(f"{ticker}: No se encontró JSON válido en respuesta")
-                return []
-            
-            json_str = text[start:end]
-            
-            try:
-                data = json.loads(json_str)
-                news = data.get('noticias', [])
-                
-                # Validar estructura de cada noticia
-                valid_news = []
-                for item in news:
-                    if all(k in item for k in ['titulo', 'fecha', 'resumen', 'fuente']):
-                        valid_news.append(item)
-                
-                return valid_news
-                
-            except json.JSONDecodeError as e:
-                logger.error(f"{ticker}: Error parseando JSON - {str(e)}")
-                return []
-            
-        except Exception as e:
-            logger.error(f"{ticker}: Error buscando noticias - {str(e)}")
-            return []
-    
-    def search_all_companies_news(
-        self, 
-        companies: List[Dict],
-        max_workers: int = 4
-    ) -> Dict[str, List]:
-        """
-        Buscar noticias para todas las empresas en paralelo
-        
-        Returns:
-            Dict {ticker: [noticias]}
-        """
-        logger.info(
-            f"Buscando noticias para {len(companies)} empresas "
-            f"({max_workers} en paralelo)..."
-        )
-        
-        news_data = {}
-        
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            future_to_company = {
-                executor.submit(
-                    self.search_company_news,
-                    company['ticker'],
-                    company['nombre']
-                ): company
-                for company in companies
+            # Generar resumen
+            if company_news:
+                resumen = self._summarize_with_ollama(ticker, company_news)
+            else:
+                resumen = "Sin noticias relevantes en las últimas 2 semanas."
+
+            results[ticker] = {
+                'resumen': resumen,
+                'noticias': company_news,
+                'cantidad': len(company_news)
             }
-            
-            completed = 0
-            for future in as_completed(future_to_company):
-                company = future_to_company[future]
-                ticker = company['ticker']
-                completed += 1
-                
-                try:
-                    news = future.result()
-                    news_data[ticker] = news
-                    logger.info(
-                        f"  [{completed}/{len(companies)}] ✓ {ticker}: {len(news)} noticias"
-                    )
-                    
-                except Exception as e:
-                    logger.error(
-                        f"  [{completed}/{len(companies)}] ✗ {ticker}: {str(e)}"
-                    )
-                    news_data[ticker] = []
-        
-        # Estadísticas
-        companies_with_news = sum(1 for news in news_data.values() if len(news) > 0)
-        total_news = sum(len(news) for news in news_data.values())
-        coverage = companies_with_news / len(companies) * 100
-        
+
+            logger.info(
+                f"  [{i}/{len(companies)}] {ticker}: "
+                f"{len(company_news)} noticias encontradas"
+            )
+
+        # Stats
+        with_news = sum(1 for r in results.values() if r['cantidad'] > 0)
+        total = sum(r['cantidad'] for r in results.values())
         logger.info(
-            f"✓ Noticias: {companies_with_news}/{len(companies)} empresas "
-            f"({coverage:.1f}% cobertura, {total_news} noticias totales)"
+            f"[OK] Noticias: {with_news}/{len(companies)} empresas con cobertura, "
+            f"{total} noticias totales"
         )
-        
-        return news_data
-    
-    def search_economic_measures(self, days: int = 14) -> List[Dict]:
-        """
-        Buscar medidas económicas recientes del gobierno argentino
-        
-        Returns:
-            Lista de dicts con: titulo, fecha, descripcion, impacto_esperado
-        """
-        try:
-            logger.info("Buscando medidas económicas...")
-            
-            prompt = f"""Eres un analista económico experto en Argentina.
+        logger.info("[OK] FASE 2 COMPLETADA")
 
-Busca las medidas económicas MÁS IMPORTANTES del gobierno argentino 
-de las últimas {days} días que IMPACTEN el mercado de capitales.
-
-Incluye: política monetaria (BCRA), política fiscal (Ministerio Economía), 
-política cambiaria, regulaciones nuevas, anuncios oficiales importantes.
-
-Responde ÚNICAMENTE con un JSON válido en este formato:
-{{
-  "medidas": [
-    {{
-      "titulo": "Título de la medida",
-      "fecha": "YYYY-MM-DD",
-      "descripcion": "Descripción clara de la medida y sus implicancias",
-      "impacto_esperado": "positivo"
-    }}
-  ]
-}}
-
-impacto_esperado debe ser: "positivo", "negativo", o "neutral"
-
-CRÍTICO: Responde SOLO el JSON, sin texto adicional."""
-
-            response = self._call_ollama(prompt)
-            text = response.get('response', '')
-            
-            # Parsear JSON
-            start = text.find('{')
-            end = text.rfind('}') + 1
-            
-            if start == -1 or end == 0:
-                logger.warning("No se encontró JSON válido en respuesta de medidas")
-                return []
-            
-            json_str = text[start:end]
-            
-            try:
-                data = json.loads(json_str)
-                measures = data.get('medidas', [])
-                
-                # Validar estructura
-                valid_measures = []
-                for item in measures:
-                    if all(k in item for k in ['titulo', 'fecha', 'descripcion', 'impacto_esperado']):
-                        if item['impacto_esperado'] in ['positivo', 'negativo', 'neutral']:
-                            valid_measures.append(item)
-                
-                logger.info(f"✓ Medidas económicas: {len(valid_measures)} encontradas")
-                return valid_measures
-                
-            except json.JSONDecodeError as e:
-                logger.error(f"Error parseando JSON de medidas - {str(e)}")
-                return []
-            
-        except Exception as e:
-            logger.error(f"Error buscando medidas económicas - {str(e)}")
-            return []
+        return results
 
 
-def fetch_news_data(companies: List[Dict]) -> Tuple[Dict[str, List], List[Dict]]:
+def fetch_news_data(companies: List[Dict]) -> Dict[str, Dict]:
     """
-    Obtener todos los datos cualitativos (noticias + medidas)
-    
+    Entry point principal
+
     Returns:
-        news_data: Dict {ticker: [noticias]}
-        economic_measures: List de medidas económicas
+        Dict {ticker: {'resumen': str, 'noticias': List, 'cantidad': int}}
     """
-    logger.info("=" * 60)
-    logger.info("FASE 2: OBTENCIÓN DE DATOS CUALITATIVOS (LLM)")
-    logger.info("=" * 60)
-    
     searcher = NewsSearcher()
-    
-    # Noticias por empresa
-    news_data = searcher.search_all_companies_news(companies, max_workers=4)
-    
-    # Medidas económicas
-    economic_measures = searcher.search_economic_measures()
-    
-    logger.info("✓ FASE 2 COMPLETADA")
-    
-    return news_data, economic_measures
+    return searcher.search_all_companies(companies)
 
 
 if __name__ == "__main__":
-    # Test
     import logging
     logging.basicConfig(level=logging.INFO)
-    
+
     test_companies = [
         {'ticker': 'GGAL', 'nombre': 'Grupo Financiero Galicia'},
-        {'ticker': 'YPFD', 'nombre': 'YPF'}
+        {'ticker': 'YPFD', 'nombre': 'YPF'},
+        {'ticker': 'PAMP', 'nombre': 'Pampa Energía'},
     ]
-    
-    try:
-        news, measures = fetch_news_data(test_companies)
-        print(f"\n✓ Noticias: {sum(len(n) for n in news.values())} totales")
-        print(f"✓ Medidas: {len(measures)}")
-        
-        # Mostrar ejemplo
-        if news['GGAL']:
-            print(f"\nEjemplo noticia GGAL:")
-            print(json.dumps(news['GGAL'][0], indent=2, ensure_ascii=False))
-        
-        if measures:
-            print(f"\nEjemplo medida económica:")
-            print(json.dumps(measures[0], indent=2, ensure_ascii=False))
-            
-    except Exception as e:
-        print(f"\n✗ Error: {e}")
+
+    results = fetch_news_data(test_companies)
+
+    for ticker, data in results.items():
+        print(f"\n{'='*50}")
+        print(f"{ticker}: {data['cantidad']} noticias")
+        print(f"Resumen: {data['resumen'][:200]}...")

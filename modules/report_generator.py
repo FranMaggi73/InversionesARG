@@ -1,17 +1,15 @@
 """
-Report Generator - Generación de PDF con ReportLab
-Implementación COMPLETA
+Report Generator - PDF con predicciones cuantitativas + noticias recientes por empresa
 """
-from reportlab.lib.pagesizes import letter, A4
+from reportlab.lib.pagesizes import letter
 from reportlab.lib.units import inch
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.lib import colors
 from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer, PageBreak,
-    Table, TableStyle, Image
+    Table, TableStyle, HRFlowable
 )
-from reportlab.pdfgen import canvas
 from datetime import datetime
 from typing import Dict, List
 import logging
@@ -21,16 +19,14 @@ logger = logging.getLogger(__name__)
 
 class ReportGenerator:
     """Generador de reportes PDF"""
-    
+
     def __init__(self, filename: str):
         self.filename = filename
         self.styles = getSampleStyleSheet()
         self._setup_custom_styles()
         self.story = []
-    
+
     def _setup_custom_styles(self):
-        """Setup estilos personalizados"""
-        # Título principal
         self.styles.add(ParagraphStyle(
             name='CustomTitle',
             parent=self.styles['Heading1'],
@@ -40,8 +36,6 @@ class ReportGenerator:
             alignment=TA_CENTER,
             fontName='Helvetica-Bold'
         ))
-        
-        # Subtítulos
         self.styles.add(ParagraphStyle(
             name='CustomHeading',
             parent=self.styles['Heading2'],
@@ -51,197 +45,325 @@ class ReportGenerator:
             spaceBefore=12,
             fontName='Helvetica-Bold'
         ))
-        
-        # Texto normal
+        self.styles.add(ParagraphStyle(
+            name='CustomSubheading',
+            parent=self.styles['Heading3'],
+            fontSize=12,
+            textColor=colors.HexColor('#34495e'),
+            spaceAfter=6,
+            spaceBefore=10,
+            fontName='Helvetica-Bold'
+        ))
         self.styles.add(ParagraphStyle(
             name='CustomBody',
             parent=self.styles['BodyText'],
-            fontSize=11,
-            spaceAfter=12,
-            alignment=TA_LEFT
+            fontSize=10,
+            spaceAfter=8,
+            alignment=TA_LEFT,
+            leading=14
         ))
-    
+        self.styles.add(ParagraphStyle(
+            name='NewsBody',
+            parent=self.styles['BodyText'],
+            fontSize=9,
+            spaceAfter=6,
+            alignment=TA_LEFT,
+            leading=13,
+            textColor=colors.HexColor('#2c2c2c')
+        ))
+        self.styles.add(ParagraphStyle(
+            name='Disclaimer',
+            parent=self.styles['BodyText'],
+            fontSize=8,
+            spaceAfter=6,
+            textColor=colors.HexColor('#666666'),
+            leading=12
+        ))
+
     def add_title_page(self):
-        """Agregar página de título"""
-        # Título
-        title = Paragraph(
+        self.story.append(Spacer(1, 1 * inch))
+        self.story.append(Paragraph(
             "Predictor de Mercado Argentino",
             self.styles['CustomTitle']
-        )
-        self.story.append(title)
-        self.story.append(Spacer(1, 0.3*inch))
-        
-        # Versión y fecha
-        subtitle = Paragraph(
-            f"v1.0 - {datetime.now().strftime('%d de %B de %Y')}",
+        ))
+        self.story.append(Spacer(1, 0.2 * inch))
+        self.story.append(Paragraph(
+            f"v1.0 — {datetime.now().strftime('%d de %B de %Y')}",
             self.styles['CustomBody']
-        )
-        self.story.append(subtitle)
-        self.story.append(Spacer(1, 0.5*inch))
-        
-        # Descripción
-        desc = Paragraph(
-            "Análisis automatizado del mercado de capitales argentino usando Machine Learning",
+        ))
+        self.story.append(Spacer(1, 0.3 * inch))
+        self.story.append(Paragraph(
+            "Análisis automatizado del mercado de capitales argentino usando Machine Learning. "
+            "Las predicciones se basan exclusivamente en datos cuantitativos (precios, volúmenes, "
+            "indicadores técnicos y variables macroeconómicas). Las noticias se presentan como "
+            "contexto informativo y no forman parte del modelo predictivo.",
             self.styles['CustomBody']
-        )
-        self.story.append(desc)
+        ))
         self.story.append(PageBreak())
-    
+
     def add_executive_summary(
         self,
         predictions: Dict,
         metrics: Dict,
         companies: List[Dict]
     ):
-        """Agregar resumen ejecutivo"""
         self.story.append(Paragraph("Resumen Ejecutivo", self.styles['CustomHeading']))
-        
-        # Top 3 oportunidades (2 semanas)
+
+        # Top 3 oportunidades
         sorted_companies = sorted(
             companies,
             key=lambda x: predictions.get(x['ticker'], {}).get('2w', {}).get('return_pred', -999),
             reverse=True
         )[:3]
-        
-        self.story.append(Paragraph("<b>Top 3 Oportunidades (2 semanas):</b>", self.styles['CustomBody']))
-        
+
+        self.story.append(Paragraph(
+            "<b>Top 3 Oportunidades — Horizonte 2 semanas:</b>",
+            self.styles['CustomBody']
+        ))
+
         for i, company in enumerate(sorted_companies, 1):
             ticker = company['ticker']
             pred = predictions.get(ticker, {}).get('2w', {})
             ret = pred.get('return_pred', 0)
             prob = pred.get('prob_alcista', 0)
-            
-            text = f"{i}. <b>{ticker}</b> - {company['nombre']}: {ret:+.1f}% (Probabilidad: {prob*100:.0f}%)"
-            self.story.append(Paragraph(text, self.styles['CustomBody']))
-        
-        self.story.append(Spacer(1, 0.2*inch))
-        
+            self.story.append(Paragraph(
+                f"{i}. <b>{ticker}</b> — {company['nombre']}: "
+                f"<b>{ret:+.1f}%</b> predicho | Prob. alcista: {prob*100:.0f}%",
+                self.styles['CustomBody']
+            ))
+
+        self.story.append(Spacer(1, 0.2 * inch))
+
         # Performance del modelo
-        self.story.append(Paragraph("<b>Performance del Modelo:</b>", self.styles['CustomBody']))
-        
-        for horizon in ['2w', '1m', '6m']:
+        self.story.append(Paragraph(
+            "<b>Performance del Modelo (datos históricos):</b>",
+            self.styles['CustomBody']
+        ))
+
+        horizon_labels = {'2w': '2 Semanas', '1m': '1 Mes', '6m': '6 Meses'}
+        for horizon, label in horizon_labels.items():
             m = metrics.get(horizon, {})
-            text = (f"<b>{horizon.upper()}:</b> "
-                   f"Accuracy Direccional: {m.get('accuracy', 0):.1f}% | "
-                   f"MAPE: {m.get('mape', 0):.1f}% | "
-                   f"Sharpe: {m.get('sharpe_ratio', 0):.2f}")
-            self.story.append(Paragraph(text, self.styles['CustomBody']))
-        
+            if not m:
+                continue
+            self.story.append(Paragraph(
+                f"<b>{label}:</b> "
+                f"Accuracy direccional: {m.get('accuracy', 0):.1f}% | "
+                f"MAE: {m.get('mae', 0)*100:.2f}% | "
+                f"Sharpe simulado: {m.get('sharpe_ratio', 0):.2f}",
+                self.styles['CustomBody']
+            ))
+
         self.story.append(PageBreak())
-    
+
     def add_predictions_table(
         self,
         predictions: Dict,
         companies: List[Dict]
     ):
-        """Agregar tabla de predicciones"""
         self.story.append(Paragraph("Predicciones por Empresa", self.styles['CustomHeading']))
-        
-        # Ordenar por predicción 2w
+        self.story.append(Paragraph(
+            "Retornos predichos por horizonte temporal, ordenados de mayor a menor oportunidad "
+            "a 2 semanas. Basado exclusivamente en análisis cuantitativo.",
+            self.styles['CustomBody']
+        ))
+
         sorted_companies = sorted(
             companies,
             key=lambda x: predictions.get(x['ticker'], {}).get('2w', {}).get('return_pred', -999),
             reverse=True
         )
-        
-        # Datos de la tabla
-        data = [['Ticker', 'Empresa', '2 Semanas', '1 Mes', '6 Meses', 'Prob. Alcista']]
-        
+
+        data = [['Ticker', 'Empresa', '2 Semanas', '1 Mes', '6 Meses', 'P. Alcista']]
+
         for company in sorted_companies:
             ticker = company['ticker']
             pred = predictions.get(ticker, {})
-            
+
             pred_2w = pred.get('2w', {}).get('return_pred', 0)
             pred_1m = pred.get('1m', {}).get('return_pred', 0)
             pred_6m = pred.get('6m', {}).get('return_pred', 0)
             prob_2w = pred.get('2w', {}).get('prob_alcista', 0.5)
-            
+
             data.append([
                 ticker,
-                company['nombre'][:30],  # Truncar nombres largos
+                company['nombre'][:28],
                 f"{pred_2w:+.1f}%",
                 f"{pred_1m:+.1f}%",
                 f"{pred_6m:+.1f}%",
                 f"{prob_2w*100:.0f}%"
             ])
-        
-        # Crear tabla
-        table = Table(data, colWidths=[1*inch, 2.5*inch, 1*inch, 1*inch, 1*inch, 1*inch])
-        
-        # Estilo de tabla
+
+        table = Table(
+            data,
+            colWidths=[0.9*inch, 2.4*inch, 1.0*inch, 1.0*inch, 1.0*inch, 0.9*inch]
+        )
         table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2c3e50')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, 0), 10),
-            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
-            ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
-            ('GRID', (0, 0), (-1, -1), 1, colors.black),
-            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('FONTSIZE', (0, 0), (-1, 0), 9),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('ALIGN', (1, 1), (1, -1), 'LEFT'),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 10),
+            ('TOPPADDING', (0, 0), (-1, 0), 10),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f5f5f5')]),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cccccc')),
+            ('FONTSIZE', (0, 1), (-1, -1), 8),
+            ('TOPPADDING', (0, 1), (-1, -1), 5),
+            ('BOTTOMPADDING', (0, 1), (-1, -1), 5),
         ]))
-        
+
         self.story.append(table)
         self.story.append(PageBreak())
-    
+
     def add_macro_context(self, macro_data: Dict):
-        """Agregar contexto macroeconómico"""
         self.story.append(Paragraph("Contexto Macroeconómico", self.styles['CustomHeading']))
-        
-        # Dólar
-        text = (f"<b>Tipo de Cambio:</b><br/>"
-               f"• Oficial: ${macro_data.get('dolar_oficial', 0):.2f}<br/>"
-               f"• MEP: ${macro_data.get('dolar_mep', 0):.2f}<br/>"
-               f"• CCL: ${macro_data.get('dolar_ccl', 0):.2f}<br/>"
-               f"• Brecha Cambiaria: {macro_data.get('brecha_cambiaria', 0):.1f}%")
-        self.story.append(Paragraph(text, self.styles['CustomBody']))
-        self.story.append(Spacer(1, 0.1*inch))
-        
-        # Inflación
-        text = (f"<b>Inflación:</b><br/>"
-               f"• Mensual: {macro_data.get('inflacion_mensual', 0):.1f}%<br/>"
-               f"• Anual: {macro_data.get('inflacion_anual', 0):.1f}%")
-        self.story.append(Paragraph(text, self.styles['CustomBody']))
-        self.story.append(Spacer(1, 0.1*inch))
-        
-        # Otros indicadores
-        text = (f"<b>Otros Indicadores:</b><br/>"
-               f"• CER: {macro_data.get('cer_valor', 0):.2f}<br/>"
-               f"• EMAE: {macro_data.get('emae_valor', 0):.2f}<br/>"
-               f"• Pobreza: {macro_data.get('pobreza_pct', 0):.1f}%")
-        self.story.append(Paragraph(text, self.styles['CustomBody']))
-        
+        self.story.append(Paragraph(
+            f"Datos al {macro_data.get('fecha', datetime.now().strftime('%Y-%m-%d'))} "
+            f"— Fuente: ArgenStats",
+            self.styles['NewsBody']
+        ))
+        self.story.append(Spacer(1, 0.1 * inch))
+
+        # Tabla macro
+        macro_rows = []
+
+        if macro_data.get('dolar_oficial'):
+            macro_rows.append(['Dólar Oficial', f"${macro_data['dolar_oficial']:.2f}"])
+        if macro_data.get('dolar_mep'):
+            macro_rows.append(['Dólar MEP', f"${macro_data['dolar_mep']:.2f}"])
+        if macro_data.get('dolar_ccl'):
+            macro_rows.append(['Dólar CCL', f"${macro_data['dolar_ccl']:.2f}"])
+        if macro_data.get('dolar_blue'):
+            macro_rows.append(['Dólar Blue', f"${macro_data['dolar_blue']:.2f}"])
+        if macro_data.get('brecha_cambiaria'):
+            macro_rows.append(['Brecha Cambiaria', f"{macro_data['brecha_cambiaria']:.1f}%"])
+        if macro_data.get('inflacion_mensual'):
+            macro_rows.append(['Inflación Mensual', f"{macro_data['inflacion_mensual']:.1f}%"])
+        if macro_data.get('inflacion_anual'):
+            macro_rows.append(['Inflación Anual', f"{macro_data['inflacion_anual']:.1f}%"])
+        if macro_data.get('cer_valor'):
+            macro_rows.append(['CER', f"{macro_data['cer_valor']:.4f}"])
+        if macro_data.get('emae_valor'):
+            macro_rows.append(['EMAE', f"{macro_data['emae_valor']:.2f}"])
+        if macro_data.get('emae_variacion_mensual'):
+            macro_rows.append(['EMAE Var. Mensual', f"{macro_data['emae_variacion_mensual']:.1f}%"])
+        if macro_data.get('pobreza_pct'):
+            macro_rows.append(['Pobreza', f"{macro_data['pobreza_pct']:.1f}%"])
+        if macro_data.get('desempleo_pct'):
+            macro_rows.append(['Desempleo', f"{macro_data['desempleo_pct']:.1f}%"])
+
+        if macro_rows:
+            table = Table(macro_rows, colWidths=[2.5*inch, 2*inch])
+            table.setStyle(TableStyle([
+                ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+                ('ALIGN', (1, 0), (1, -1), 'RIGHT'),
+                ('FONTSIZE', (0, 0), (-1, -1), 9),
+                ('ROWBACKGROUNDS', (0, 0), (-1, -1), [colors.white, colors.HexColor('#f9f9f9')]),
+                ('GRID', (0, 0), (-1, -1), 0.3, colors.HexColor('#dddddd')),
+                ('TOPPADDING', (0, 0), (-1, -1), 5),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+                ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+            ]))
+            self.story.append(table)
+
         self.story.append(PageBreak())
-    
-    def add_disclaimer(self):
-        """Agregar disclaimer"""
-        self.story.append(Paragraph("Disclaimer", self.styles['CustomHeading']))
-        
-        text = (
-            "<b>IMPORTANTE:</b> Este informe es generado automáticamente por un sistema de Machine Learning "
-            "y NO constituye asesoramiento financiero. Las predicciones se basan en datos históricos y "
-            "modelos estadísticos que tienen limitaciones inherentes.<br/><br/>"
-            "Los mercados financieros son impredecibles y están sujetos a múltiples factores no capturados "
-            "por el modelo. Invertir conlleva riesgos, incluida la pérdida total o parcial del capital.<br/><br/>"
-            "<b>Se recomienda:</b><br/>"
-            "• Consultar con un asesor financiero profesional<br/>"
-            "• Diversificar inversiones<br/>"
-            "• Realizar análisis adicionales<br/>"
-            "• Considerar su perfil de riesgo y horizonte temporal"
+
+    def add_news_section(
+        self,
+        news_data: Dict[str, Dict],
+        companies: List[Dict],
+        predictions: Dict
+    ):
+        """
+        Sección de noticias recientes por empresa (últimas 2 semanas)
+        Ordenadas igual que la tabla de predicciones
+        """
+        self.story.append(Paragraph(
+            "Noticias Recientes por Empresa",
+            self.styles['CustomHeading']
+        ))
+        self.story.append(Paragraph(
+            "Resumen de noticias de las últimas 2 semanas obtenidas de Ámbito, "
+            "El Cronista y La Nación. Esta sección es contexto informativo y "
+            "<b>no influye en las predicciones del modelo</b>.",
+            self.styles['CustomBody']
+        ))
+        self.story.append(Spacer(1, 0.15 * inch))
+
+        # Ordenar igual que predicciones
+        sorted_companies = sorted(
+            companies,
+            key=lambda x: predictions.get(x['ticker'], {}).get('2w', {}).get('return_pred', -999),
+            reverse=True
         )
-        self.story.append(Paragraph(text, self.styles['CustomBody']))
-    
+
+        for company in sorted_companies:
+            ticker = company['ticker']
+            nombre = company['nombre']
+            data = news_data.get(ticker, {})
+            resumen = data.get('resumen', 'Sin noticias relevantes en las últimas 2 semanas.')
+            cantidad = data.get('cantidad', 0)
+            noticias = data.get('noticias', [])
+
+            # Encabezado por empresa
+            self.story.append(HRFlowable(
+                width="100%", thickness=0.5,
+                color=colors.HexColor('#bdc3c7'), spaceAfter=4
+            ))
+            self.story.append(Paragraph(
+                f"<b>{ticker}</b> — {nombre} "
+                f"<font size='8' color='#888888'>({cantidad} noticias encontradas)</font>",
+                self.styles['CustomSubheading']
+            ))
+
+            # Resumen generado por Ollama (o fallback)
+            self.story.append(Paragraph(resumen, self.styles['NewsBody']))
+
+            # Titulares individuales si hay noticias
+            if noticias:
+                self.story.append(Spacer(1, 0.05 * inch))
+                for noticia in noticias[:5]:  # Máximo 5 titulares
+                    fuente = noticia.get('fuente', '').capitalize()
+                    fecha = noticia.get('fecha', '')
+                    titulo = noticia.get('titulo', '')
+                    self.story.append(Paragraph(
+                        f"<font size='8' color='#555555'>• [{fuente} — {fecha}] {titulo}</font>",
+                        self.styles['Disclaimer']
+                    ))
+
+            self.story.append(Spacer(1, 0.1 * inch))
+
+        self.story.append(PageBreak())
+
+    def add_disclaimer(self):
+        self.story.append(Paragraph("Aviso Legal", self.styles['CustomHeading']))
+        self.story.append(Paragraph(
+            "Este informe es generado <b>automáticamente</b> por un sistema de Machine Learning "
+            "y <b>NO constituye asesoramiento financiero</b>. Las predicciones se basan en datos "
+            "históricos y modelos estadísticos con limitaciones inherentes. Los mercados "
+            "financieros son impredecibles y están sujetos a múltiples factores no capturados "
+            "por el modelo. Invertir conlleva riesgos, incluida la pérdida total o parcial "
+            "del capital invertido.",
+            self.styles['CustomBody']
+        ))
+        self.story.append(Spacer(1, 0.1 * inch))
+        self.story.append(Paragraph(
+            "Se recomienda: consultar con un asesor financiero profesional matriculado, "
+            "diversificar inversiones, realizar análisis adicionales, y considerar su "
+            "perfil de riesgo y horizonte temporal antes de tomar cualquier decisión.",
+            self.styles['CustomBody']
+        ))
+
     def build(self):
-        """Construir el PDF"""
         doc = SimpleDocTemplate(
             self.filename,
             pagesize=letter,
-            rightMargin=0.75*inch,
-            leftMargin=0.75*inch,
-            topMargin=0.75*inch,
-            bottomMargin=0.75*inch
+            rightMargin=0.75 * inch,
+            leftMargin=0.75 * inch,
+            topMargin=0.75 * inch,
+            bottomMargin=0.75 * inch
         )
-        
         doc.build(self.story)
 
 
@@ -250,94 +372,47 @@ def generate_pdf_report(
     predictions: Dict,
     metrics: Dict,
     macro_data: Dict,
-    news_data: Dict[str, List],
-    economic_measures: List[Dict]
+    news_data: Dict[str, Dict]
 ) -> str:
     """
     Generar informe PDF completo
-    
+
+    Args:
+        news_data: Dict {ticker: {'resumen': str, 'noticias': List, 'cantidad': int}}
+
     Returns:
         Path del PDF generado
     """
     logger.info("=" * 60)
     logger.info("FASE 5: GENERACIÓN DE INFORME PDF")
     logger.info("=" * 60)
-    
+
     filename = f"outputs/informe_mercado_{datetime.now():%Y-%m-%d}.pdf"
-    
-    # Crear generador
+
     report = ReportGenerator(filename)
-    
-    # Agregar secciones
+
     logger.info("  Generando portada...")
     report.add_title_page()
-    
+
     logger.info("  Generando resumen ejecutivo...")
     report.add_executive_summary(predictions, metrics, companies)
-    
+
     logger.info("  Generando tabla de predicciones...")
     report.add_predictions_table(predictions, companies)
-    
+
     logger.info("  Generando contexto macroeconómico...")
     report.add_macro_context(macro_data)
-    
+
+    logger.info("  Generando sección de noticias...")
+    report.add_news_section(news_data, companies, predictions)
+
     logger.info("  Generando disclaimer...")
     report.add_disclaimer()
-    
-    # Construir PDF
+
     logger.info("  Construyendo PDF...")
     report.build()
-    
-    logger.info(f"✓ PDF generado: {filename}")
-    logger.info("✓ FASE 5 COMPLETADA")
-    
+
+    logger.info(f"[OK] PDF generado: {filename}")
+    logger.info("[OK] FASE 5 COMPLETADA")
+
     return filename
-
-
-if __name__ == "__main__":
-    # Test
-    import logging
-    logging.basicConfig(level=logging.INFO)
-    
-    # Datos de prueba
-    companies = [
-        {'ticker': 'GGAL', 'nombre': 'Grupo Financiero Galicia'},
-        {'ticker': 'YPFD', 'nombre': 'YPF'}
-    ]
-    
-    predictions = {
-        'GGAL': {
-            '2w': {'return_pred': 5.2, 'prob_alcista': 0.65},
-            '1m': {'return_pred': 8.1, 'prob_alcista': 0.62},
-            '6m': {'return_pred': 15.3, 'prob_alcista': 0.58}
-        },
-        'YPFD': {
-            '2w': {'return_pred': -2.1, 'prob_alcista': 0.42},
-            '1m': {'return_pred': 1.5, 'prob_alcista': 0.52},
-            '6m': {'return_pred': 10.2, 'prob_alcista': 0.55}
-        }
-    }
-    
-    metrics = {
-        '2w': {'accuracy': 58.3, 'mape': 8.2, 'sharpe_ratio': 0.42},
-        '1m': {'accuracy': 56.1, 'mape': 11.7, 'sharpe_ratio': 0.35},
-        '6m': {'accuracy': 53.8, 'mape': 18.4, 'sharpe_ratio': 0.21}
-    }
-    
-    macro_data = {
-        'dolar_oficial': 1050,
-        'dolar_mep': 1145,
-        'dolar_ccl': 1180,
-        'brecha_cambiaria': 9.05,
-        'inflacion_mensual': 3.8,
-        'inflacion_anual': 189.4,
-        'cer_valor': 487.3,
-        'emae_valor': 108.7,
-        'pobreza_pct': 39.2
-    }
-    
-    try:
-        pdf = generate_pdf_report(companies, predictions, metrics, macro_data, {}, [])
-        print(f"\n✓ PDF de prueba generado: {pdf}")
-    except Exception as e:
-        print(f"\n✗ Error: {e}")

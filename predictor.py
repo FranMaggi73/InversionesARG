@@ -1,6 +1,6 @@
 """
 Predictor de Mercado Argentino v1.0
-Script principal - Implementación COMPLETA
+Script principal
 
 Uso:
     python predictor.py          # Modo normal (Optuna 50 trials)
@@ -13,16 +13,19 @@ import traceback
 import argparse
 import os
 
-# Configurar logging
 from config import LogConfig, OutputConfig, validate_config
+
 
 class ColoredFormatter(logging.Formatter):
     def format(self, record):
         if record.levelname in LogConfig.COLORS:
-            record.levelname = (f"{LogConfig.COLORS[record.levelname]}"
-                              f"{record.levelname:8}"
-                              f"{LogConfig.COLORS['RESET']}")
+            record.levelname = (
+                f"{LogConfig.COLORS[record.levelname]}"
+                f"{record.levelname:8}"
+                f"{LogConfig.COLORS['RESET']}"
+            )
         return super().format(record)
+
 
 # Setup logging
 os.makedirs(OutputConfig.LOG_DIR, exist_ok=True)
@@ -44,7 +47,6 @@ console_handler.setFormatter(ColoredFormatter(LogConfig.FORMAT, LogConfig.DATE_F
 
 logger = logging.getLogger(__name__)
 
-# Imports
 from modules.data_fetcher import fetch_all_data
 from modules.validators import validate_all_data
 from modules.news_searcher import fetch_news_data
@@ -56,13 +58,12 @@ from modules.report_generator import generate_pdf_report
 
 
 def print_header():
-    """Imprimir header"""
     print()
     print("=" * 70)
-    print("🚀 PREDICTOR DE MERCADO ARGENTINO v1.0")
+    print("PREDICTOR DE MERCADO ARGENTINO v1.0")
     print("=" * 70)
     print()
-    
+
     try:
         import torch
         if torch.cuda.is_available():
@@ -73,35 +74,36 @@ def print_header():
             print("GPU: No disponible (usando CPU)")
     except:
         print("GPU: PyTorch no configurado")
-    
+
     print("=" * 70)
     print()
 
 
 def run_pipeline(quick_mode: bool = False):
-    """Ejecutar pipeline completo"""
     start_time = datetime.now()
-    
+
     try:
         print_header()
-        
+
         logger.info("[1/8] Pre-flight checks...")
         validate_config()
-        logger.info("✓ Config OK")
-        
+        logger.info("[OK] Config OK")
+
         logger.info("\n[2/8] Obteniendo datos...")
         companies, historical_data, macro_data = fetch_all_data()
-        
+
         logger.info("\n[3/8] Validando...")
         validate_all_data(companies, historical_data, macro_data)
-        
+
         logger.info("\n[4/8] Buscando noticias...")
-        news_data, economic_measures = fetch_news_data(companies)
-        
+        # Retorna Dict {ticker: {'resumen': str, 'noticias': List, 'cantidad': int}}
+        news_data = fetch_news_data(companies)
+
         logger.info("\n[5/8] Feature engineering...")
-        dataset = build_features(companies, historical_data, macro_data, news_data)
+        # Las noticias ya NO entran al modelo, solo van al PDF
+        dataset = build_features(companies, historical_data, macro_data)
         dataset = detect_outliers(dataset)
-        
+
         logger.info("\n[6/8] Entrenando modelos...")
         n_trials = 5 if quick_mode else 50
         try:
@@ -109,47 +111,52 @@ def run_pipeline(quick_mode: bool = False):
             use_gpu = torch.cuda.is_available()
         except:
             use_gpu = False
-        
+
         models, best_params = train_models(dataset, n_trials=n_trials, use_gpu=use_gpu)
-        
+
         logger.info("\n[7/8] Generando predicciones...")
         predictions = make_predictions(models, dataset, companies)
         metrics = calculate_metrics(models, dataset)
-        
+
         logger.info("\n[8/8] Generando PDF...")
         pdf_path = generate_pdf_report(
-            companies, predictions, metrics, macro_data, news_data, economic_measures
+            companies, predictions, metrics, macro_data, news_data
         )
-        
+
         # Resumen final
         elapsed = (datetime.now() - start_time).total_seconds() / 60
-        
+
         print("\n" + "=" * 70)
-        print("✅ COMPLETADO")
+        print("[OK] COMPLETADO")
         print("=" * 70)
         print(f"Tiempo: {elapsed:.1f} min")
         print(f"PDF: {pdf_path}")
         print(f"Logs: {log_file}")
-        
+
         print("\nMétricas:")
         for h, m in metrics.items():
-            print(f"  {h}: Accuracy={m['accuracy']:.1f}% | MAPE={m['mape']:.1f}%")
-        
+            print(
+                f"  {h}: Accuracy={m['accuracy']:.1f}% | "
+                f"MAE={m['mae']*100:.2f}% | "
+                f"Sharpe={m['sharpe_ratio']:.2f}"
+            )
+
         print("\nTop 3 (2w):")
-        sorted_c = sorted(companies, 
-                         key=lambda x: predictions.get(x['ticker'], {}).get('2w', {}).get('return_pred', -999),
-                         reverse=True)[:3]
+        sorted_c = sorted(
+            companies,
+            key=lambda x: predictions.get(x['ticker'], {}).get('2w', {}).get('return_pred', -999),
+            reverse=True
+        )[:3]
         for i, c in enumerate(sorted_c, 1):
             p = predictions.get(c['ticker'], {}).get('2w', {})
             print(f"  {i}. {c['ticker']}: {p.get('return_pred', 0):+.1f}%")
-        
+
         print("=" * 70)
-        
         return True
-        
+
     except Exception as e:
         logger.error("\n" + "=" * 70)
-        logger.error("❌ ERROR")
+        logger.error("[ERROR]")
         logger.error("=" * 70)
         logger.error(str(e))
         logger.error(traceback.format_exc())
@@ -159,9 +166,9 @@ def run_pipeline(quick_mode: bool = False):
 
 def main():
     parser = argparse.ArgumentParser(description='Predictor Merval v1.0')
-    parser.add_argument('--quick', action='store_true', help='Modo rápido')
+    parser.add_argument('--quick', action='store_true', help='Modo rápido (5 trials Optuna)')
     args = parser.parse_args()
-    
+
     success = run_pipeline(quick_mode=args.quick)
     sys.exit(0 if success else 1)
 
