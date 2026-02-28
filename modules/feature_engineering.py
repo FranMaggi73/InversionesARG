@@ -158,9 +158,8 @@ def build_features(
     """
     Construir dataset completo de features — solo datos cuantitativos.
 
-    El macro histórico se construye aquí mismo con build_macro_history(),
-    haciendo join por fecha con forward-fill para eliminar data leakage.
-    Cada fila recibe el valor macro que existía en esa fecha, no el de hoy.
+    Solo procesa los tickers que tienen datos en historical_data.
+    Los tickers sin datos (BMA, ECOG, etc.) se saltean con un warning.
 
     Args:
         companies:      lista de empresas del Merval
@@ -172,10 +171,22 @@ def build_features(
     logger.info("FASE 3: FEATURE ENGINEERING (cuantitativo + macro histórico)")
     logger.info("=" * 60)
 
-    # ---- Date range global (unión de todas las fechas de todos los tickers) ----
+    # Filtrar empresas a las que realmente tienen datos históricos
+    companies_with_data = [c for c in companies if c['ticker'] in historical_data]
+    skipped = [c['ticker'] for c in companies if c['ticker'] not in historical_data]
+
+    if skipped:
+        logger.warning(f"  [WARN] Tickers sin datos históricos, excluidos del modelo: {skipped}")
+
+    if not companies_with_data:
+        raise ValueError("No hay ninguna empresa con datos históricos para procesar.")
+
+    logger.info(f"  Procesando {len(companies_with_data)}/{len(companies)} empresas con datos")
+
+    # ---- Date range global (unión de todas las fechas de los tickers disponibles) ----
     all_dates = pd.DatetimeIndex([])
-    for df in historical_data.values():
-        dates = pd.DatetimeIndex(df['date'].dt.normalize().unique())
+    for ticker in historical_data:
+        dates = pd.DatetimeIndex(historical_data[ticker]['date'].dt.normalize().unique())
         all_dates = all_dates.union(dates)
     all_dates = all_dates.sort_values()
 
@@ -185,12 +196,12 @@ def build_features(
     macro_cols = list(macro_hist.columns)
     logger.info(f"  [OK] Macro histórico: {len(macro_cols)} variables x {len(all_dates)} fechas")
 
-    # ---- Procesar cada empresa ----
+    # ---- Procesar cada empresa con datos ----
     all_data = []
 
-    for i, company in enumerate(companies, 1):
+    for i, company in enumerate(companies_with_data, 1):
         ticker = company['ticker']
-        logger.info(f"  [{i}/{len(companies)}] Procesando {ticker}...")
+        logger.info(f"  [{i}/{len(companies_with_data)}] Procesando {ticker}...")
 
         df = historical_data[ticker].copy()
         df['date_norm'] = df['date'].dt.normalize()

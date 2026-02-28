@@ -16,15 +16,25 @@ IDs de variables usados:
   28 → Inflación interanual IPC (%)
   30 → CER (Base 2.2.2002=1)
 
-Nota sobre días históricos:
-  La API de IOL devuelve todos los datos disponibles para el rango dado,
-  pudiendo superar los 3000 días según el ticker. Esto es correcto y deseable:
-  más historia = mejor entrenamiento del modelo XGBoost. DataConfig.HISTORICAL_WINDOW_DAYS
-  es el mínimo requerido para validación, no el máximo a solicitar.
-  fetch_all_data solicita HISTORICAL_FETCH_DAYS (10 años) para maximizar datos de entrenamiento.
+Nota sobre ventana histórica:
+  Se usan 3 años (1095 días). Razones:
+    1. Los indicadores técnicos más largos necesitan 180 días para estabilizarse.
+       Con 3 años hay margen suficiente para features + targets.
+    2. Argentina tiene regímenes macroeconómicos muy distintos cada pocos años.
+       Historia más larga introduce ruido, no señal.
+    3. La serie 'ajustada' de IOL tiene cobertura para la mayoría de los tickers
+       dentro de este rango. Para los que no (BMA, ECOG), se hace fallback a
+       'sinAjustar' — con 3 años el riesgo de splits no ajustados es bajo.
+
+Nota sobre ajustada vs sinAjustar:
+  Se intenta primero 'ajustada' para evitar saltos por splits.
+  Si no está disponible para el ticker (IOL no la publica para todos),
+  se hace fallback automático a 'sinAjustar' con log explícito.
+  En ambos casos se descartan filas con OHLC corruptos (ceros) — sin imputación.
 """
 import requests
 import pandas as pd
+import numpy as np
 import urllib3
 from datetime import datetime, timedelta
 from typing import Dict, List, Tuple, Optional
@@ -32,14 +42,13 @@ import logging
 import time
 import os
 
-# Suprimir warnings de SSL — el certificado del BCRA no es verificable externamente
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 logger = logging.getLogger(__name__)
 
-# Ventana de fetch: 10 años de historia para maximizar datos de entrenamiento
-# (validación sigue usando DataConfig.HISTORICAL_WINDOW_DAYS como mínimo requerido)
-HISTORICAL_FETCH_DAYS = 365 * 10
+# 3 años — suficiente para todos los indicadores y dentro del rango donde
+# la mayoría de tickers del Merval tienen serie ajustada en IOL
+HISTORICAL_FETCH_DAYS = 365 * 3
 
 
 # ============================================================
@@ -146,57 +155,124 @@ class IOLDataFetcher:
             logger.error(f"[ERROR] Obteniendo empresas: {str(e)}")
             raise
 
+    def _fetch_serie(
+        self,
+        ticker: str,
+        desde_str: str,
+        hasta_str: str,
+        ajustada: str
+    ) -> pd.DataFrame:
+        """
+        Fetch de una serie histórica para un ticker con un modo de ajuste dado.
+
+        Returns:
+            DataFrame OHLCV ordenado por fecha, o DataFrame vacío si no hay datos.
+        """
+        mercado = 'bCBA'
+        url = (
+            f"{self.base_url}/api/v2/{mercado}/Titulos/{ticker}"
+            f"/Cotizacion/seriehistorica/{desde_str}/{hasta_str}/{ajustada}"
+        )
+        response = requests.get(url, headers=self._get_headers(), timeout=15)
+        if response.status_code != 200:
+            logger.warning(f"[WARN] {ticker} ({ajustada}): status {response.status_code}")
+            return pd.DataFrame()
+
+        data = response.json()
+        if not isinstance(data, list) or len(data) == 0:
+            return pd.DataFrame()
+
+        rows: List[Dict] = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            fecha_hora = item.get('fechaHora')
+            if fecha_hora is None:
+                continue
+            rows.append({
+                'date':   pd.to_datetime(fecha_hora),
+                'open':   float(item.get('apertura') or 0),
+                'high':   float(item.get('maximo') or 0),
+                'low':    float(item.get('minimo') or 0),
+                'close':  float(item.get('ultimoPrecio') or 0),
+                'volume': int(item.get('volumenNominal') or 0)
+            })
+
+        if not rows:
+            return pd.DataFrame()
+
+        return pd.DataFrame(rows).sort_values('date').reset_index(drop=True)
+
+    @staticmethod
+    def _drop_corrupt_rows(ticker: str, df: pd.DataFrame) -> pd.DataFrame:
+        """
+        Descarta filas con datos OHLC corruptos (ceros o negativos).
+        No imputa — preferimos menos datos reales que datos fabricados.
+        """
+        before = len(df)
+        mask_valid = (
+            (df['open']  > 0) &
+            (df['high']  > 0) &
+            (df['low']   > 0) &
+            (df['close'] > 0)
+        )
+        df_clean = df[mask_valid].reset_index(drop=True)
+        dropped = before - len(df_clean)
+        if dropped > 0:
+            logger.warning(
+                f"[WARN] {ticker}: {dropped} filas descartadas por OHLC corruptos "
+                f"({dropped / before * 100:.1f}% del total)"
+            )
+        return df_clean
+
     def get_historical_data(self, ticker: str, days: int = HISTORICAL_FETCH_DAYS) -> pd.DataFrame:
         """
         Obtener datos históricos de un ticker.
 
+        Estrategia:
+          1. Intenta 'ajustada' — sin saltos artificiales por splits.
+          2. Si IOL no publica serie ajustada para ese ticker (BMA, ECOG, etc.),
+             fallback automático a 'sinAjustar'. Con 3 años de ventana el riesgo
+             de splits sin ajustar es bajo.
+          3. En ambos casos descarta filas con OHLC corruptos (ceros).
+             Sin imputación — preferimos menos datos reales.
+
         Args:
             ticker: símbolo del papel
-            days:   ventana en días hacia atrás desde hoy (default: 10 años)
-                    La API de IOL puede devolver más o menos días según disponibilidad.
+            days:   ventana en días (default: HISTORICAL_FETCH_DAYS = 3 años)
 
         Returns:
-            DataFrame OHLCV ordenado por fecha ascendente.
+            DataFrame OHLCV limpio ordenado por fecha, o vacío si no hay datos.
         """
+        fecha_hasta = datetime.now()
+        fecha_desde = fecha_hasta - timedelta(days=days)
+        desde_str = fecha_desde.strftime('%Y-%m-%d')
+        hasta_str = fecha_hasta.strftime('%Y-%m-%d')
+
         try:
-            fecha_hasta = datetime.now()
-            fecha_desde = fecha_hasta - timedelta(days=days)
-            desde_str = fecha_desde.strftime('%Y-%m-%d')
-            hasta_str = fecha_hasta.strftime('%Y-%m-%d')
-            mercado = 'bCBA'
-            ajustada = 'sinAjustar'
-            url = (
-                f"{self.base_url}/api/v2/{mercado}/Titulos/{ticker}"
-                f"/Cotizacion/seriehistorica/{desde_str}/{hasta_str}/{ajustada}"
-            )
-            response = requests.get(url, headers=self._get_headers(), timeout=15)
-            if response.status_code != 200:
-                logger.warning(f"[WARN] Error obteniendo {ticker}: {response.status_code}")
+            # Intento 1: ajustada
+            df = self._fetch_serie(ticker, desde_str, hasta_str, 'ajustada')
+
+            if df.empty:
+                # Fallback: sinAjustar — IOL no publica serie ajustada para todos los tickers
+                logger.info(
+                    f"[DEBUG] {ticker}: serie ajustada no disponible en IOL, "
+                    f"usando sinAjustar (ventana 3 años — riesgo de splits bajo)"
+                )
+                df = self._fetch_serie(ticker, desde_str, hasta_str, 'sinAjustar')
+
+            if df.empty:
                 return pd.DataFrame()
-            data = response.json()
-            if not isinstance(data, list) or len(data) == 0:
+
+            # Descartar filas corruptas — sin imputación
+            df = self._drop_corrupt_rows(ticker, df)
+
+            if df.empty:
                 return pd.DataFrame()
-            rows: List[Dict] = []
-            for item in data:
-                if not isinstance(item, dict):
-                    continue
-                fecha_hora = item.get('fechaHora')
-                if fecha_hora is None:
-                    continue
-                rows.append({
-                    'date': pd.to_datetime(fecha_hora),
-                    'open': float(item.get('apertura') or 0),
-                    'high': float(item.get('maximo') or 0),
-                    'low': float(item.get('minimo') or 0),
-                    'close': float(item.get('ultimoPrecio') or 0),
-                    'volume': int(item.get('volumenNominal') or 0)
-                })
-            if len(rows) == 0:
-                return pd.DataFrame()
-            df = pd.DataFrame(rows)
-            df = df.sort_values('date').reset_index(drop=True)
+
             logger.info(f"[OK] {ticker}: {len(df)} dias obtenidos")
             return df
+
         except Exception as e:
             logger.error(f"[ERROR] Obteniendo historicos de {ticker}: {str(e)}")
             return pd.DataFrame()
@@ -227,7 +303,6 @@ class BCRAOficialClient:
 
     BASE_URL = 'https://api.bcra.gob.ar/estadisticas/v3.0/monetarias'
 
-    # Header necesario para que el BCRA no rechace el request
     HEADERS = {
         'User-Agent': (
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
@@ -236,7 +311,6 @@ class BCRAOficialClient:
         )
     }
 
-    # Mapa nombre_interno -> idVariable BCRA
     VARIABLES = {
         'dolar_oficial':        4,
         'inflacion_mensual':    27,
@@ -252,21 +326,9 @@ class BCRAOficialClient:
         desde: str,
         hasta: str
     ) -> pd.Series:
-        """
-        Descarga una serie histórica con paginación automática.
-
-        Args:
-            id_variable: ID de la variable BCRA
-            desde: fecha inicio 'YYYY-MM-DD'
-            hasta: fecha fin 'YYYY-MM-DD'
-
-        Returns:
-            pd.Series con índice DatetimeIndex y valores float.
-            Serie vacía si falla.
-        """
         all_results = []
         offset = 0
-        limit = 3000  # máximo permitido por la API
+        limit = 3000
 
         while True:
             try:
@@ -278,7 +340,7 @@ class BCRAOficialClient:
                 response = requests.get(
                     url,
                     headers=self.HEADERS,
-                    verify=False,   # SSL del BCRA no verificable externamente
+                    verify=False,
                     timeout=15
                 )
 
@@ -296,13 +358,12 @@ class BCRAOficialClient:
 
                 all_results.extend(results)
 
-                # Verificar si hay más páginas
                 total = data.get('metadata', {}).get('resultset', {}).get('count', 0)
                 if offset + limit >= total:
                     break
 
                 offset += limit
-                time.sleep(0.1)  # pausa entre páginas
+                time.sleep(0.1)
 
             except Exception as e:
                 logger.warning(f"[WARN] BCRA variable {id_variable}: {str(e)}")
@@ -325,16 +386,6 @@ class BCRAOficialClient:
         desde: str = '2015-01-01',
         hasta: Optional[str] = None
     ) -> Dict[str, pd.Series]:
-        """
-        Descarga todas las series históricas desde el BCRA oficial.
-
-        Args:
-            desde: fecha inicio (default: 2015-01-01)
-            hasta: fecha fin (default: hoy)
-
-        Returns:
-            Dict {nombre_variable: pd.Series(index=DatetimeIndex, values=float)}
-        """
         if hasta is None:
             hasta = datetime.now().strftime('%Y-%m-%d')
 
@@ -352,7 +403,7 @@ class BCRAOficialClient:
                 )
             else:
                 logger.warning(f"  [WARN] {nombre} (id={id_var}): sin datos")
-            time.sleep(0.3)  # pausa entre variables
+            time.sleep(0.3)
 
         logger.info(f"[OK] BCRA oficial: {len(result)}/{len(self.VARIABLES)} series descargadas")
         return result
@@ -361,19 +412,6 @@ class BCRAOficialClient:
         self,
         all_series: Optional[Dict[str, pd.Series]] = None
     ) -> Dict:
-        """
-        Snapshot del valor más reciente de cada serie.
-        Usado para el informe PDF — siempre refleja datos actuales del BCRA.
-
-        Claves del dict retornado:
-            dolar_oficial, dolar_oficial_fecha
-            inflacion_mensual, inflacion_mensual_fecha
-            inflacion_interanual, inflacion_interanual_fecha
-            cer, cer_fecha
-            reservas, reservas_fecha
-            tasa_badlar, tasa_badlar_fecha
-            fecha  (fecha de generación del snapshot)
-        """
         if all_series is None:
             all_series = self.get_all_series()
 
@@ -405,7 +443,6 @@ def fetch_all_data() -> Tuple[List[Dict], Dict[str, pd.DataFrame], Dict, Dict[st
     logger.info("FASE 1: OBTENCION DE DATOS REALES")
     logger.info("=" * 60)
 
-    # ---- IOL ----
     iol = IOLDataFetcher()
     companies = iol.get_top_companies(n=20)
     logger.info(f"[OK] Empresas: {len(companies)} obtenidas")
@@ -420,7 +457,6 @@ def fetch_all_data() -> Tuple[List[Dict], Dict[str, pd.DataFrame], Dict, Dict[st
             continue
         if i > 1:
             time.sleep(0.5)
-        # Solicitar ventana completa de 10 años — más historia = mejor modelo
         df = iol.get_historical_data(ticker, days=HISTORICAL_FETCH_DAYS)
         if not df.empty:
             historical_data[ticker] = df
