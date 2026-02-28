@@ -13,7 +13,7 @@ import traceback
 import argparse
 import os
 
-from config import LogConfig, OutputConfig, validate_config
+from config import LogConfig, OutputConfig, DataConfig, validate_config
 
 
 class ColoredFormatter(logging.Formatter):
@@ -93,6 +93,15 @@ def run_pipeline(quick_mode: bool = False):
         # fetch_all_data ahora retorna 4 valores:
         #   companies, historical_data, macro_snapshot, bcra_series
         companies, historical_data, macro_snapshot, bcra_series = fetch_all_data()
+        
+        # Filtrar tickers excluidos
+        if DataConfig.EXCLUDED_TICKERS:
+            logger.info(f"\n[EXCLUSIÓN] Removiendo tickers sin serie ajustada confiable: {DataConfig.EXCLUDED_TICKERS}")
+            companies = [c for c in companies if c['ticker'] not in DataConfig.EXCLUDED_TICKERS]
+            for ticker in DataConfig.EXCLUDED_TICKERS:
+                if ticker in historical_data:
+                    del historical_data[ticker]
+            logger.info(f"  → {len(companies)} empresas restantes para análisis")
 
         logger.info("\n[3/8] Validando...")
         validate_all_data(companies, historical_data, macro_snapshot)

@@ -35,6 +35,12 @@ class DataConfig:
     HISTORICAL_WINDOW_MONTHS = 6
     HISTORICAL_WINDOW_DAYS = 180
     NEWS_WINDOW_DAYS = 14
+    
+    # Tickers excluidos por problemas de calidad de datos:
+    # - BMA, ECOG: sin serie ajustada disponible en IOL
+    # - COME, BYMA: saltos de precio >50% incluso en serie "ajustada" (sospechoso)
+    # Total: 16 empresas con datos 100% confiables
+    EXCLUDED_TICKERS = ['BMA', 'ECOG', 'COME', 'BYMA']
 
     HORIZONS = {
         '2w': 14,

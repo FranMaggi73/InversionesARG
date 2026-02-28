@@ -19,8 +19,16 @@ class DataValidator:
     def validate_companies(self, companies: List[Dict]) -> bool:
         logger.info("Validando empresas...")
 
-        if len(companies) != 20:
-            self.errors.append(f"Se esperaban 20 empresas, se obtuvieron {len(companies)}")
+        # Ajustar expectativa si hay exclusiones configuradas
+        from config import DataConfig
+        expected_count = 20 - len(DataConfig.EXCLUDED_TICKERS)
+        
+        if len(companies) != expected_count:
+            self.errors.append(
+                f"Se esperaban {expected_count} empresas "
+                f"(20 - {len(DataConfig.EXCLUDED_TICKERS)} excluidas), "
+                f"se obtuvieron {len(companies)}"
+            )
             return False
 
         for i, company in enumerate(companies):
