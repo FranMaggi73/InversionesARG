@@ -1,0 +1,91 @@
+/**
+ * Noticias, por medio de rss2json.com: los medios no permiten leer sus RSS desde otra
+ * página, y ese servicio externo los convierte. Es la única función que lo usa y solo
+ * acepta las direcciones públicas de esta lista: nunca datos del visitante ni de IOL.
+ */
+import EMPRESAS from "../../modules/empresas.json";
+import { aviso, h, insignia } from "./dom.ts";
+import * as f from "./formato.ts";
+import { enlaceSeguro } from "./informe.ts";
+import { bajarJson } from "./red.ts";
+
+// Sin El Cronista: sus términos piden autorización para difundir contenido.
+export const FEEDS = Object.freeze({
+  "Ámbito": "https://www.ambito.com/rss/pages/finanzas.xml",
+  "La Nación": "https://www.lanacion.com.ar/arc/outboundfeeds/rss/category/economia/?outputType=xml",
+} as const);
+export type Fuente = keyof typeof FEEDS;
+const MAXIMO_POR_FUENTE = 10, UNA_HORA = 3_600_000, CLAVE = "noticias";
+export interface Nota { titulo: string; fuente: string; fecha: string; url: string; empresas: string[] }
+
+export function direccion(fuente: Fuente): string {
+  if (!Object.hasOwn(FEEDS, fuente)) throw new Error("fuente no permitida");
+  return `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(FEEDS[fuente])}`;
+}
+
+/** Misma regla que menciona() en modules/news_searcher.py: palabra entera, y las siglas en mayúsculas. */
+export function menciona(clave: string, texto: string): boolean {
+  const literal = clave.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<![\\p{L}\\p{N}_])${literal}(?![\\p{L}\\p{N}_])`, clave === clave.toUpperCase() ? "u" : "iu").test(texto);
+}
+
+/** Texto plano: DOMParser no ejecuta nada y solo se usa para leer entidades como &amp;. */
+const plano = (v: string) => (/[<&]/.test(v) && typeof DOMParser !== "undefined" ? new DOMParser().parseFromString(v, "text/html").body.textContent ?? "" : v).replace(/\s+/g, " ").trim();
+
+/** Una nota mal formada se saltea; una respuesta mal formada se rechaza. */
+export function interpretar(v: unknown, fuente: string): Nota[] {
+  const d = v as { status?: unknown; items?: unknown };
+  if (d?.status !== "ok" || !Array.isArray(d.items)) throw new Error("respuesta desconocida");
+  return d.items.slice(0, MAXIMO_POR_FUENTE).flatMap((n: Record<string, unknown> | null): Nota[] => {
+    if (typeof n?.title !== "string" || typeof n.link !== "string" || typeof n.pubDate !== "string") return [];
+    const titulo = plano(n.title.slice(0, 1000)).slice(0, 250), url = n.link.length <= 1000 ? enlaceSeguro(n.link) : null;
+    const hora = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/.exec(n.pubDate); // viene en UTC
+    const ms = hora ? Date.parse(`${hora[1]}T${hora[2]}Z`) : NaN;
+    if (!titulo || !url || Number.isNaN(ms)) return [];
+    const texto = `${titulo} ${typeof n.description === "string" ? n.description.replace(/<[^>]*>/g, " ").slice(0, 2000) : ""}`;
+    return [{ titulo, fuente, url, fecha: new Date(ms).toISOString(), empresas: Object.entries(EMPRESAS).filter(([, claves]) => claves.some((c) => menciona(c, texto))).map(([t]) => t) }];
+  });
+}
+
+/** Si lo guardado no sirve o tiene más de una hora, se ignora. */
+function guardadas(): Nota[] | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(CLAVE) ?? "null");
+    const edad = Date.now() - d.hora;
+    const bien = edad >= 0 && edad < UNA_HORA && Array.isArray(d.notas) && d.notas.every((n: Nota) =>
+      [n.titulo, n.fuente].every((x) => typeof x === "string") && enlaceSeguro(n.url) === n.url && !Number.isNaN(Date.parse(n.fecha)) && Array.isArray(n.empresas));
+    return bien ? d.notas : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function buscar(): Promise<Nota[]> {
+  const previas = guardadas();
+  if (previas) return previas;
+  const partes = await Promise.allSettled((Object.keys(FEEDS) as Fuente[]).map(async (x) => interpretar(await bajarJson(direccion(x), 500_000), x)));
+  const vistas = new Set<string>();
+  const notas = partes.flatMap((p) => (p.status === "fulfilled" ? p.value : []))
+    .filter((n) => !vistas.has(n.url) && vistas.add(n.url)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  if (!notas.length) throw new Error("sin noticias");
+  if (partes.every((p) => p.status === "fulfilled")) {
+    try { localStorage.setItem(CLAVE, JSON.stringify({ hora: Date.now(), notas })); } catch { /* sin almacenamiento se vuelve a pedir */ }
+  }
+  return notas;
+}
+
+const lista = (notas: Nota[]) => h("ul", { class: "titulares" }, ...notas.map((n) => h("li", {},
+  h("a", { href: n.url, target: "_blank", rel: "noopener noreferrer" }, n.titulo),
+  h("small", {}, `${n.fuente}, ${f.fechaHora(n.fecha)}${n.empresas.length ? `. Menciona a ${n.empresas.join(", ")}` : ""}`))));
+
+export function vistaNoticias(): HTMLElement {
+  const zona = h("div", { role: "status" }, h("p", {}, "Buscando noticias…"));
+  buscar().then((notas) => {
+    const con = notas.filter((n) => n.empresas.length), sin = notas.filter((n) => !n.empresas.length);
+    zona.replaceChildren(...(con.length ? [h("h3", {}, "Sobre empresas que sigue el programa"), lista(con)] : []),
+      ...(sin.length ? [h("h3", {}, "Del mercado y la economía"), lista(sin)] : []));
+  }).catch(() => zona.replaceChildren(aviso("info", "Ahora no se pudieron leer las noticias. El resto de la página funciona igual.")));
+  return h("section", { id: "noticias", "aria-labelledby": "t-noticias" }, h("h2", { id: "t-noticias" }, "Noticias"),
+    h("p", {}, insignia("bien", "Datos reales"), " Son contexto: ", h("strong", {}, "no influyen en las predicciones"), "."), zona,
+    h("p", { class: "nota" }, "Los títulos llegan por un servicio externo, rss2json.com, que ve tu dirección IP como cualquier página que visitás. Se piden una vez y se guardan una hora en tu navegador."));
+}

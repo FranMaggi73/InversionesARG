@@ -1,0 +1,8 @@
+# Las mismas versiones que corren en el navegador
+numpy==2.4.6
+optuna==5.1.0
+pandas==3.0.2
+pandas-ta-classic==0.9.0
+scikit-learn==1.8.0
+scipy==1.18.0
+xgboost==2.1.4

@@ -1,0 +1,372 @@
+{
+ "semilla": 2026,
+ "intentos": 5,
+ "informe": {
+  "version": 2,
+  "generado_en": "2026-01-15T18:30:00-03:00",
+  "datos_hasta": "2026-01-14",
+  "moneda": "ARS nominal",
+  "comision_por_lado_pct": 0.6,
+  "pdf": null,
+  "avisos": [
+   "2w: sin ventaja demostrable sobre \"siempre sube\"",
+   "1m: sin ventaja demostrable sobre \"siempre sube\""
+  ],
+  "horizontes": {
+   "2w": {
+    "ruedas": 14,
+    "evaluable": true,
+    "motivo": null,
+    "periodo_prueba": {
+     "desde": "2024-11-11",
+     "hasta": "2025-12-25"
+    },
+    "n_periodos": 21,
+    "modelo": {
+     "retorno_pct": 0.2185,
+     "accuracy_pct": 48.6395,
+     "sharpe": 0.1146,
+     "max_drawdown_pct": -17.6589
+    },
+    "comprar_y_mantener": {
+     "retorno_pct": 9.3799,
+     "accuracy_pct": 51.4456,
+     "sharpe": 0.4455,
+     "max_drawdown_pct": -17.3021
+    },
+    "siempre_sube_accuracy_pct": 51.4456,
+    "error_medio_pp": 6.3175,
+    "ventaja": {
+     "pp": -2.8061,
+     "ic95_min_pp": -10.5463,
+     "ic95_max_pp": 3.6565,
+     "demostrable": false,
+     "veredicto": "sin ventaja demostrable sobre \"siempre sube\""
+    }
+   },
+   "1m": {
+    "ruedas": 30,
+    "evaluable": true,
+    "motivo": null,
+    "periodo_prueba": {
+     "desde": "2024-10-28",
+     "hasta": "2025-12-03"
+    },
+    "n_periodos": 10,
+    "modelo": {
+     "retorno_pct": 11.4858,
+     "accuracy_pct": 53.342,
+     "sharpe": 0.6004,
+     "max_drawdown_pct": -11.812
+    },
+    "comprar_y_mantener": {
+     "retorno_pct": 9.2655,
+     "accuracy_pct": 56.1632,
+     "sharpe": 0.4411,
+     "max_drawdown_pct": -16.9419
+    },
+    "siempre_sube_accuracy_pct": 56.1632,
+    "error_medio_pp": 8.9546,
+    "ventaja": {
+     "pp": -2.8212,
+     "ic95_min_pp": -9.4618,
+     "ic95_max_pp": 3.9941,
+     "demostrable": false,
+     "veredicto": "sin ventaja demostrable sobre \"siempre sube\""
+    }
+   },
+   "6m": {
+    "ruedas": 180,
+    "evaluable": false,
+    "motivo": "solo entran 1 períodos de 180 ruedas sin solaparse en el test (mínimo 6)",
+    "periodo_prueba": null,
+    "n_periodos": null,
+    "modelo": {
+     "retorno_pct": null,
+     "accuracy_pct": null,
+     "sharpe": null,
+     "max_drawdown_pct": null
+    },
+    "comprar_y_mantener": {
+     "retorno_pct": null,
+     "accuracy_pct": null,
+     "sharpe": null,
+     "max_drawdown_pct": null
+    },
+    "siempre_sube_accuracy_pct": null,
+    "error_medio_pp": null,
+    "ventaja": null
+   }
+  },
+  "predicciones": [
+   {
+    "ticker": "EJ01",
+    "nombre": "Energía Ejemplo",
+    "precio": 4100.0,
+    "2w": {
+     "retorno_pct": 1.0685,
+     "rango_pct": {
+      "pesimista": -8.4485,
+      "optimista": 11.7452
+     }
+    },
+    "1m": {
+     "retorno_pct": 1.8068,
+     "rango_pct": {
+      "pesimista": -13.8373,
+      "optimista": 14.3622
+     }
+    },
+    "6m": {
+     "retorno_pct": null,
+     "rango_pct": null
+    }
+   },
+   {
+    "ticker": "EJ02",
+    "nombre": "Banco Ejemplo",
+    "precio": 7300.0,
+    "2w": {
+     "retorno_pct": 1.0685,
+     "rango_pct": {
+      "pesimista": -8.4485,
+      "optimista": 11.7452
+     }
+    },
+    "1m": {
+     "retorno_pct": -1.1836,
+     "rango_pct": {
+      "pesimista": -16.8276,
+      "optimista": 11.3719
+     }
+    },
+    "6m": {
+     "retorno_pct": null,
+     "rango_pct": null
+    }
+   },
+   {
+    "ticker": "EJ03",
+    "nombre": "Aceros Ejemplo",
+    "precio": 900.0,
+    "2w": {
+     "retorno_pct": 0.9119,
+     "rango_pct": {
+      "pesimista": -8.6051,
+      "optimista": 11.5886
+     }
+    },
+    "1m": {
+     "retorno_pct": 2.255,
+     "rango_pct": {
+      "pesimista": -13.3891,
+      "optimista": 14.8104
+     }
+    },
+    "6m": {
+     "retorno_pct": null,
+     "rango_pct": null
+    }
+   },
+   {
+    "ticker": "EJ04",
+    "nombre": "Gas Ejemplo",
+    "precio": 5600.0,
+    "2w": {
+     "retorno_pct": 1.0685,
+     "rango_pct": {
+      "pesimista": -8.4485,
+      "optimista": 11.7452
+     }
+    },
+    "1m": {
+     "retorno_pct": 0.3901,
+     "rango_pct": {
+      "pesimista": -15.254,
+      "optimista": 12.9455
+     }
+    },
+    "6m": {
+     "retorno_pct": null,
+     "rango_pct": null
+    }
+   },
+   {
+    "ticker": "EJ05",
+    "nombre": "Telefonía Ejemplo",
+    "precio": 2500.0,
+    "2w": {
+     "retorno_pct": 1.0685,
+     "rango_pct": {
+      "pesimista": -8.4485,
+      "optimista": 11.7452
+     }
+    },
+    "1m": {
+     "retorno_pct": 0.2344,
+     "rango_pct": {
+      "pesimista": -15.4097,
+      "optimista": 12.7898
+     }
+    },
+    "6m": {
+     "retorno_pct": null,
+     "rango_pct": null
+    }
+   },
+   {
+    "ticker": "EJ06",
+    "nombre": "Agro Ejemplo",
+    "precio": 1300.0,
+    "2w": {
+     "retorno_pct": 1.0685,
+     "rango_pct": {
+      "pesimista": -8.4485,
+      "optimista": 11.7452
+     }
+    },
+    "1m": {
+     "retorno_pct": 2.6513,
+     "rango_pct": {
+      "pesimista": -12.9927,
+      "optimista": 15.2068
+     }
+    },
+    "6m": {
+     "retorno_pct": null,
+     "rango_pct": null
+    }
+   },
+   {
+    "ticker": "EJ07",
+    "nombre": "Eléctrica Ejemplo",
+    "precio": 2000.0,
+    "2w": {
+     "retorno_pct": 1.0685,
+     "rango_pct": {
+      "pesimista": -8.4485,
+      "optimista": 11.7452
+     }
+    },
+    "1m": {
+     "retorno_pct": 1.8105,
+     "rango_pct": {
+      "pesimista": -13.8335,
+      "optimista": 14.366
+     }
+    },
+    "6m": {
+     "retorno_pct": null,
+     "rango_pct": null
+    }
+   },
+   {
+    "ticker": "EJ08",
+    "nombre": "Puertos Ejemplo",
+    "precio": 640.0,
+    "2w": {
+     "retorno_pct": 1.0685,
+     "rango_pct": {
+      "pesimista": -8.4485,
+      "optimista": 11.7452
+     }
+    },
+    "1m": {
+     "retorno_pct": 3.8399,
+     "rango_pct": {
+      "pesimista": -11.8042,
+      "optimista": 16.3953
+     }
+    },
+    "6m": {
+     "retorno_pct": null,
+     "rango_pct": null
+    }
+   }
+  ],
+  "ventas_en_corto": false,
+  "macro": {
+   "fecha": "2026-01-14",
+   "variables": [
+    {
+     "clave": "dolar_oficial",
+     "valor": 1474.3917,
+     "fecha": "2026-01-14"
+    },
+    {
+     "clave": "inflacion_mensual",
+     "valor": 4.5137,
+     "fecha": "2025-12-31"
+    },
+    {
+     "clave": "tasa_badlar",
+     "valor": 25.1263,
+     "fecha": "2026-01-14"
+    }
+   ],
+   "problemas": []
+  },
+  "noticias": [
+   {
+    "ticker": "EJ01",
+    "cantidad": 0,
+    "resumen": null,
+    "titulares": []
+   },
+   {
+    "ticker": "EJ02",
+    "cantidad": 0,
+    "resumen": null,
+    "titulares": []
+   },
+   {
+    "ticker": "EJ03",
+    "cantidad": 0,
+    "resumen": null,
+    "titulares": []
+   },
+   {
+    "ticker": "EJ04",
+    "cantidad": 0,
+    "resumen": null,
+    "titulares": []
+   },
+   {
+    "ticker": "EJ05",
+    "cantidad": 0,
+    "resumen": null,
+    "titulares": []
+   },
+   {
+    "ticker": "EJ06",
+    "cantidad": 0,
+    "resumen": null,
+    "titulares": []
+   },
+   {
+    "ticker": "EJ07",
+    "cantidad": 0,
+    "resumen": null,
+    "titulares": []
+   },
+   {
+    "ticker": "EJ08",
+    "cantidad": 0,
+    "resumen": null,
+    "titulares": []
+   }
+  ]
+ },
+ "metodo_viejo": {
+  "2w": {
+   "aciertos_pct": 54.347826086956516,
+   "error_medio_pp": 6.095822758902167,
+   "sharpe": 2.422524204788919
+  },
+  "1m": {
+   "aciertos_pct": 63.35069444444444,
+   "error_medio_pp": 8.213509088232556,
+   "sharpe": 6.313669480419337
+  }
+ }
+}

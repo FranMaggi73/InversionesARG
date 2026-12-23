@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { escala } from "../src/escala.ts";
+import * as f from "../src/formato.ts";
+import { enlaceSeguro, InformeInvalido, lectura, leer, MAXIMO_BYTES, validar } from "../src/informe.ts";
+
+const json = (ruta: string) => JSON.parse(readFileSync(new URL(ruta, import.meta.url), "utf8"));
+const ejemplo = () => json("../src/ejemplo/resultado.json").informe;
+const invalido = (v: unknown, motivo: RegExp) => assert.throws(() => validar(v), (e) => e instanceof InformeInvalido && motivo.test(e.message), String(motivo));
+
+test("acepta el informe que escribe Python y no le cambia nada", () => assert.deepEqual(validar(ejemplo()), ejemplo()));
+
+test("acepta la versión 1, sin inventar lo que no traía", () => {
+  const d = ejemplo();
+  d.version = 1;
+  for (const k of ["macro", "noticias", "ventas_en_corto"]) delete d[k];
+  for (const z of Object.values<Record<string, unknown>>(d.horizontes)) { delete z.ventaja; delete z.error_medio_pp; }
+  for (const p of d.predicciones) for (const k of ["2w", "1m", "6m"]) delete p[k].rango_pct;
+  const i = validar(d);
+  assert.deepEqual([i.macro, i.noticias, i.ventas_en_corto, i.predicciones[0]!["2w"].rango_pct, i.horizontes["2w"].ventaja], [null, null, null, null, null]);
+});
+
+test("rechaza informes mal formados y explica por qué", () => {
+  const casos: [(d: any) => void, RegExp][] = [
+    [(d) => { d.version = 3; }, /versiones 1 y 2/], [(d) => { delete d.horizontes["1m"]; }, /falta «1m»/],
+    [(d) => { d.predicciones[0].precio = "10"; }, /precio: debe ser un número/], [(d) => { d.predicciones[1].ticker = d.predicciones[0].ticker; }, /repetido/],
+    [(d) => { d.datos_hasta = "2026-02-30"; }, /AAAA-MM-DD/], [(d) => { d.generado_en = "2026-01-01T10:00:00"; }, /zona horaria/],
+    [(d) => { d.avisos = Array(61).fill("x"); }, /más de 60/], [(d) => { d.predicciones[0].nombre = "x".repeat(301); }, /más de 300/],
+    [(d) => { d.predicciones[0]["2w"].rango_pct = { pesimista: 2, optimista: 1 }; }, /al revés/],
+  ];
+  for (const [romper, motivo] of casos) { const d = ejemplo(); romper(d); invalido(d, motivo); }
+  for (const v of [null, [], "x", 3]) invalido(v, /objeto/);
+  assert.throws(() => leer("{"), /JSON válido/);
+  assert.throws(() => leer(`"${"ñ".repeat(MAXIMO_BYTES / 2)}"`), /pesa más/);
+});
+
+test("solo deja enlaces http y https", () => {
+  for (const u of ["javascript:alert(1)", " JaVaScRiPt:alert(1)", "data:text/html,x", "/relativo", "//x.com", ""]) assert.equal(enlaceSeguro(u), null, u);
+  assert.equal(enlaceSeguro("https://example.com/a"), "https://example.com/a");
+});
+
+test("la lectura nunca da por bueno un horizonte dudoso", () => {
+  const z = validar(ejemplo()).horizontes["2w"];
+  const con = (modelo: number | null, mantener: number, demostrable: boolean) => lectura({ ...z, modelo: { ...z.modelo, retorno_pct: modelo },
+    comprar_y_mantener: { ...z.comprar_y_mantener, retorno_pct: mantener }, ventaja: { ...z.ventaja!, demostrable } }).tipo;
+  assert.deepEqual([con(1, 2, true), con(2, 2, true), con(3, 2, false), con(3, 2, true), con(null, 2, true)], ["mal", "mal", "neutra", "bien", "neutra"]);
+  assert.equal(lectura({ ...z, evaluable: false }).tipo, "neutra");
+});
+
+test("escala: incluye el cero y usa marcas redondas", () => {
+  const e = escala([-8.4, 11.7]);
+  assert.deepEqual(e.ticks, [-10, -5, 0, 5, 10, 15]);
+  assert.deepEqual([e.pos(-10), e.pos(15)], [0, 100]);
+  assert.ok(escala([0, 0]).ticks.length > 1 && escala([5]).min === 0);
+});
+
+test("formato argentino", () => {
+  assert.deepEqual([f.pct(-1.25), f.pct(0.01), f.pct(null), f.pesos(1234.5), f.dia("2026-01-14")], ["−1,3\u00a0%", "0,0\u00a0%", "sin dato", "$\u00a01.234,50", "14/01/2026"]);
+  assert.equal(f.fechaHora("2026-01-15T02:30:00Z").replace(/\s/g, " "), "14/01/2026, 23:30");
+});

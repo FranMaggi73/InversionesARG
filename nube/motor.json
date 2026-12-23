@@ -1,0 +1,145 @@
+{
+  "pyodide": "314.0.8",
+  "cdn": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/",
+  "pedidos": [
+    "pandas",
+    "scikit-learn",
+    "xgboost",
+    "packaging",
+    "tqdm",
+    "pyyaml"
+  ],
+  "paquetes": [
+    {
+      "nombre": "joblib",
+      "version": "1.5.3",
+      "archivo": "joblib-1.5.3-py3-none-any.whl",
+      "sha256": "fb2860ff70d0b6b43a3df5e3ce52d3a938ad2fcacd80a3f2f3f37e930843e607",
+      "bytes": 180317
+    },
+    {
+      "nombre": "numpy",
+      "version": "2.4.6",
+      "archivo": "numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf",
+      "bytes": 2960568
+    },
+    {
+      "nombre": "packaging",
+      "version": "26.1",
+      "archivo": "packaging-26.1-py3-none-any.whl",
+      "sha256": "565acbbea54da30348b6d68b6a54373e6f777987db9f1db6966b4b3a5060d303",
+      "bytes": 95852
+    },
+    {
+      "nombre": "pandas",
+      "version": "3.0.2",
+      "archivo": "pandas-3.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "45ff57772cc2f366a8582c7d3097cc4e6676342ecd5a3c08184a43462d5a02ae",
+      "bytes": 4177749
+    },
+    {
+      "nombre": "pyparsing",
+      "version": "3.3.2",
+      "archivo": "pyparsing-3.3.2-py3-none-any.whl",
+      "sha256": "f0dd8225b5f8e945980b400bd465b4b90cb0498a2eede0d9dbea98372f6110c5",
+      "bytes": 122781
+    },
+    {
+      "nombre": "python-dateutil",
+      "version": "2.9.0.post0",
+      "archivo": "python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "sha256": "9b13365edf9c188f570baf9c540bbb3029ada2a2dacb9694b3659941693ee9e5",
+      "bytes": 229892
+    },
+    {
+      "nombre": "pytz",
+      "version": "2026.1.post1",
+      "archivo": "pytz-2026.1.post1-py2.py3-none-any.whl",
+      "sha256": "b8249d6450146e0b61e6d710dc02ebb35a904796c4c2f97fe87d4ac5872db36a",
+      "bytes": 510489
+    },
+    {
+      "nombre": "pyyaml",
+      "version": "6.0.3",
+      "archivo": "pyyaml-6.0.3-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "a05d2a48c13ed72a8c60c73b30b753a25c3a591bb66c15428b7e95e69a9e806f",
+      "bytes": 112901
+    },
+    {
+      "nombre": "scikit-learn",
+      "version": "1.8.0",
+      "archivo": "scikit_learn-1.8.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "432f560f54c5283d13e9d7c11dddc8bdf2f15aec326cc1d7314f600786154181",
+      "bytes": 4449204
+    },
+    {
+      "nombre": "scipy",
+      "version": "1.18.0",
+      "archivo": "scipy-1.18.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "17ee329a957863516d1bb6a6aaa0c60576fac027e9cd3d43de27f58b5b599b50",
+      "bytes": 14029750
+    },
+    {
+      "nombre": "setuptools",
+      "version": "82.0.1",
+      "archivo": "setuptools-82.0.1-py3-none-any.whl",
+      "sha256": "f411555185daefde67e99bec050782a5390ea62270ac6cddc2dab7bea70e53b1",
+      "bytes": 756856
+    },
+    {
+      "nombre": "six",
+      "version": "1.17.0",
+      "archivo": "six-1.17.0-py2.py3-none-any.whl",
+      "sha256": "228c50f73aa7addf2c2ccf2979c256802a59ab69cad8152b31b9443cc8140f42",
+      "bytes": 11050
+    },
+    {
+      "nombre": "threadpoolctl",
+      "version": "3.6.0",
+      "archivo": "threadpoolctl-3.6.0-py3-none-any.whl",
+      "sha256": "3521783ffb6bf212e03fb67ec1955af206d6ba7ea09ac21f200875077bbbe7c2",
+      "bytes": 18638
+    },
+    {
+      "nombre": "tqdm",
+      "version": "4.67.3",
+      "archivo": "tqdm-4.67.3-py3-none-any.whl",
+      "sha256": "68e0f4945f9f6fc5ef23c3eb198fb3df7363559b21523f0e65a82583f1e614e8",
+      "bytes": 78374
+    },
+    {
+      "nombre": "xgboost",
+      "version": "2.1.4",
+      "archivo": "xgboost-2.1.4-py3-none-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "17755190dc2ad732878a98c3d7b1817fb62fabdc29d484db55b6a2fae7292848",
+      "bytes": 704281
+    }
+  ],
+  "ruedas": [
+    {
+      "nombre": "optuna",
+      "version": "5.1.0",
+      "archivo": "optuna-5.1.0-py3-none-any.whl",
+      "sha256": "aba6a73d32e4ccf58c00ea70a60bf5bcece6b34defb024474dddd0962dc070b1",
+      "bytes": 442816,
+      "url": "https://files.pythonhosted.org/packages/fb/4d/2f5ceae39b004f14d84f6f6f9dec2d17f194074c10ccc82a64bb6162a64e/optuna-5.1.0-py3-none-any.whl"
+    },
+    {
+      "nombre": "pandas-ta-classic",
+      "version": "0.9.0",
+      "archivo": "pandas_ta_classic-0.9.0-py3-none-any.whl",
+      "sha256": "f9792bfc478e6ab20dc67008eea748fd5f7042a986f96dbef582b270b706cc57",
+      "bytes": 473768,
+      "url": "https://files.pythonhosted.org/packages/1b/7c/3f0874916661cd4cdf4164db965773e401fe1014c56832dca78c1ce1090b/pandas_ta_classic-0.9.0-py3-none-any.whl"
+    },
+    {
+      "nombre": "colorlog",
+      "version": "6.12.0",
+      "archivo": "colorlog-6.12.0-py3-none-any.whl",
+      "sha256": "30d392604e9110045a2c2aeefc27d7a017abbab63f3a8aee594eac0801df784e",
+      "bytes": 12239,
+      "url": "https://files.pythonhosted.org/packages/d4/19/0b6647bf5e331521e55d2b63bfbdc210bd9cd605189273f03614a05f702d/colorlog-6.12.0-py3-none-any.whl"
+    }
+  ]
+}

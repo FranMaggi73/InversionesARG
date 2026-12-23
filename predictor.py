@@ -142,7 +142,8 @@ def run_pipeline(quick_mode: bool = False):
         )
 
         json_path = guardar_informe(armar_informe(
-            companies, predictions, metrics, macro_snapshot, dataset['date'].max(), pdf_path
+            companies, predictions, metrics, macro_snapshot, dataset['date'].max(), pdf_path,
+            news_data
         ))
 
         # Resumen final

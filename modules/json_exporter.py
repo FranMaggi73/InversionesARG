@@ -1,5 +1,8 @@
 """
-JSON Exporter - Último informe en outputs/ultimo_informe.json para la interfaz local
+JSON Exporter - Último informe en outputs/ultimo_informe.json para la interfaz web (nube/)
+
+Versión 2: conserva todos los campos de la versión 1 con el mismo significado y agrega
+lo que antes solo estaba en el PDF: rangos, diferencia de acierto, macro y noticias.
 """
 import json
 import math
@@ -16,6 +19,12 @@ from modules.metrics import veredicto
 logger = logging.getLogger(__name__)
 
 NOMBRE_ARCHIVO = 'ultimo_informe.json'
+MAX_TITULARES = 5  # por empresa, igual que en el PDF
+
+# Igual que la tabla del PDF; el orden es el de presentación
+VARIABLES_MACRO = [
+    'dolar_oficial', 'inflacion_mensual', 'inflacion_interanual', 'tasa_badlar', 'reservas', 'cer'
+]
 
 
 def _numero(valor: Any) -> Optional[float]:
@@ -46,6 +55,52 @@ def _horizonte(nombre: str, m: Dict[str, Any]) -> Dict[str, Any]:
         # Estar siempre comprado equivale a predecir siempre suba
         'comprar_y_mantener': bloque('bh_', 'accuracy_siempre_sube'),
         'siempre_sube_accuracy_pct': _numero(m.get('accuracy_siempre_sube')),
+        'error_medio_pp': _numero(m['mae'] * 100) if ok else None,
+        'ventaja': {
+            'pp': _numero(m['ventaja']),
+            'ic95_min_pp': _numero(m['ventaja_ic_min']),
+            'ic95_max_pp': _numero(m['ventaja_ic_max']),
+            # Mismo criterio que veredicto(): tiene que superar a las dos constantes
+            'demostrable': bool(m['ventaja_ic_min'] > 0 and m['ventaja_baja_ic_min'] > 0),
+            'veredicto': veredicto(m),
+        } if ok else None,
+    }
+
+
+def _prediccion(p: Optional[Dict[str, float]]) -> Dict[str, Any]:
+    p = p or {}
+    rango = [_numero(p.get('rango_pesimista')), _numero(p.get('rango_optimista'))]
+    return {
+        'retorno_pct': _numero(p.get('return_pred')),
+        'rango_pct': None if None in rango else {'pesimista': rango[0], 'optimista': rango[1]},
+    }
+
+
+def _macro(snapshot: Dict) -> Dict[str, Any]:
+    return {
+        'fecha': snapshot.get('fecha'),
+        'variables': [
+            {'clave': v, 'valor': _numero(snapshot[v]), 'fecha': snapshot.get(f'{v}_fecha')}
+            for v in VARIABLES_MACRO if _numero(snapshot.get(v)) is not None
+        ],
+        'problemas': [{'variable': v, 'motivo': m} for v, m in snapshot['problemas'].items()],
+    }
+
+
+def _noticias(ticker: str, datos: Dict) -> Dict[str, Any]:
+    return {
+        'ticker': ticker,
+        'cantidad': datos.get('cantidad', 0),
+        'resumen': datos.get('resumen'),
+        'titulares': [
+            {
+                'titulo': n['titulo'],
+                'fuente': n['fuente'],
+                'fecha': n['fecha'],
+                'url': n['url'] if n['url'].startswith(('https://', 'http://')) else None,
+            }
+            for n in datos.get('noticias', [])[:MAX_TITULARES]
+        ],
     }
 
 
@@ -55,14 +110,15 @@ def armar_informe(
     metrics: Dict[str, Dict[str, Any]],
     macro_snapshot: Dict,
     datos_hasta: pd.Timestamp,
-    pdf_path: Optional[str]
+    pdf_path: Optional[str],
+    news_data: Optional[Dict[str, Dict]] = None
 ) -> Dict[str, Any]:
     """Informe con porcentajes en unidades de por ciento (2.1 = 2,1%)."""
     avisos = [f"Dato macro {v}: {m}" for v, m in macro_snapshot['problemas'].items()]
     avisos += [f"{h}: {veredicto(m)}" for h, m in metrics.items() if m['evaluable']]
 
     return {
-        'version': 1,
+        'version': 2,
         'generado_en': datetime.now().astimezone().isoformat(timespec='seconds'),
         'datos_hasta': datos_hasta.strftime('%Y-%m-%d'),
         'moneda': 'ARS nominal',
@@ -76,14 +132,15 @@ def armar_informe(
                 'nombre': c['nombre'],
                 'precio': _numero(c['precio']),
                 **{
-                    h: {'retorno_pct': _numero(
-                        predictions.get(c['ticker'], {}).get(h, {}).get('return_pred')
-                    )}
+                    h: _prediccion(predictions.get(c['ticker'], {}).get(h))
                     for h in DataConfig.HORIZONS
                 }
             }
             for c in companies
         ],
+        'ventas_en_corto': EvaluationConfig.PERMITIR_CORTOS,
+        'macro': _macro(macro_snapshot),
+        'noticias': [_noticias(c['ticker'], (news_data or {}).get(c['ticker'], {})) for c in companies],
     }
 
 

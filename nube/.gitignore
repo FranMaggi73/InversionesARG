@@ -1,0 +1,13 @@
+node_modules/
+dist/
+public/motor/
+.firebase/
+.firebaserc
+*.log
+# La raíz ignora *.json; estos hacen falta
+!package.json
+!package-lock.json
+!tsconfig.json
+!firebase.json
+!motor.json
+!src/ejemplo/resultado.json

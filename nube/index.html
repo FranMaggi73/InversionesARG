@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Predictor de acciones argentinas que muestra también cuándo no hay que creerle. Demo con precios inventados que entrena el modelo en el navegador.">
+  <title>InversionesARG</title>
+  <link rel="icon" href="./icono.svg" type="image/svg+xml">
+  <script src="./tema.js"></script>
+  <script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+  <a class="saltar" href="#contenido">Ir al contenido</a>
+  <p class="franja" role="note"><strong>Demo:</strong> los precios, las empresas y las predicciones son inventados.</p>
+  <header>
+    <span class="marca">InversionesARG</span>
+    <button id="tema" type="button" class="secundario">Modo oscuro</button>
+    <nav aria-label="Secciones">
+      <a href="#antes">Antes y después</a><a href="#evaluacion">¿Se le puede creer?</a><a href="#predicciones">Predicciones</a><a href="#economia">Economía</a><a href="#noticias">Noticias</a>
+    </nav>
+  </header>
+  <main id="contenido" tabindex="-1">
+    <h1>Un predictor de acciones que también dice cuándo no creerle</h1>
+    <p class="bajada">Un modelo estima cuánto podría cambiar el precio de cada empresa y se mide contra lo más simple: comprar y esperar. Si pierde, la página lo dice.</p>
+    <div id="entrenar"></div>
+    <div id="resultados"></div>
+    <div id="reales"></div>
+  </main>
+  <footer>
+    <p>No es asesoramiento financiero. <a href="https://github.com/FranMaggi73/InversionesARG" target="_blank" rel="noopener noreferrer">Código del proyecto</a></p>
+  </footer>
+  <noscript><p class="aviso error">Esta página necesita JavaScript.</p></noscript>
+</body>
+</html>

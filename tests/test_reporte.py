@@ -5,7 +5,7 @@ from modules.metrics import resumen_metricas
 
 METRICA = {
     'evaluable': True, 'accuracy': 51.0, 'accuracy_siempre_sube': 55.0, 'ventaja': -4.0,
-    'ventaja_ic_min': -9.0, 'ventaja_ic_max': 2.0, 'mae': 0.08, 'cumulative_return': 10.0,
+    'ventaja_ic_min': -9.0, 'ventaja_ic_max': 2.0, 'ventaja_baja_ic_min': -3.0, 'mae': 0.08, 'cumulative_return': 10.0,
     'bh_cumulative_return': 30.0, 'sharpe_ratio': float('nan'), 'bh_sharpe_ratio': 0.9,
     'max_drawdown': -12.0, 'bh_max_drawdown': -20.0, 'n_periodos': 20,
     'test_desde': '2024-01-02', 'test_hasta': '2024-12-30',
