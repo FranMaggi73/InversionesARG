@@ -9,6 +9,7 @@ import json
 import logging
 import re
 import calendar
+import threading
 from typing import Dict, List
 from datetime import datetime, timedelta
 import time
@@ -24,8 +25,8 @@ RSS_FEEDS = {
         'https://www.ambito.com/rss/pages/negocios.xml',
     ],
     'cronista': [
-        'https://www.cronista.com/files/feed/rss/mercados-y-finanzas.xml',
-        'https://www.cronista.com/files/feed/rss/finanzas.xml',
+        # Feed general: los de mercados y finanzas dejaron de existir (404)
+        'https://www.cronista.com/arc/outboundfeeds/rss/?outputType=xml',
     ],
     'lanacion': [
         'https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml&category=economia',
@@ -33,6 +34,9 @@ RSS_FEEDS = {
         'https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml&category=negocios',
     ]
 }
+
+# Tiempo máximo total (segundos) para descargar un feed
+FEED_TIMEOUT = 20
 
 # Nombres completos de empresas para búsqueda por keyword
 COMPANY_NAMES = {
@@ -59,6 +63,33 @@ COMPANY_NAMES = {
 }
 
 
+def descargar_feed(url: str, limite: float = FEED_TIMEOUT) -> bytes:
+    """
+    Descarga un feed o lanza una excepción antes de `limite` segundos.
+
+    El timeout de requests solo limita cada espera: un sitio que manda de a un byte
+    podría colgar la corrida. Por eso la descarga va en un hilo que se abandona.
+    """
+    resultado: Dict = {}
+
+    def bajar():
+        try:
+            respuesta = requests.get(url, timeout=limite, headers={'User-Agent': 'Mozilla/5.0'})
+            respuesta.raise_for_status()
+            resultado['contenido'] = respuesta.content
+        except Exception as e:
+            resultado['error'] = e
+
+    hilo = threading.Thread(target=bajar, daemon=True)
+    hilo.start()
+    hilo.join(limite)
+    if 'error' in resultado:
+        raise resultado['error']
+    if 'contenido' not in resultado:
+        raise TimeoutError(f"no terminó de descargar en {limite} s")
+    return resultado['contenido']
+
+
 class RSSFetcher:
     """Obtiene y filtra noticias de RSS de medios argentinos"""
 
@@ -69,7 +100,7 @@ class RSSFetcher:
     def _fetch_feed(self, url: str, source: str) -> List[Dict]:
         """Parsear un feed RSS y retornar entradas válidas"""
         try:
-            feed = feedparser.parse(url)
+            feed = feedparser.parse(descargar_feed(url))
             entries = []
 
             for entry in feed.entries:
