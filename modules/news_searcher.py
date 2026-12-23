@@ -12,6 +12,7 @@ import calendar
 import threading
 from typing import Dict, List
 from datetime import datetime, timedelta
+from pathlib import Path
 import time
 import os
 
@@ -38,29 +39,10 @@ RSS_FEEDS = {
 # Tiempo máximo total (segundos) para descargar un feed
 FEED_TIMEOUT = 20
 
-# Nombres completos de empresas para búsqueda por keyword
-COMPANY_NAMES = {
-    'ALUA':  ['Aluar', 'ALUA'],
-    'BBAR':  ['BBVA', 'Banco BBVA', 'BBAR'],
-    'BMA':   ['Banco Macro', 'BMA'],
-    'BYMA':  ['BYMA', 'Bolsas y Mercados'],
-    'CEPU':  ['Central Puerto', 'CEPU'],
-    'COME':  ['Sociedad Comercial del Plata', 'COME'],
-    'CRES':  ['Cresud', 'CRES'],
-    'ECOG':  ['Ecogener', 'ECOG'],
-    'EDN':   ['Edenor', 'EDN'],
-    'GGAL':  ['Galicia', 'Grupo Galicia', 'GGAL'],
-    'IRSA':  ['IRSA', 'Inversiones y Representaciones'],
-    'METR':  ['Metrogas', 'METR'],
-    'PAMP':  ['Pampa Energia', 'Pampa Energía', 'PAMP'],
-    'SUPV':  ['Supervielle', 'SUPV'],
-    'TECO2': ['Telecom', 'TECO2'],
-    'TGNO4': ['Transportadora Gas del Norte', 'TGN', 'TGNO4'],
-    'TGSU2': ['Transportadora Gas del Sur', 'TGS', 'TGSU2'],
-    'TRAN':  ['Transener', 'TRAN'],
-    'TXAR':  ['Ternium', 'TXAR'],
-    'YPFD':  ['YPF', 'YPFD'],
-}
+# Nombres de empresas para búsqueda por keyword. La página (nube/) lee el mismo archivo.
+COMPANY_NAMES: Dict[str, List[str]] = json.loads(
+    Path(__file__).with_name('empresas.json').read_text(encoding='utf-8')
+)
 
 
 def descargar_feed(url: str, limite: float = FEED_TIMEOUT) -> bytes:
@@ -88,6 +70,14 @@ def descargar_feed(url: str, limite: float = FEED_TIMEOUT) -> bytes:
     if 'contenido' not in resultado:
         raise TimeoutError(f"no terminó de descargar en {limite} s")
     return resultado['contenido']
+
+
+def menciona(clave: str, texto: str) -> bool:
+    """
+    Busca la palabra entera. Las siglas exigen mayúsculas: si no, COME aparece en
+    "comercio", TRAN en "transporte" y METR en "metros".
+    """
+    return re.search(rf'\b{re.escape(clave)}\b', texto, 0 if clave.isupper() else re.IGNORECASE) is not None
 
 
 class RSSFetcher:
@@ -169,8 +159,8 @@ class RSSFetcher:
         relevant = []
 
         for item in all_news:
-            text = f"{item['titulo']} {item['resumen']}".lower()
-            if any(kw.lower() in text for kw in keywords):
+            text = f"{item['titulo']} {item['resumen']}"
+            if any(menciona(kw, text) for kw in keywords):
                 relevant.append(item)
 
         return relevant

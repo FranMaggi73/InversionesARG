@@ -40,6 +40,8 @@ data/
 *.parquet
 *.xlsx
 *.json
+!modules/empresas.json
+!tests/casos_menciones.json
 outputs/
 reports/
 *.pdf

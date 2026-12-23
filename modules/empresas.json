@@ -1,0 +1,22 @@
+{
+  "ALUA": ["Aluar", "ALUA"],
+  "BBAR": ["BBVA", "Banco BBVA", "BBAR"],
+  "BMA": ["Banco Macro", "BMA"],
+  "BYMA": ["BYMA", "Bolsas y Mercados"],
+  "CEPU": ["Central Puerto", "CEPU"],
+  "COME": ["Sociedad Comercial del Plata", "COME"],
+  "CRES": ["Cresud", "CRES"],
+  "ECOG": ["Ecogener", "ECOG"],
+  "EDN": ["Edenor", "EDN"],
+  "GGAL": ["Galicia", "Grupo Galicia", "GGAL"],
+  "IRSA": ["IRSA", "Inversiones y Representaciones"],
+  "METR": ["Metrogas", "METR"],
+  "PAMP": ["Pampa Energia", "Pampa Energía", "PAMP"],
+  "SUPV": ["Supervielle", "SUPV"],
+  "TECO2": ["Telecom", "TECO2"],
+  "TGNO4": ["Transportadora Gas del Norte", "TGN", "TGNO4"],
+  "TGSU2": ["Transportadora Gas del Sur", "TGS", "TGSU2"],
+  "TRAN": ["Transener", "TRAN"],
+  "TXAR": ["Ternium", "TXAR"],
+  "YPFD": ["YPF", "YPFD"]
+}

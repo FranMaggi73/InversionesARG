@@ -1,0 +1,11 @@
+[
+  ["COME", "Hay que ver qué come la gente", false],
+  ["COME", "El COMERCIO exterior", false],
+  ["COME", "Subió COME, dijo el operador", true],
+  ["TRAN", "Paro de transporte", false],
+  ["Banco Macro", "Ganó el banco macro.", true],
+  ["Pampa Energía", "PAMPA ENERGÍA: balance", true],
+  ["Galicia", "Los galicianos", false],
+  ["YPF", "«YPF» anunció", true],
+  ["YPF", "ÑYPF", false]
+]

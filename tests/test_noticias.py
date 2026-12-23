@@ -1,7 +1,9 @@
+import json
 import threading
 import time
 from datetime import datetime, timezone
 from email.utils import format_datetime
+from pathlib import Path
 
 import pytest
 
@@ -53,3 +55,10 @@ def test_un_feed_con_error_se_avisa_y_no_corta(monkeypatch, caplog):
 
 def test_no_quedan_los_feeds_dados_de_baja():
     assert not any('/files/feed/rss/' in u for u in ns.RSS_FEEDS['cronista'])
+
+
+def test_menciones():
+    # La página usa los mismos casos: nube/pruebas/unidad.test.ts
+    casos = json.loads(Path(__file__).with_name('casos_menciones.json').read_text(encoding='utf-8'))
+    for clave, texto, esperado in casos:
+        assert ns.menciona(clave, texto) is esperado, (clave, texto)
