@@ -18,7 +18,7 @@ class APIConfig:
     IOL_BASE_URL = 'https://api.invertironline.com'
 
     # BCRA Oficial — sin token, sin registro
-    BCRA_BASE_URL = 'https://api.bcra.gob.ar/estadisticas/v3.0/monetarias'
+    BCRA_BASE_URL = 'https://api.bcra.gob.ar/estadisticas/v4.0/monetarias'
 
     # Ollama
     OLLAMA_HOST = os.getenv('OLLAMA_HOST', 'http://localhost:11434')
@@ -59,6 +59,23 @@ class DataConfig:
 
     # Período histórico para macro BCRA
     BCRA_DESDE = '2015-01-01'
+
+
+    # Rezago (días corridos) entre la fecha que el BCRA le pone al dato y el día
+    # en que se lo da por conocido. Son supuestos conservadores:
+    # - inflación: fechada a fin de mes, el INDEC la publica a mediados del mes
+    #   siguiente (~10 al 16) → 20 días.
+    # - reservas: se publican con 2-3 días hábiles de demora → 7 días.
+    # - BADLAR: 1-2 días hábiles → 5 días. Dólar minorista: 1 día hábil → 4 días.
+    # - CER: se publica por adelantado (deriva de inflación ya conocida) → 0.
+    REZAGO_PUBLICACION_DIAS = {
+        'inflacion_mensual': 20,
+        'inflacion_interanual': 20,
+        'reservas': 7,
+        'tasa_badlar': 5,
+        'dolar_oficial': 4,
+        'cer': 0,
+    }
 
 
 # ===== Features =====
@@ -144,6 +161,28 @@ class ModelConfig:
     MIN_SHARPE_RATIO = 0.0
 
 
+# ===== Evaluación fuera de muestra =====
+class EvaluationConfig:
+    """Cómo se mide el modelo. No afecta qué predice, solo qué se reporta."""
+
+    # Tramo final de fechas reservado para medir. Nunca lo ve Optuna.
+    FRACCION_TEST = 0.4
+    # El modelo se reentrena (sin re-optimizar) al inicio de cada bloque de test
+    N_BLOQUES_TEST = 4
+    # Mínimos para informar un número; si no se cumplen → "no evaluable"
+    MIN_FECHAS_TRAIN = 252
+    MIN_PERIODOS_TEST = 6
+    # Mínimo de fechas de train en cada fold interno de Optuna
+    MIN_FECHAS_TRAIN_CV = 60
+
+    # SUPUESTO: 0.6% por operación (≈0.5% + IVA), se paga al comprar y al vender.
+    # Ajustar a la comisión real de cada cuenta. No incluye spread ni impacto.
+    COMISION_POR_OPERACION = 0.006
+    # False: sin señal alcista queda en pesos sin rendir. True: además vende en corto.
+    PERMITIR_CORTOS = False
+    RUEDAS_POR_ANIO = 252
+
+
 # ===== GPU =====
 class GPUConfig:
     ENABLE_GPU = os.getenv('ENABLE_GPU_ACCELERATION', 'true').lower() == 'true'
@@ -207,6 +246,6 @@ def validate_config():
 
 __all__ = [
     'APIConfig', 'DataConfig', 'FeatureConfig', 'OutlierConfig',
-    'ValidationConfig', 'ModelConfig', 'GPUConfig', 'ProcessingConfig',
+    'ValidationConfig', 'ModelConfig', 'EvaluationConfig', 'GPUConfig', 'ProcessingConfig',
     'OutputConfig', 'LogConfig', 'validate_config'
 ]

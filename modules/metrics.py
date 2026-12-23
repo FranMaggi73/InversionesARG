@@ -1,6 +1,18 @@
 """
-Metrics - Sistema completo de métricas
-Implementación COMPLETA
+Metrics - Métricas fuera de muestra, siempre comparadas contra un baseline
+
+Solo recibe predicciones OOS (ver model_trainer.evaluar_y_entrenar); nunca un
+modelo, para que no se pueda medir sobre las filas de entrenamiento.
+
+Simulación de cartera (supuestos):
+  - Se rebalancea cada h ruedas (h = horizonte): los períodos no se solapan.
+  - Peso 1/N por ticker: comprado si la predicción es > 0; si no, en pesos sin
+    rendir (o vendido en corto si EvaluationConfig.PERMITIR_CORTOS).
+  - Se opera al cierre de la misma rueda de la señal, pagando
+    EvaluationConfig.COMISION_POR_OPERACION sobre cada compra y cada venta.
+  - Sharpe = media/desvío por período * sqrt(ruedas por año / h), sin descontar
+    tasa libre de riesgo.
+  - Todo en pesos nominales: no descuenta inflación ni devaluación.
 
 Nota sobre MAPE: se calcula internamente pero NO se usa en el log principal
 ni en el informe, porque predecimos *retornos* (valores cercanos a 0) donde
@@ -8,12 +20,13 @@ el MAPE explota matemáticamente (ej: predecir 0.04 cuando real es 0.01 → 300%
 Se usa MAE en puntos porcentuales (pp) como métrica de magnitud de error.
 """
 from sklearn.metrics import mean_squared_error, mean_absolute_error
-import xgboost as xgb
 import pandas as pd
 import numpy as np
 from numpy.typing import NDArray
-from typing import Dict, Any
+from typing import Dict, List, Any
 import logging
+
+from config import DataConfig, EvaluationConfig
 
 logger = logging.getLogger(__name__)
 
@@ -116,157 +129,222 @@ def calculate_direction_metrics(
     }
 
 
-def calculate_trading_metrics(
-    y_true: NDArray[np.floating[Any]],
-    y_pred: NDArray[np.floating[Any]],
-    risk_free_rate: float = 0.0
-) -> Dict[str, float]:
+def simular_cartera(
+    precios: pd.DataFrame,
+    pesos: pd.DataFrame,
+    comision: float
+) -> NDArray[np.floating[Any]]:
     """
-    Calcular métricas de trading simulado
+    Retorno neto de cada período de una cartera.
+
+    Args:
+        precios: filas = fechas de rebalanceo + fecha final, columnas = tickers
+        pesos:   filas = fechas de rebalanceo; una fila NaN significa no operar
+        comision: fracción cobrada sobre el monto de cada operación
 
     Returns:
-        Dict con Sharpe, max_drawdown, win_rate
+        Array con un retorno por período; el último incluye la liquidación
     """
-    # Estrategia simple: invertir según dirección predicha
-    strategy_returns = np.where(y_pred > 0, y_true, -y_true)
+    crecimiento = (precios.shift(-1) / precios).fillna(1.0).to_numpy()
+    objetivo = pesos.to_numpy(dtype=float)
+    tenencias = np.zeros(precios.shape[1])
+    efectivo = 1.0
+    valores = [1.0]
 
-    # Retorno acumulado
-    cumulative_return = float(np.prod(1 + strategy_returns) - 1)
+    for k in range(len(objetivo)):
+        if not np.isnan(objetivo[k]).any():
+            total = efectivo + tenencias.sum()
+            costo = comision * np.abs(objetivo[k] * total - tenencias).sum()
+            tenencias = objetivo[k] * (total - costo)
+            efectivo = total - costo - tenencias.sum()
+        tenencias = tenencias * crecimiento[k]
+        valores.append(efectivo + tenencias.sum())
 
-    # Sharpe ratio
-    if len(strategy_returns) > 1:
-        avg_return = np.mean(strategy_returns)
-        std_return = np.std(strategy_returns)
-        if std_return > 0:
-            sharpe = float((avg_return - risk_free_rate) / std_return * np.sqrt(252))
-        else:
-            sharpe = 0.0
-    else:
-        sharpe = 0.0
+    valores[-1] -= comision * np.abs(tenencias).sum()
+    return np.diff(valores) / np.array(valores[:-1])
 
-    # Max drawdown
-    cumulative = np.cumprod(1 + strategy_returns)
-    running_max = np.maximum.accumulate(cumulative)
-    drawdown = (cumulative - running_max) / running_max
-    max_drawdown = float(np.min(drawdown) * 100)
 
-    # Win rate
-    wins = (strategy_returns > 0).sum()
-    win_rate = float(wins / len(strategy_returns) * 100 if len(strategy_returns) > 0 else 0)
+def calculate_trading_metrics(
+    retornos: NDArray[np.floating[Any]],
+    horizonte: int
+) -> Dict[str, float]:
+    """
+    Métricas de una serie de retornos por período NO solapados de `horizonte` ruedas
+
+    Returns:
+        Dict con cumulative_return, sharpe_ratio (NaN si no hay variación),
+        max_drawdown (medido solo en los rebalanceos) y win_rate
+    """
+    desvio = np.std(retornos, ddof=1) if len(retornos) > 1 else 0.0
+    sharpe = (
+        float(np.mean(retornos) / desvio * np.sqrt(EvaluationConfig.RUEDAS_POR_ANIO / horizonte))
+        if desvio > 1e-12 else float('nan')
+    )
+    valor = np.concatenate([[1.0], np.cumprod(1 + retornos)])
+    drawdown = valor / np.maximum.accumulate(valor) - 1
 
     return {
-        'cumulative_return': cumulative_return * 100,
+        'cumulative_return': float(valor[-1] - 1) * 100,
         'sharpe_ratio': sharpe,
-        'max_drawdown': max_drawdown,
-        'win_rate': win_rate
+        'max_drawdown': float(drawdown.min()) * 100,
+        'win_rate': float((retornos > 0).mean() * 100)
     }
 
 
+def evaluar_cartera(
+    oos: pd.DataFrame,
+    dataset: pd.DataFrame,
+    horizonte: int
+) -> Dict[str, Any]:
+    """Cartera del modelo vs comprar y mantener, en las mismas fechas y tickers."""
+    cierres = dataset.assign(dia=dataset['date'].dt.normalize()).pivot(
+        index='dia', columns='ticker', values='close'
+    ).sort_index().ffill()
+    senales = oos.assign(dia=oos['date'].dt.normalize()).pivot(
+        index='dia', columns='ticker', values='y_pred'
+    )
+
+    # Rebalanceos cada h ruedas dentro del test; el último período termina h después
+    inicio = cierres.index.get_loc(senales.index[0])
+    ultimo = min(cierres.index.get_loc(senales.index[-1]) + horizonte, len(cierres) - 1)
+    posiciones = np.arange(inicio, ultimo + 1, horizonte)
+    precios = cierres.iloc[posiciones]
+    senales = senales.reindex(index=precios.index[:-1], columns=precios.columns)
+
+    disponibles = senales.notna()
+    direccion = (senales > 0).astype(float)
+    if EvaluationConfig.PERMITIR_CORTOS:
+        direccion = np.sign(senales).fillna(0.0)
+    pesos = direccion.div(disponibles.sum(axis=1).clip(lower=1), axis=0)
+
+    # Comprar y mantener: 1/N el primer día y no se vuelve a operar
+    pesos_bh = pd.DataFrame(np.nan, index=pesos.index, columns=pesos.columns)
+    pesos_bh.iloc[0] = disponibles.iloc[0] / disponibles.iloc[0].sum()
+
+    comision = EvaluationConfig.COMISION_POR_OPERACION
+    modelo = calculate_trading_metrics(simular_cartera(precios, pesos, comision), horizonte)
+    buy_hold = calculate_trading_metrics(simular_cartera(precios, pesos_bh, comision), horizonte)
+    return {
+        **modelo,
+        **{f'bh_{k}': v for k, v in buy_hold.items()},
+        'n_periodos': len(pesos)
+    }
+
+
+def intervalo_ventaja(
+    oos: pd.DataFrame,
+    horizonte: int,
+    constante_sube: bool = True,
+    n_boot: int = 2000
+) -> NDArray:
+    """
+    IC 95% de (acierto del modelo - acierto de predecir siempre lo mismo) en puntos
+    porcentuales. La constante es "siempre sube" o, con constante_sube=False,
+    "siempre baja".
+
+    Bootstrap por bloques de `horizonte` ruedas consecutivas: las filas vecinas y los
+    tickers de una misma fecha no son observaciones independientes.
+    """
+    sube = oos['y_true'] > 0
+    dif = ((oos['y_pred'] > 0) == sube).astype(float) - (sube == constante_sube).astype(float)
+    por_fecha = dif.groupby(oos['date'].dt.normalize()).agg(['sum', 'count']).to_numpy()
+    n = len(por_fecha)
+    rng = np.random.default_rng(42)
+    inicios = rng.integers(0, n, size=(n_boot, int(np.ceil(n / horizonte))))
+    indices = (inicios[:, :, None] + np.arange(horizonte)).reshape(n_boot, -1)[:, :n] % n
+    sumas = por_fecha[indices].sum(axis=1)
+    return np.quantile(sumas[:, 0] / sumas[:, 1] * 100, [0.025, 0.975])
+
+
 def calculate_metrics(
-    models: Dict[str, xgb.XGBRegressor],
+    evaluacion: Dict[str, Dict],
     dataset: pd.DataFrame
 ) -> Dict[str, Dict[str, Any]]:
     """
-    Calcular todas las métricas para cada horizonte
+    Calcular métricas OOS y baselines para cada horizonte
+
+    Args:
+        evaluacion: salida de train_models, {horizon: {'oos': df} | {'motivo': str}}
+        dataset:    solo se usan sus precios de cierre para simular la cartera
 
     Returns:
-        Dict {horizon: {todas_las_metricas}}
+        Dict {horizon: {'evaluable': True, métricas...} | {'evaluable': False, 'motivo'}}
     """
-    logger.info("Calculando métricas de performance...")
-
-    # Preparar features (excluir targets, metadata, y columnas no numéricas)
-    exclude_cols = [
-        'date', 'ticker',
-        'target_2w', 'target_1m', 'target_6m',
-        'macro_fecha',  # CRÍTICO: Excluir columnas string
-        'fecha'
-    ]
-    feature_cols = [col for col in dataset.columns if col not in exclude_cols]
-
-    # CRÍTICO: Filtrar solo columnas numéricas
-    numeric_cols = dataset[feature_cols].select_dtypes(include=[np.number]).columns.tolist()
+    logger.info("Calculando métricas fuera de muestra...")
 
     all_metrics: Dict[str, Dict[str, Any]] = {}
 
-    for horizon in ['2w', '1m', '6m']:
-        # Skip si el modelo no existe
-        if horizon not in models:
-            logger.warning(f"  Modelo {horizon} no disponible, saltando métricas...")
+    for horizon, resultado in evaluacion.items():
+        if 'oos' not in resultado:
+            all_metrics[horizon] = {'evaluable': False, 'motivo': resultado['motivo']}
             continue
 
-        target_col = f'target_{horizon}'
+        oos = resultado['oos']
+        h = DataConfig.HORIZONS[horizon]
+        y_true = oos['y_true'].to_numpy(dtype=np.float64)
+        y_pred = oos['y_pred'].to_numpy(dtype=np.float64)
 
-        # Filtrar datos válidos
-        mask = dataset[target_col].notna()
-        X = dataset.loc[mask, numeric_cols].fillna(0)
-        X = X.replace([np.inf, -np.inf], [1e6, -1e6])
+        metrics: Dict[str, Any] = {'evaluable': True}
+        metrics.update(calculate_regression_metrics(y_true, y_pred))
+        metrics.update(calculate_direction_metrics(y_true, y_pred))
+        metrics['accuracy_siempre_sube'] = float((y_true > 0).mean() * 100)
+        metrics['ventaja'] = metrics['accuracy'] - metrics['accuracy_siempre_sube']
+        metrics['ventaja_ic_min'], metrics['ventaja_ic_max'] = map(float, intervalo_ventaja(oos, h))
+        metrics['ventaja_baja_ic_min'] = float(intervalo_ventaja(oos, h, constante_sube=False)[0])
+        metrics.update(evaluar_cartera(oos, dataset, h))
 
-        # Convertir explícitamente a numpy array
-        y_true_series = dataset.loc[mask, target_col]
-        y_true = np.asarray(y_true_series, dtype=np.float64)
-
-        # Skip si no hay datos
-        if len(X) == 0:
-            logger.warning(f"  Sin datos válidos para {horizon}, saltando métricas...")
-            continue
-
-        # Predicciones
-        y_pred_array = models[horizon].predict(X)
-        y_pred = np.asarray(y_pred_array, dtype=np.float64)
-
-        # Calcular todas las métricas
-        metrics: Dict[str, Any] = {}
-
-        # Regresión
-        reg_metrics = calculate_regression_metrics(y_true, y_pred)
-        metrics.update(reg_metrics)
-
-        # Direccionalidad
-        dir_metrics = calculate_direction_metrics(y_true, y_pred)
-        metrics.update(dir_metrics)
-
-        # Trading
-        trade_metrics = calculate_trading_metrics(y_true, y_pred)
-        metrics.update(trade_metrics)
-
-        # Metadata
         metrics['n_samples'] = len(y_true)
-
+        metrics['test_desde'] = oos['date'].min().strftime('%Y-%m-%d')
+        metrics['test_hasta'] = oos['date'].max().strftime('%Y-%m-%d')
         all_metrics[horizon] = metrics
 
-        # Log principal: Accuracy + MAE en puntos porcentuales + Sharpe
-        # MAPE omitido del log porque produce valores > 100% con retornos pequeños
-        logger.info(
-            f"  {horizon}: "
-            f"Accuracy={metrics['accuracy']:.1f}% | "
-            f"MAE={metrics['mae']*100:.2f}pp | "
-            f"Sharpe={metrics['sharpe_ratio']:.2f}"
-        )
+    for linea in resumen_metricas(all_metrics):
+        logger.info(f"  {linea}")
 
     return all_metrics
 
 
-if __name__ == "__main__":
-    import logging
-    logging.basicConfig(level=logging.INFO)
+def formatear_sharpe(valor: float) -> str:
+    return 'n/d' if np.isnan(valor) else f'{valor:.2f}'
 
-    # Test
-    y_true_test = np.array([0.05, -0.03, 0.08, -0.02, 0.04] * 20, dtype=np.float64)
-    y_pred_test = y_true_test + np.random.randn(100) * 0.02
 
-    reg = calculate_regression_metrics(y_true_test, y_pred_test)
-    dir_m = calculate_direction_metrics(y_true_test, y_pred_test)
-    trade = calculate_trading_metrics(y_true_test, y_pred_test)
+def veredicto(m: Dict[str, Any]) -> str:
+    """
+    Lectura en palabras del intervalo de la ventaja direccional.
 
-    print("\n✓ Métricas de regresión:")
-    print(f"  RMSE: {reg['rmse']:.4f}")
-    print(f"  MAE: {reg['mae']*100:.2f}pp")
+    Si el mercado cayó durante el test, hasta una moneda le gana a "siempre sube";
+    por eso la ventaja solo se reconoce si también supera a "siempre baja".
+    """
+    if m['ventaja_ic_min'] > 0:
+        if m['ventaja_baja_ic_min'] > 0:
+            return 'acierta más que "siempre sube" y que "siempre baja"'
+        return (
+            f'sin ventaja demostrable: supera a "siempre sube" pero no a "siempre baja" '
+            f'({100 - m["accuracy_siempre_sube"]:.1f}%)'
+        )
+    if m['ventaja_ic_max'] < 0:
+        return 'acierta MENOS que "siempre sube"'
+    return 'sin ventaja demostrable sobre "siempre sube"'
 
-    print("\n✓ Métricas de direccionalidad:")
-    print(f"  Accuracy: {dir_m['accuracy']:.1f}%")
-    print(f"  Precision alcista: {dir_m['precision_alcista']:.1f}%")
-    print(f"  F1 alcista: {dir_m['f1_alcista']:.1f}%")
 
-    print("\n✓ Métricas de trading:")
-    print(f"  Sharpe: {trade['sharpe_ratio']:.2f}")
-    print(f"  Win rate: {trade['win_rate']:.1f}%")
+def resumen_metricas(metrics: Dict[str, Dict[str, Any]]) -> List[str]:
+    """Líneas de texto modelo vs baseline para la consola."""
+    lineas = []
+    for horizon, m in metrics.items():
+        titulo = f"{horizon} ({DataConfig.HORIZONS[horizon]} ruedas)"
+        if not m['evaluable']:
+            lineas.append(f"{titulo}: NO EVALUABLE — {m['motivo']}")
+            continue
+        lineas += [
+            f"{titulo}: test {m['test_desde']} a {m['test_hasta']}, "
+            f"{m['n_periodos']} períodos sin solaparse | MAE={m['mae']*100:.2f}pp",
+            f"    Dirección: modelo {m['accuracy']:.1f}% vs siempre sube "
+            f"{m['accuracy_siempre_sube']:.1f}% = {m['ventaja']:+.1f}pp "
+            f"(IC95% {m['ventaja_ic_min']:+.1f} a {m['ventaja_ic_max']:+.1f}): {veredicto(m)}",
+            f"    Retorno neto (pesos nominales): modelo {m['cumulative_return']:+.1f}% vs "
+            f"comprar y mantener {m['bh_cumulative_return']:+.1f}%",
+            f"    Sharpe: {formatear_sharpe(m['sharpe_ratio'])} vs "
+            f"{formatear_sharpe(m['bh_sharpe_ratio'])} | Drawdown máx: "
+            f"{m['max_drawdown']:.1f}% vs {m['bh_max_drawdown']:.1f}%",
+        ]
+    return lineas

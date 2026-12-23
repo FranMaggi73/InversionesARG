@@ -2,11 +2,11 @@
 Data Fetcher - IOL para datos de mercado + API oficial del BCRA para macro histórico
 
 API oficial BCRA:
-  - Base URL: https://api.bcra.gob.ar/estadisticas/v3.0/monetarias
+  - Base URL: https://api.bcra.gob.ar/estadisticas/v4.0/monetarias
   - Sin autenticación, sin token, sin registro
   - Actualización diaria directa desde el BCRA
   - Paginación: max 3000 registros por request
-  - SSL: requiere verify=False + User-Agent (certificado del BCRA no verificable externamente)
+  - v3.0 fue dada de baja (HTTP 410). En v4.0 las filas vienen en results[].detalle[]
 
 IDs de variables usados:
   1  → Reservas internacionales (USD MM)
@@ -35,14 +35,11 @@ Nota sobre ajustada vs sinAjustar:
 import requests
 import pandas as pd
 import numpy as np
-import urllib3
 from datetime import datetime, timedelta
 from typing import Dict, List, Tuple, Optional
 import logging
 import time
 import os
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +94,6 @@ class IOLDataFetcher:
                 expires_in = data.get('expires_in', 900)
                 self.token_expires = datetime.now() + timedelta(seconds=expires_in)
                 logger.info("[OK] Autenticacion exitosa")
-                logger.info(f"[DEBUG] Token obtenido: {self.token[:20]}...")
                 logger.info(f"[DEBUG] Token expira en: {expires_in} segundos")
                 return True
             else:
@@ -126,7 +122,6 @@ class IOLDataFetcher:
             logger.info("Obteniendo empresas del Merval...")
             logger.info(f"[DEBUG] URL: {url}")
             headers = self._get_headers()
-            logger.info(f"[DEBUG] Enviando request con token: {self.token[:20] if self.token else 'None'}...")
             response = requests.get(url, headers=headers, timeout=10)
             logger.info(f"[DEBUG] Status code: {response.status_code}")
             if response.status_code == 401:
@@ -286,10 +281,9 @@ class BCRAOficialClient:
     """
     Cliente para la API oficial del BCRA.
 
-    URL: https://api.bcra.gob.ar/estadisticas/v3.0/monetarias
+    URL: https://api.bcra.gob.ar/estadisticas/v4.0/monetarias
     - Sin token, sin registro, sin límite declarado
     - Datos actualizados diariamente por el propio BCRA
-    - SSL verify=False requerido (certificado no verificable externamente)
     - Paginación automática (max 3000 registros por request)
 
     IDs de variables:
@@ -301,7 +295,7 @@ class BCRAOficialClient:
         30 → CER (Base 2.2.2002=1)
     """
 
-    BASE_URL = 'https://api.bcra.gob.ar/estadisticas/v3.0/monetarias'
+    BASE_URL = 'https://api.bcra.gob.ar/estadisticas/v4.0/monetarias'
 
     HEADERS = {
         'User-Agent': (
@@ -320,89 +314,125 @@ class BCRAOficialClient:
         'tasa_badlar':          7,
     }
 
+    # Texto que debe aparecer en la descripción oficial de cada id. Si el BCRA
+    # renumera las variables, la serie se descarta en vez de usar otro dato.
+    DESCRIPCION_ESPERADA = {
+        'dolar_oficial':        'tipo de cambio minorista',
+        'inflacion_mensual':    'inflación mensual',
+        'inflacion_interanual': 'inflación interanual',
+        'cer':                  'coeficiente de estabilización de referencia',
+        'reservas':             'reservas internacionales',
+        'tasa_badlar':          'badlar de bancos privados',
+    }
+
+    # Antigüedad máxima (días corridos) del último dato antes de avisar
+    MAX_ANTIGUEDAD_DIAS = {'inflacion_mensual': 80, 'inflacion_interanual': 80}
+    MAX_ANTIGUEDAD_DEFAULT = 20
+
+    def __init__(self):
+        # {variable: motivo} — se muestra en consola y en el PDF
+        self.problemas: Dict[str, str] = {}
+
+    def _get_json(self, url: str, params: Dict) -> Dict:
+        response = requests.get(url, params=params, headers=self.HEADERS, timeout=15)
+        if response.status_code != 200:
+            raise ValueError(f"HTTP {response.status_code}")
+        return response.json()
+
+    def _fetch_descripciones(self) -> Dict[int, str]:
+        """Descripción oficial vigente de cada id de 'Principales Variables'."""
+        data = self._get_json(
+            self.BASE_URL, {'categoria': 'Principales Variables', 'limit': 1000}
+        )
+        return {v['idVariable']: v['descripcion'] for v in data['results']}
+
     def _fetch_variable(
         self,
         id_variable: int,
         desde: str,
         hasta: str
     ) -> pd.Series:
-        all_results = []
-        offset = 0
+        """
+        Descarga una serie completa. Si falla alguna página lanza excepción:
+        una serie truncada en silencio es peor que una serie faltante.
+        """
+        filas: List[Dict] = []
         limit = 3000
 
         while True:
-            try:
-                url = (
-                    f"{self.BASE_URL}/{id_variable}"
-                    f"?desde={desde}&hasta={hasta}"
-                    f"&limit={limit}&offset={offset}"
-                )
-                response = requests.get(
-                    url,
-                    headers=self.HEADERS,
-                    verify=False,
-                    timeout=15
-                )
+            data = self._get_json(
+                f"{self.BASE_URL}/{id_variable}",
+                {'desde': desde, 'hasta': hasta, 'limit': limit, 'offset': len(filas)}
+            )
+            pagina = [
+                fila
+                for resultado in data['results']
+                if resultado['idVariable'] == id_variable
+                for fila in resultado['detalle']
+            ]
+            filas.extend(pagina)
 
-                if response.status_code != 200:
-                    logger.warning(
-                        f"[WARN] BCRA variable {id_variable}: "
-                        f"status {response.status_code}"
-                    )
-                    break
-
-                data = response.json()
-                results = data.get('results', [])
-                if not results:
-                    break
-
-                all_results.extend(results)
-
-                total = data.get('metadata', {}).get('resultset', {}).get('count', 0)
-                if offset + limit >= total:
-                    break
-
-                offset += limit
-                time.sleep(0.1)
-
-            except Exception as e:
-                logger.warning(f"[WARN] BCRA variable {id_variable}: {str(e)}")
+            total = data['metadata']['resultset']['count']
+            if len(filas) >= total:
                 break
+            if not pagina:
+                raise ValueError(f"serie incompleta: {len(filas)} de {total} registros")
+            time.sleep(0.1)
 
-        if not all_results:
-            return pd.Series(dtype=float)
-
-        series = pd.Series(
-            {pd.to_datetime(item['fecha']): float(item['valor'])
-             for item in all_results
-             if 'fecha' in item and 'valor' in item},
+        return pd.Series(
+            {pd.to_datetime(f['fecha']): float(f['valor']) for f in filas},
             dtype=float
         ).sort_index()
-
-        return series
 
     def get_all_series(
         self,
         desde: str = '2015-01-01',
         hasta: Optional[str] = None
     ) -> Dict[str, pd.Series]:
+        """
+        Descarga todas las series. Las que fallan NO se incluyen en el resultado
+        y quedan registradas en self.problemas con su motivo.
+        """
         if hasta is None:
             hasta = datetime.now().strftime('%Y-%m-%d')
 
         logger.info("Descargando series históricas de API oficial BCRA...")
 
         result: Dict[str, pd.Series] = {}
+        self.problemas = {}
+
+        try:
+            descripciones = self._fetch_descripciones()
+        except Exception as e:
+            descripciones = None
+            logger.error(f"  [ERROR] BCRA: no se pudo leer el listado de variables: {e}")
 
         for nombre, id_var in self.VARIABLES.items():
-            serie = self._fetch_variable(id_var, desde, hasta)
-            if not serie.empty:
-                result[nombre] = serie
-                logger.info(
-                    f"  [OK] {nombre} (id={id_var}): {len(serie)} registros "
-                    f"({serie.index[0].date()} → {serie.index[-1].date()})"
+            try:
+                if descripciones is None:
+                    raise ValueError("no se pudo verificar el significado del id")
+                descripcion = descripciones.get(id_var, '')
+                if self.DESCRIPCION_ESPERADA[nombre] not in descripcion.lower():
+                    raise ValueError(f"el id {id_var} ahora es '{descripcion or 'inexistente'}'")
+                serie = self._fetch_variable(id_var, desde, hasta)
+                if serie.empty:
+                    raise ValueError("la API no devolvió datos")
+            except Exception as e:
+                self.problemas[nombre] = f"FALTANTE, excluida del modelo ({e})"
+                logger.error(f"  [ERROR] BCRA {nombre} (id={id_var}): {self.problemas[nombre]}")
+                continue
+
+            result[nombre] = serie
+            antiguedad = (pd.Timestamp(hasta) - serie.index[-1]).days
+            if antiguedad > self.MAX_ANTIGUEDAD_DIAS.get(nombre, self.MAX_ANTIGUEDAD_DEFAULT):
+                self.problemas[nombre] = (
+                    f"DESACTUALIZADA, último dato {serie.index[-1].date()}"
                 )
-            else:
-                logger.warning(f"  [WARN] {nombre} (id={id_var}): sin datos")
+                logger.error(f"  [ERROR] BCRA {nombre}: {self.problemas[nombre]}")
+            logger.info(
+                f"  [OK] {nombre} (id={id_var}): {len(serie)} registros "
+                f"({serie.index[0].date()} → {serie.index[-1].date()})"
+            )
             time.sleep(0.3)
 
         logger.info(f"[OK] BCRA oficial: {len(result)}/{len(self.VARIABLES)} series descargadas")
@@ -422,6 +452,7 @@ class BCRAOficialClient:
                 snapshot[f'{nombre}_fecha'] = serie.index[-1].strftime('%Y-%m-%d')
 
         snapshot['fecha'] = datetime.now().strftime('%Y-%m-%d')
+        snapshot['problemas'] = dict(self.problemas)
         return snapshot
 
 
@@ -472,12 +503,11 @@ def fetch_all_data() -> Tuple[List[Dict], Dict[str, pd.DataFrame], Dict, Dict[st
     macro_snapshot = bcra.get_current_snapshot(all_series=bcra_series)
 
     logger.info("  Snapshot macro actual (BCRA oficial):")
-    logger.info(f"    Dólar oficial:      ${macro_snapshot.get('dolar_oficial', 0):.2f}  ({macro_snapshot.get('dolar_oficial_fecha', 'N/A')})")
-    logger.info(f"    Inflación mensual:  {macro_snapshot.get('inflacion_mensual', 0):.1f}%  ({macro_snapshot.get('inflacion_mensual_fecha', 'N/A')})")
-    logger.info(f"    Inflación interan.: {macro_snapshot.get('inflacion_interanual', 0):.1f}%")
-    logger.info(f"    CER:                {macro_snapshot.get('cer', 0):.4f}")
-    logger.info(f"    Reservas:           USD {macro_snapshot.get('reservas', 0):.0f}MM")
-    logger.info(f"    BADLAR:             {macro_snapshot.get('tasa_badlar', 0):.1f}%")
+    for nombre in bcra.VARIABLES:
+        if nombre in macro_snapshot:
+            logger.info(f"    {nombre}: {macro_snapshot[nombre]:.2f} ({macro_snapshot[f'{nombre}_fecha']})")
+        else:
+            logger.error(f"    {nombre}: SIN DATOS")
 
     logger.info("[OK] FASE 1 COMPLETADA")
     return companies, historical_data, macro_snapshot, bcra_series

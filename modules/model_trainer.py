@@ -1,19 +1,39 @@
 """
 Model Trainer - XGBoost con Optuna hyperparameter tuning
-Implementación COMPLETA (con filtrado de columnas no numéricas)
+
+Esquema de evaluación (anidado):
+  1. El tramo final de fechas (EvaluationConfig.FRACCION_TEST) se reserva como test.
+  2. Optuna elige hiperparámetros solo con fechas anteriores, purgadas.
+  3. El test se recorre en bloques; en cada uno se reentrena con lo ya conocido y
+     se predice hacia adelante. Esas son las únicas predicciones que se miden.
+  4. El modelo final usa esos mismos hiperparámetros y todos los datos.
+Si la historia no alcanza, el horizonte queda "no evaluable" y no se predice.
 """
 import xgboost as xgb
 import optuna
-from sklearn.model_selection import TimeSeriesSplit
 from sklearn.metrics import mean_squared_error
 import pandas as pd
 import numpy as np
 from typing import Dict, Tuple, List
 import logging
 import warnings
+
+from config import DataConfig, EvaluationConfig, ModelConfig
+from modules.walk_forward import Bloque, NoEvaluable, dividir_por_fecha
+
 warnings.filterwarnings('ignore')
 
 logger = logging.getLogger(__name__)
+
+
+def preparar_features(dataset: pd.DataFrame) -> pd.DataFrame:
+    """Matriz de features: numéricas, sin targets ni metadata, sin NaN ni inf."""
+    columnas = [
+        c for c in dataset.columns
+        if not c.startswith('target_') and c not in ('date', 'ticker')
+    ]
+    X = dataset[columnas].select_dtypes(include=[np.number])
+    return X.fillna(0).replace([np.inf, -np.inf], [1e6, -1e6])
 
 
 class ModelTrainer:
@@ -25,54 +45,12 @@ class ModelTrainer:
         self.best_params: Dict[str, Dict] = {}
         self.models: Dict[str, xgb.XGBRegressor] = {}
     
-    def _prepare_data(
-        self,
-        dataset: pd.DataFrame,
-        horizon: str
-    ) -> Tuple[pd.DataFrame, pd.Series]:
-        """
-        Preparar datos para training
-        
-        Returns:
-            X: Features (solo numéricas)
-            y: Target
-        """
-        # Columnas de features (excluir targets, metadata)
-        exclude_cols = ['date', 'ticker', 'target_2w', 'target_1m', 'target_6m']
-        feature_cols = [col for col in dataset.columns if col not in exclude_cols]
-        
-        # Filtrar filas con target válido
-        target_col = f'target_{horizon}'
-        mask = dataset[target_col].notna()
-        
-        X = dataset.loc[mask, feature_cols].copy()
-        y = dataset.loc[mask, target_col].copy()
-        
-        # CRÍTICO: Eliminar columnas no numéricas (strings, fechas, etc.)
-        # XGBoost solo acepta int, float, bool o category
-        non_numeric_cols = X.select_dtypes(include=['object', 'datetime']).columns.tolist()
-        
-        if non_numeric_cols:
-            logger.warning(f"  Eliminando {len(non_numeric_cols)} columnas no numéricas: {non_numeric_cols}")
-            X = X.drop(columns=non_numeric_cols)
-        
-        # Fill NaN en features con 0
-        X = X.fillna(0)
-        
-        # Reemplazar inf con valores grandes
-        X = X.replace([np.inf, -np.inf], [1e6, -1e6])
-        
-        # Asegurar que todo es numérico
-        X = X.select_dtypes(include=[np.number])
-        
-        return X, y
-    
     def _objective(
         self,
         trial: optuna.Trial,
         X: pd.DataFrame,
         y: pd.Series,
-        horizon: str
+        bloques: List[Bloque]
     ) -> float:
         """
         Función objetivo para Optuna
@@ -97,15 +75,13 @@ class ModelTrainer:
             'random_state': 42
         }
         
-        # Time Series Cross-Validation
-        tscv = TimeSeriesSplit(n_splits=5)
-        
         rmse_scores = []
         direction_scores = []
         
-        for train_idx, val_idx in tscv.split(X):
-            X_train, X_val = X.iloc[train_idx], X.iloc[val_idx]
-            y_train, y_val = y.iloc[train_idx], y.iloc[val_idx]
+        # Validación walk-forward por fecha, con purga
+        for bloque in bloques:
+            X_train, X_val = X[bloque.train], X[bloque.test]
+            y_train, y_val = y[bloque.train], y[bloque.test]
             
             # Entrenar modelo
             model = xgb.XGBRegressor(**params)
@@ -136,7 +112,8 @@ class ModelTrainer:
         self,
         X: pd.DataFrame,
         y: pd.Series,
-        horizon: str
+        horizon: str,
+        bloques: List[Bloque]
     ) -> Dict:
         """
         Optimizar hiperparámetros con Optuna
@@ -155,7 +132,7 @@ class ModelTrainer:
         
         # Optimizar
         study.optimize(
-            lambda trial: self._objective(trial, X, y, horizon),
+            lambda trial: self._objective(trial, X, y, bloques),
             n_trials=self.n_trials,
             show_progress_bar=False,
             n_jobs=1  # XGBoost ya usa paralelización
@@ -194,74 +171,125 @@ class ModelTrainer:
         return model
 
 
+def evaluar_y_entrenar(
+    trainer: ModelTrainer,
+    dataset: pd.DataFrame,
+    horizon: str
+) -> Tuple[xgb.XGBRegressor, Dict, pd.DataFrame]:
+    """
+    Evalúa un horizonte fuera de muestra y entrena el modelo final.
+
+    Returns:
+        modelo final, hiperparámetros, predicciones OOS [date, ticker, y_true, y_pred]
+
+    Raises:
+        NoEvaluable: si la historia no alcanza
+    """
+    cfg = EvaluationConfig
+    h = DataConfig.HORIZONS[horizon]
+    datos = dataset[dataset[f'target_{horizon}'].notna()]
+    fechas = datos['date']
+    fin_etiqueta = datos[f'target_fin_{horizon}']
+
+    n_periodos = int(fechas.dt.normalize().nunique() * cfg.FRACCION_TEST) // h
+    if n_periodos < cfg.MIN_PERIODOS_TEST:
+        raise NoEvaluable(
+            f"solo entran {n_periodos} períodos de {h} ruedas sin solaparse en el test "
+            f"(mínimo {cfg.MIN_PERIODOS_TEST})"
+        )
+
+    X = preparar_features(datos)
+    y = datos[f'target_{horizon}']
+    logger.info(f"  Samples: {len(X)} | Features: {len(X.columns)}")
+
+    bloques = dividir_por_fecha(
+        fechas, fin_etiqueta, h,
+        cfg.FRACCION_TEST, cfg.N_BLOQUES_TEST, cfg.MIN_FECHAS_TRAIN
+    )
+
+    # Optuna solo ve el train del primer bloque: nada del período de test
+    previo = bloques[0].train
+    bloques_cv = dividir_por_fecha(
+        fechas[previo], fin_etiqueta[previo], h,
+        cfg.FRACCION_TEST, ModelConfig.CV_N_SPLITS, cfg.MIN_FECHAS_TRAIN_CV
+    )
+    params = trainer.optimize_hyperparameters(X[previo], y[previo], horizon, bloques_cv)
+
+    partes = []
+    for bloque in bloques:
+        modelo = trainer.train_final_model(X[bloque.train], y[bloque.train], params)
+        parte = datos.loc[bloque.test, ['date', 'ticker']].copy()
+        parte['y_true'] = y[bloque.test]
+        parte['y_pred'] = modelo.predict(X[bloque.test]).astype(float)
+        partes.append(parte)
+    oos = pd.concat(partes, ignore_index=True)
+    logger.info(
+        f"  Test fuera de muestra: {oos['date'].min().date()} → {oos['date'].max().date()} "
+        f"({len(oos)} predicciones)"
+    )
+
+    logger.info("  Entrenando modelo final...")
+    return trainer.train_final_model(X, y, params), params, oos
+
+
 def train_models(
     dataset: pd.DataFrame,
     n_trials: int = 50,
     use_gpu: bool = True
-) -> Tuple[Dict[str, xgb.XGBRegressor], Dict[str, Dict]]:
+) -> Tuple[Dict[str, xgb.XGBRegressor], Dict[str, Dict], Dict[str, Dict]]:
     """
-    Entrenar modelos para todos los horizontes
+    Entrenar y evaluar modelos para todos los horizontes
     
     Returns:
-        models: Dict {horizon: model}
+        models: Dict {horizon: model} (solo horizontes evaluables)
         best_params: Dict {horizon: params}
+        evaluacion: Dict {horizon: {'oos': DataFrame} | {'motivo': str}}
     """
     logger.info("=" * 60)
     logger.info("FASE 4: ENTRENAMIENTO DE MODELOS")
     logger.info("=" * 60)
     
     trainer = ModelTrainer(n_trials=n_trials, use_gpu=use_gpu)
+    evaluacion: Dict[str, Dict] = {}
     
-    models = {}
-    best_params = {}
-    
-    for horizon in ['2w', '1m', '6m']:
+    for horizon in DataConfig.HORIZONS:
         logger.info(f"\nEntrenando modelo {horizon}...")
-        
-        # Preparar datos
-        X, y = trainer._prepare_data(dataset, horizon)
-        logger.info(f"  Samples: {len(X)} | Features: {len(X.columns)}")
-        
-        # Skip si no hay datos suficientes
-        if len(X) == 0:
-            logger.warning(f"  ⚠️  Sin datos para {horizon}, saltando...")
+        try:
+            model, params, oos = evaluar_y_entrenar(trainer, dataset, horizon)
+        except NoEvaluable as e:
+            logger.warning(f"  {horizon}: NO EVALUABLE — {e}")
+            evaluacion[horizon] = {'motivo': str(e)}
             continue
-        
-        # Optimizar hiperparámetros
-        params = trainer.optimize_hyperparameters(X, y, horizon)
-        best_params[horizon] = params
-        
-        # Entrenar modelo final
-        logger.info(f"  Entrenando modelo final...")
-        model = trainer.train_final_model(X, y, params)
-        models[horizon] = model
-        
+        trainer.models[horizon] = model
+        trainer.best_params[horizon] = params
+        evaluacion[horizon] = {'oos': oos}
         logger.info(f"  ✓ Modelo {horizon} entrenado")
     
     logger.info("\n✓ FASE 4 COMPLETADA")
-    return models, best_params
+    return trainer.models, trainer.best_params, evaluacion
 
 
 def make_predictions(
     models: Dict[str, xgb.XGBRegressor],
     dataset: pd.DataFrame,
-    companies: List[Dict]
+    companies: List[Dict],
+    evaluacion: Dict[str, Dict]
 ) -> Dict[str, Dict]:
     """
     Generar predicciones para todas las empresas
+
+    El rango pesimista/optimista es la predicción más los percentiles 10 y 90 del
+    error (real - predicho) medido fuera de muestra. No es una probabilidad.
     
     Returns:
-        Dict {ticker: {horizon: {pred, prob_up, prob_down, rangos}}}
+        Dict {ticker: {horizon: {return_pred, rango_pesimista, rango_optimista}}} en %
     """
     logger.info("Generando predicciones...")
     
-    # Preparar features (excluir targets y metadata)
-    exclude_cols = ['date', 'ticker', 'target_2w', 'target_1m', 'target_6m']
-    feature_cols = [col for col in dataset.columns if col not in exclude_cols]
-    
-    # Filtrar columnas no numéricas
-    numeric_cols = dataset[feature_cols].select_dtypes(include=[np.number]).columns.tolist()
-    
+    errores = {
+        h: np.quantile(evaluacion[h]['oos']['y_true'] - evaluacion[h]['oos']['y_pred'], [0.1, 0.9])
+        for h in models
+    }
     predictions = {}
     
     for company in companies:
@@ -274,40 +302,16 @@ def make_predictions(
             logger.warning(f"  Sin datos para {ticker}")
             continue
         
-        X = company_data[numeric_cols].fillna(0)
-        X = X.replace([np.inf, -np.inf], [1e6, -1e6])
+        X = preparar_features(company_data)
         
-        preds = {}
-        for horizon in ['2w', '1m', '6m']:
-            # Skip si el modelo no existe
-            if horizon not in models:
-                continue
-            
-            pred_array = models[horizon].predict(X)
-            pred = float(pred_array[0])  # Convertir a float nativo
-            
-            # Probabilidades simplificadas
-            if pred > 0:
-                prob_up = min(0.55 + pred * 3, 0.95)  # Max 95%
-            else:
-                prob_up = max(0.45 + pred * 3, 0.05)  # Min 5%
-            
-            prob_down = 1 - prob_up
-            
-            # Rangos (optimista/pesimista)
-            volatility_factor = 1.5
-            rango_optimista = pred * volatility_factor
-            rango_pesimista = pred / volatility_factor
-            
-            preds[horizon] = {
+        predictions[ticker] = {}
+        for horizon, model in models.items():
+            pred = float(model.predict(X)[0])
+            predictions[ticker][horizon] = {
                 'return_pred': pred * 100,  # En porcentaje
-                'prob_alcista': prob_up,
-                'prob_bajista': prob_down,
-                'rango_optimista': rango_optimista * 100,
-                'rango_pesimista': rango_pesimista * 100
+                'rango_pesimista': (pred + errores[horizon][0]) * 100,
+                'rango_optimista': (pred + errores[horizon][1]) * 100
             }
-        
-        predictions[ticker] = preds
     
     logger.info(f"✓ Predicciones: {len(predictions)} empresas")
     return predictions

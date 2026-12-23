@@ -1,5 +1,8 @@
 # Entorno virtual
 venv/
+.venv/
+.pytest_cache/
+logs/
 .env/
 .env
 # Python

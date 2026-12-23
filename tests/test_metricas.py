@@ -1,0 +1,79 @@
+import inspect
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from config import EvaluationConfig
+from modules import metrics as mm
+
+
+def test_metricas_no_aceptan_modelos():
+    assert list(inspect.signature(mm.calculate_metrics).parameters) == ['evaluacion', 'dataset']
+
+
+def tabla(precios):
+    return pd.DataFrame(precios, index=pd.bdate_range('2024-01-01', periods=len(next(iter(precios.values())))))
+
+
+def test_comisiones_de_ida_y_vuelta():
+    precios = tabla({'A': [100, 110, 121]})
+    pesos = pd.DataFrame({'A': [1.0, np.nan]}, index=precios.index[:2])
+    r = mm.simular_cartera(precios, pesos, 0.01)
+    assert np.prod(1 + r) == pytest.approx(0.99 * 1.21 * 0.99)
+
+
+def test_cartera_reparte_entre_tickers():
+    precios = tabla({'A': [100, 120], 'B': [100, 90]})
+    pesos = pd.DataFrame({'A': [0.5], 'B': [0.5]}, index=precios.index[:1])
+    assert mm.simular_cartera(precios, pesos, 0.0) == pytest.approx([0.05])
+
+
+def test_corto_gana_si_baja():
+    precios = tabla({'A': [100, 90]})
+    pesos = pd.DataFrame({'A': [-1.0]}, index=precios.index[:1])
+    assert mm.simular_cartera(precios, pesos, 0.0) == pytest.approx([0.10])
+
+
+def test_anualizacion_segun_horizonte():
+    r = np.array([0.02, -0.01, 0.03, 0.01])
+    esperado = r.mean() / r.std(ddof=1) * np.sqrt(252 / 14)
+    assert mm.calculate_trading_metrics(r, 14)['sharpe_ratio'] == pytest.approx(esperado)
+    assert np.isnan(mm.calculate_trading_metrics(np.zeros(5), 14)['sharpe_ratio'])
+    assert mm.calculate_trading_metrics(np.array([-0.1, 0.2]), 14)['max_drawdown'] == pytest.approx(-10)
+
+
+def test_periodos_sin_solaparse_y_modelo_alcista_replica_mercado(monkeypatch):
+    monkeypatch.setattr(EvaluationConfig, 'COMISION_POR_OPERACION', 0.0)
+    fechas = pd.bdate_range('2024-01-01', periods=54)
+    close = 100 * 1.01 ** np.arange(54)
+    dataset = pd.DataFrame({'date': fechas, 'ticker': 'A', 'close': close})
+    oos = pd.DataFrame({'date': fechas[10:40], 'ticker': 'A', 'y_true': 1.01**14 - 1, 'y_pred': 1.0})
+    m = mm.evaluar_cartera(oos, dataset, 14)
+    # Señales en 10, 24 y 38; el último período terminaría en 52
+    assert m['n_periodos'] == 3
+    assert m['cumulative_return'] == pytest.approx((1.01 ** 42 - 1) * 100)
+    assert m['bh_cumulative_return'] == pytest.approx(m['cumulative_return'])
+
+
+def test_baseline_siempre_sube():
+    fechas = pd.bdate_range('2024-01-01', periods=60)
+    y = np.where(np.arange(40) % 4 == 0, -0.1, 0.1)
+    dataset = pd.DataFrame({'date': fechas, 'ticker': 'A', 'close': np.linspace(100, 130, 60)})
+    oos = pd.DataFrame({'date': fechas[:40], 'ticker': 'A', 'y_true': y, 'y_pred': 0.05})
+    m = mm.calculate_metrics({'2w': {'oos': oos}}, dataset)['2w']
+    assert m['accuracy'] == m['accuracy_siempre_sube'] == 75.0
+    assert m['ventaja'] == m['ventaja_ic_min'] == m['ventaja_ic_max'] == 0
+    assert 'sin ventaja' in mm.veredicto(m)
+
+
+def test_ganarle_a_siempre_sube_en_un_mercado_bajista_no_alcanza():
+    m = {'accuracy_siempre_sube': 40.0, 'ventaja_ic_min': 3.0, 'ventaja_ic_max': 15.0}
+    assert mm.veredicto(m | {'ventaja_baja_ic_min': -16.0}).startswith('sin ventaja')
+    assert mm.veredicto(m | {'ventaja_baja_ic_min': 2.0}).startswith('acierta más')
+
+
+def test_consola_es_imprimible_en_windows():
+    """La salida redirigida en Windows usa cp1252: un carácter de más corta la corrida."""
+    from test_reporte import METRICAS
+    '\n'.join(mm.resumen_metricas(METRICAS)).encode('cp1252')

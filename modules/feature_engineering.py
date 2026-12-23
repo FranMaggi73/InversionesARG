@@ -9,6 +9,9 @@ import pandas_ta_classic as ta
 from typing import Dict, List
 import logging
 import warnings
+
+from config import DataConfig
+
 warnings.filterwarnings('ignore')
 
 logger = logging.getLogger(__name__)
@@ -25,38 +28,29 @@ def build_macro_history(
     """
     Construye DataFrame de macro histórico alineado con el date_range de precios.
 
-    Cada fila tiene el valor macro que REALMENTE existía en esa fecha:
-    - Variables diarias (dólar, CER, reservas): forward-fill diario.
-    - Variables mensuales (inflación): forward-fill mensual — el dato del mes
-      anterior aplica hasta que se publique el siguiente.
+    Cada fila tiene el último valor macro que ya estaba PUBLICADO en esa fecha:
+    la fecha de cada dato se corre según DataConfig.REZAGO_PUBLICACION_DIAS y
+    después se hace forward-fill. Nunca se rellena hacia atrás: antes del primer
+    dato conocido queda NaN.
 
     Args:
-        bcra_series: Dict {nombre: pd.Series(index=DatetimeIndex)} de BCRAStatsClient
+        bcra_series: Dict {nombre: pd.Series(index=DatetimeIndex)} de BCRAOficialClient
         date_range:  fechas únicas y ordenadas del dataset de precios
 
     Returns:
-        DataFrame con índice = date_range, columnas = macro_<variable>
+        DataFrame con índice = date_range, columnas = macro_<variable>.
+        Las series faltantes no generan columna (no se inventan ceros).
     """
     macro_df = pd.DataFrame(index=date_range)
 
     for nombre, serie in bcra_series.items():
         if serie.empty:
-            macro_df[f'macro_{nombre}'] = 0.0
+            logger.error(f"  [ERROR] Macro {nombre}: serie vacía, excluida del modelo")
             continue
 
-        # Unir índices, forward-fill, reindexar al date_range
-        combined_index = serie.index.union(date_range)
-        reindexed = (
-            serie
-            .reindex(combined_index)
-            .sort_index()
-            .ffill()           # usa el último dato conocido hacia adelante
-            .reindex(date_range)
-        )
-        macro_df[f'macro_{nombre}'] = reindexed.values
-
-    # backward-fill para el inicio de historia donde no haya datos aún
-    macro_df = macro_df.bfill().fillna(0.0)
+        rezago = pd.Timedelta(days=DataConfig.REZAGO_PUBLICACION_DIAS[nombre])
+        publicada = pd.Series(serie.values, index=serie.index + rezago).sort_index()
+        macro_df[f'macro_{nombre}'] = publicada.reindex(date_range, method='ffill')
 
     return macro_df
 
@@ -96,9 +90,9 @@ def calculate_technical_indicators(df: pd.DataFrame) -> pd.DataFrame:
         df['ma_50'] = ta.sma(df['close'], length=50)
 
         # Momentum
-        df['momentum_1m'] = df['close'].pct_change(min(30, len(df) - 1))
-        df['momentum_3m'] = df['close'].pct_change(min(90, len(df) - 1))
-        df['momentum_6m'] = df['close'].pct_change(min(180, len(df) - 1))
+        df['momentum_1m'] = df['close'].pct_change(30)
+        df['momentum_3m'] = df['close'].pct_change(90)
+        df['momentum_6m'] = df['close'].pct_change(180)
 
         # Volume ratio
         volume_ma = df['volume'].rolling(30, min_periods=1).mean()
@@ -109,7 +103,7 @@ def calculate_technical_indicators(df: pd.DataFrame) -> pd.DataFrame:
         df['volatility_30d'] = returns.rolling(30, min_periods=1).std()
 
         # Distance from 52w high
-        rolling_max = df['close'].rolling(min(180, len(df)), min_periods=1).max()
+        rolling_max = df['close'].rolling(180, min_periods=1).max()
         df['distance_52w_high'] = (df['close'] - rolling_max) / rolling_max.replace(0, 1)
 
         # Price vs MA50
@@ -124,14 +118,12 @@ def calculate_technical_indicators(df: pd.DataFrame) -> pd.DataFrame:
         df[momentum_cols] = df[momentum_cols].fillna(0)
         df['rsi'] = df['rsi'].fillna(50)
 
-        mean_vol = df['volatility_30d'].mean()
-        df['volatility_30d'] = df['volatility_30d'].fillna(
-            mean_vol if not pd.isna(mean_vol) else 0.02
-        )
+        # Constante fija: el promedio de toda la muestra incluiría datos futuros
+        df['volatility_30d'] = df['volatility_30d'].fillna(0.02)
         df['volume_ratio'] = df['volume_ratio'].fillna(1)
 
         for col in ['ma_20', 'ma_50', 'bb_upper', 'bb_middle', 'bb_lower']:
-            df[col] = df[col].bfill().fillna(df['close'])
+            df[col] = df[col].fillna(df['close'])  # sin bfill: usaría datos futuros
 
     except Exception as e:
         logger.error(f"Error calculando indicadores: {str(e)}")
@@ -194,6 +186,9 @@ def build_features(
     logger.info(f"  Construyendo macro histórico para {len(all_dates)} fechas...")
     macro_hist = build_macro_history(bcra_series, all_dates)
     macro_cols = list(macro_hist.columns)
+    # Una columna que queda totalmente vacía eliminaría todas las filas en el dropna
+    for col in [c for c in macro_cols if macro_hist[c].isna().all()]:
+        raise ValueError(f"{col}: la serie no cubre ninguna fecha de precios")
     logger.info(f"  [OK] Macro histórico: {len(macro_cols)} variables x {len(all_dates)} fechas")
 
     # ---- Procesar cada empresa con datos ----
@@ -203,8 +198,10 @@ def build_features(
         ticker = company['ticker']
         logger.info(f"  [{i}/{len(companies_with_data)}] Procesando {ticker}...")
 
-        df = historical_data[ticker].copy()
+        df = historical_data[ticker].sort_values('date')
         df['date_norm'] = df['date'].dt.normalize()
+        # Una fila por rueda: los horizontes se cuentan en filas
+        df = df.drop_duplicates('date_norm', keep='last').reset_index(drop=True)
 
         # Indicadores técnicos
         df = calculate_technical_indicators(df)
@@ -213,34 +210,14 @@ def build_features(
         macro_reset = macro_hist.reset_index().rename(columns={'index': 'date_norm'})
         df = df.merge(macro_reset, on='date_norm', how='left')
 
-        # Rellenar NaN de macro que quedaron (fechas sin cobertura)
-        df[macro_cols] = df[macro_cols].ffill().bfill().fillna(0.0)
-
         # Metadata
         df['ticker'] = ticker
-        df['precio_actual'] = company['precio']
 
-        # Targets
-        close_series = df['close'].values
-        n = len(df)
-        df['target_2w'] = np.nan
-        df['target_1m'] = np.nan
-        df['target_6m'] = np.nan
-
-        for j in range(n - 14):
-            cp = close_series[j]
-            if cp != 0:
-                df.loc[df.index[j], 'target_2w'] = (close_series[j + 14] - cp) / cp
-
-        for j in range(n - 30):
-            cp = close_series[j]
-            if cp != 0:
-                df.loc[df.index[j], 'target_1m'] = (close_series[j + 30] - cp) / cp
-
-        for j in range(n - 180):
-            cp = close_series[j]
-            if cp != 0:
-                df.loc[df.index[j], 'target_6m'] = (close_series[j + 180] - cp) / cp
+        # Targets: retorno a h ruedas y fecha en que ese retorno se conoce
+        # (target_fin_*), que usa la evaluación para purgar el train.
+        for horizon, h in DataConfig.HORIZONS.items():
+            df[f'target_{horizon}'] = df['close'].shift(-h) / df['close'] - 1
+            df[f'target_fin_{horizon}'] = df['date_norm'].shift(-h)
 
         all_data.append(df)
 

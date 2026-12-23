@@ -13,7 +13,7 @@ import traceback
 import argparse
 import os
 
-from config import LogConfig, OutputConfig, DataConfig, validate_config
+from config import LogConfig, OutputConfig, DataConfig, EvaluationConfig, validate_config
 
 
 class ColoredFormatter(logging.Formatter):
@@ -37,7 +37,7 @@ logging.basicConfig(
     format=LogConfig.FORMAT,
     datefmt=LogConfig.DATE_FORMAT,
     handlers=[
-        logging.FileHandler(log_file),
+        logging.FileHandler(log_file, encoding='utf-8'),
         logging.StreamHandler(sys.stdout)
     ]
 )
@@ -53,7 +53,7 @@ from modules.news_searcher import fetch_news_data
 from modules.feature_engineering import build_features
 from modules.outlier_handler import detect_outliers
 from modules.model_trainer import train_models, make_predictions
-from modules.metrics import calculate_metrics
+from modules.metrics import calculate_metrics, resumen_metricas
 from modules.report_generator import generate_pdf_report
 
 
@@ -122,7 +122,7 @@ def run_pipeline(quick_mode: bool = False):
         except:
             use_gpu = False
 
-        models, best_params = train_models(dataset, n_trials=n_trials, use_gpu=use_gpu)
+        models, best_params, evaluacion = train_models(dataset, n_trials=n_trials, use_gpu=use_gpu)
 
         # Liberar VRAM entre fases
         try:
@@ -132,8 +132,8 @@ def run_pipeline(quick_mode: bool = False):
             pass
 
         logger.info("\n[7/8] Generando predicciones...")
-        predictions = make_predictions(models, dataset, companies)
-        metrics = calculate_metrics(models, dataset)
+        predictions = make_predictions(models, dataset, companies, evaluacion)
+        metrics = calculate_metrics(evaluacion, dataset)
 
         logger.info("\n[8/8] Generando PDF...")
         pdf_path = generate_pdf_report(
@@ -150,13 +150,15 @@ def run_pipeline(quick_mode: bool = False):
         print(f"PDF: {pdf_path}")
         print(f"Logs: {log_file}")
 
-        print("\nMétricas:")
-        for h, m in metrics.items():
-            print(
-                f"  {h}: Accuracy={m['accuracy']:.1f}% | "
-                f"MAE={m['mae']*100:.2f}% | "
-                f"Sharpe={m['sharpe_ratio']:.2f}"
-            )
+        if macro_snapshot['problemas']:
+            print("\n[!] ATENCIÓN - DATOS MACRO DEL BCRA CON PROBLEMAS:")
+            for variable, motivo in macro_snapshot['problemas'].items():
+                print(f"  [!] {variable}: {motivo}")
+
+        print("\nMétricas fuera de muestra (modelo vs baseline):")
+        for linea in resumen_metricas(metrics):
+            print(f"  {linea}")
+        print(f"  Comisión supuesta: {EvaluationConfig.COMISION_POR_OPERACION*100:.2f}% por operación")
 
         print("\nTop 3 (2w):")
         sorted_c = sorted(
@@ -165,8 +167,8 @@ def run_pipeline(quick_mode: bool = False):
             reverse=True
         )[:3]
         for i, c in enumerate(sorted_c, 1):
-            p = predictions.get(c['ticker'], {}).get('2w', {})
-            print(f"  {i}. {c['ticker']}: {p.get('return_pred', 0):+.1f}%")
+            p = predictions.get(c['ticker'], {}).get('2w')
+            print(f"  {i}. {c['ticker']}: " + (f"{p['return_pred']:+.1f}% (pesos nominales)" if p else "sin predicción"))
 
         print("=" * 70)
         return True

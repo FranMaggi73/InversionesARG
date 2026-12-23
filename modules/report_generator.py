@@ -12,9 +12,18 @@ from reportlab.platypus import (
 )
 from datetime import datetime
 from typing import Dict, List
+from xml.sax.saxutils import escape
 import logging
 
+from config import DataConfig, EvaluationConfig
+from modules.metrics import formatear_sharpe, veredicto
+
 logger = logging.getLogger(__name__)
+
+HORIZON_LABELS = {
+    h: f"{nombre} ({DataConfig.HORIZONS[h]} ruedas)"
+    for h, nombre in {'2w': '2 Semanas', '1m': '1 Mes', '6m': '6 Meses'}.items()
+}
 
 
 class ReportGenerator:
@@ -80,6 +89,29 @@ class ReportGenerator:
             leading=12
         ))
 
+        self.styles.add(ParagraphStyle(
+            name='Alerta',
+            parent=self.styles['BodyText'],
+            fontSize=10,
+            leading=14,
+            spaceAfter=10,
+            textColor=colors.HexColor('#b00020'),
+            borderColor=colors.HexColor('#b00020'),
+            borderWidth=1,
+            borderPadding=6
+        ))
+
+    def add_macro_alert(self, macro_data: Dict):
+        """Recuadro rojo si alguna serie del BCRA falta o está desactualizada"""
+        problemas = macro_data['problemas']
+        if problemas:
+            detalle = '<br/>'.join(f"• {v}: {escape(m)}" for v, m in problemas.items())
+            self.story.append(Spacer(1, 0.1 * inch))
+            self.story.append(Paragraph(
+                f"<b>ATENCIÓN: datos macro del BCRA con problemas</b><br/>{detalle}",
+                self.styles['Alerta']
+            ))
+
     def add_title_page(self):
         self.story.append(Spacer(1, 1 * inch))
         self.story.append(Paragraph(
@@ -123,37 +155,81 @@ class ReportGenerator:
 
         for i, company in enumerate(sorted_companies, 1):
             ticker = company['ticker']
-            pred = predictions.get(ticker, {}).get('2w', {})
-            ret = pred.get('return_pred', 0)
-            prob = pred.get('prob_alcista', 0)
+            pred = predictions.get(ticker, {}).get('2w')
+            if not pred:
+                continue
+            ret = pred['return_pred']
             self.story.append(Paragraph(
                 f"{i}. <b>{ticker}</b> — {company['nombre']}: "
-                f"<b>{ret:+.1f}%</b> predicho | Prob. alcista: {prob*100:.0f}%",
+                f"<b>{ret:+.1f}%</b> predicho (pesos nominales)",
                 self.styles['CustomBody']
             ))
 
         self.story.append(Spacer(1, 0.2 * inch))
 
-        # Performance del modelo
+        self.add_evaluation(metrics)
+        self.story.append(PageBreak())
+
+    def add_evaluation(self, metrics: Dict):
+        """Métricas fuera de muestra: modelo vs baseline en las mismas fechas"""
         self.story.append(Paragraph(
-            "<b>Performance del Modelo (datos históricos):</b>",
+            "<b>Evaluación fuera de muestra: modelo vs baseline</b>",
             self.styles['CustomBody']
         ))
 
-        horizon_labels = {'2w': '2 Semanas', '1m': '1 Mes', '6m': '6 Meses'}
-        for horizon, label in horizon_labels.items():
-            m = metrics.get(horizon, {})
-            if not m:
+        for horizon, m in metrics.items():
+            label = HORIZON_LABELS[horizon]
+            if not m['evaluable']:
+                self.story.append(Paragraph(
+                    f"<b>{label}: NO EVALUABLE.</b> Historia insuficiente: {escape(m['motivo'])}. "
+                    f"No se informan métricas ni predicciones.",
+                    self.styles['CustomBody']
+                ))
                 continue
+
             self.story.append(Paragraph(
-                f"<b>{label}:</b> "
-                f"Accuracy direccional: {m.get('accuracy', 0):.1f}% | "
-                f"MAE: {m.get('mae', 0)*100:.2f}pp | "
-                f"Sharpe simulado: {m.get('sharpe_ratio', 0):.2f}",
+                f"<b>{label}</b> — test {m['test_desde']} a {m['test_hasta']}, "
+                f"{m['n_periodos']} períodos sin solaparse, MAE {m['mae']*100:.2f}pp",
                 self.styles['CustomBody']
             ))
+            tabla = Table([
+                ['', 'Modelo', 'Baseline', 'Baseline usado'],
+                ['Acierto de dirección', f"{m['accuracy']:.1f}%",
+                 f"{m['accuracy_siempre_sube']:.1f}%", 'Siempre sube'],
+                ['Retorno neto (pesos nominales)', f"{m['cumulative_return']:+.1f}%",
+                 f"{m['bh_cumulative_return']:+.1f}%", 'Comprar y mantener'],
+                ['Sharpe anualizado', formatear_sharpe(m['sharpe_ratio']),
+                 formatear_sharpe(m['bh_sharpe_ratio']), 'Comprar y mantener'],
+                ['Drawdown máximo', f"{m['max_drawdown']:.1f}%",
+                 f"{m['bh_max_drawdown']:.1f}%", 'Comprar y mantener'],
+            ], colWidths=[2.4*inch, 1.1*inch, 1.1*inch, 1.8*inch])
+            tabla.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2c3e50')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('FONTSIZE', (0, 0), (-1, -1), 8),
+                ('ALIGN', (1, 0), (2, -1), 'RIGHT'),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cccccc')),
+            ]))
+            self.story.append(tabla)
+            self.story.append(Paragraph(
+                f"Diferencia de acierto: {m['ventaja']:+.1f}pp (IC 95%: {m['ventaja_ic_min']:+.1f} "
+                f"a {m['ventaja_ic_max']:+.1f}pp) — <b>{veredicto(m)}</b>.",
+                self.styles['NewsBody']
+            ))
 
-        self.story.append(PageBreak())
+        operatoria = (
+            "comprado o vendido en corto" if EvaluationConfig.PERMITIR_CORTOS
+            else "comprado si predice suba, si no en pesos sin rendir"
+        )
+        self.story.append(Paragraph(
+            f"Supuestos: cartera 1/N por ticker, {operatoria}; comisión de "
+            f"{EvaluationConfig.COMISION_POR_OPERACION*100:.2f}% por cada compra o venta; se opera al "
+            f"cierre de la rueda de la señal; sin spread ni impuestos. El Sharpe no descuenta tasa "
+            f"libre de riesgo. Los retornos son en pesos nominales: no descuentan inflación ni "
+            f"devaluación. Se usan las empresas que hoy integran el panel, lo que favorece a los "
+            f"resultados históricos (sesgo de supervivencia), también al baseline.",
+            self.styles['Disclaimer']
+        ))
 
     def add_predictions_table(
         self,
@@ -163,7 +239,8 @@ class ReportGenerator:
         self.story.append(Paragraph("Predicciones por Empresa", self.styles['CustomHeading']))
         self.story.append(Paragraph(
             "Retornos predichos por horizonte temporal, ordenados de mayor a menor oportunidad "
-            "a 2 semanas. Basado exclusivamente en análisis cuantitativo.",
+            "a 2 semanas, en pesos nominales. El rango va del percentil 10 al 90 del error medido "
+            "fuera de muestra; no es una probabilidad.",
             self.styles['CustomBody']
         ))
 
@@ -173,29 +250,28 @@ class ReportGenerator:
             reverse=True
         )
 
-        data = [['Ticker', 'Empresa', '2 Semanas', '1 Mes', '6 Meses', 'P. Alcista']]
+        data = [['Ticker', 'Empresa', '2 Semanas', '1 Mes', '6 Meses', 'Rango 2 Sem.']]
 
         for company in sorted_companies:
             ticker = company['ticker']
             pred = predictions.get(ticker, {})
 
-            pred_2w = pred.get('2w', {}).get('return_pred', 0)
-            pred_1m = pred.get('1m', {}).get('return_pred', 0)
-            pred_6m = pred.get('6m', {}).get('return_pred', 0)
-            prob_2w = pred.get('2w', {}).get('prob_alcista', 0.5)
+            def celda(horizon):
+                return f"{pred[horizon]['return_pred']:+.1f}%" if horizon in pred else 'n/e'
 
+            p2 = pred.get('2w')
             data.append([
                 ticker,
                 company['nombre'][:28],
-                f"{pred_2w:+.1f}%",
-                f"{pred_1m:+.1f}%",
-                f"{pred_6m:+.1f}%",
-                f"{prob_2w*100:.0f}%"
+                celda('2w'),
+                celda('1m'),
+                celda('6m'),
+                f"{p2['rango_pesimista']:+.1f}% a {p2['rango_optimista']:+.1f}%" if p2 else 'n/e'
             ])
 
         table = Table(
             data,
-            colWidths=[0.9*inch, 2.4*inch, 1.0*inch, 1.0*inch, 1.0*inch, 0.9*inch]
+            colWidths=[0.7*inch, 2.2*inch, 0.9*inch, 0.9*inch, 0.9*inch, 1.4*inch]
         )
         table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2c3e50')),
@@ -214,6 +290,7 @@ class ReportGenerator:
         ]))
 
         self.story.append(table)
+        self.story.append(Paragraph("n/e: horizonte no evaluable.", self.styles['Disclaimer']))
         self.story.append(PageBreak())
 
     def add_macro_context(self, macro_data: Dict):
@@ -224,6 +301,8 @@ class ReportGenerator:
             self.styles['NewsBody']
         ))
         self.story.append(Spacer(1, 0.1 * inch))
+
+        self.add_macro_alert(macro_data)
 
         # Claves que provienen de BCRAOficialClient.get_current_snapshot()
         # Variables disponibles: dolar_oficial, inflacion_mensual, inflacion_interanual,
@@ -399,6 +478,7 @@ def generate_pdf_report(
     report.add_title_page()
 
     logger.info("  Generando resumen ejecutivo...")
+    report.add_macro_alert(macro_data)
     report.add_executive_summary(predictions, metrics, companies)
 
     logger.info("  Generando tabla de predicciones...")

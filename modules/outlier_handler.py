@@ -4,7 +4,6 @@ Implementación COMPLETA
 """
 import pandas as pd
 import numpy as np
-from scipy import stats
 import logging
 
 logger = logging.getLogger(__name__)
@@ -12,7 +11,8 @@ logger = logging.getLogger(__name__)
 
 def detect_outliers(dataset: pd.DataFrame, threshold: float = 3.0) -> pd.DataFrame:
     """
-    Detectar outliers usando z-score de retornos
+    Detectar outliers usando z-score de retornos.
+    La media y el desvío de cada fecha usan solo ruedas anteriores (mínimo 30).
     
     Añade 3 features:
     - is_outlier: 1 si es outlier, 0 si no
@@ -36,22 +36,12 @@ def detect_outliers(dataset: pd.DataFrame, threshold: float = 3.0) -> pd.DataFra
     # Calcular retornos diarios
     df['daily_return'] = df.groupby('ticker')['close'].pct_change()
     
-    # Z-score por ticker (normalizar por empresa)
-    def calculate_zscore(group):
-        returns = group['daily_return'].dropna()
-        if len(returns) < 30:  # Mínimo de datos
-            return pd.Series(0, index=group.index)
-        
-        mean = returns.mean()
-        std = returns.std()
-        
-        if std == 0 or np.isnan(std):
-            return pd.Series(0, index=group.index)
-        
-        zscore = (group['daily_return'] - mean) / std
-        return zscore.fillna(0)
-    
-    df['return_zscore'] = df.groupby('ticker').apply(calculate_zscore).reset_index(level=0, drop=True)
+    # Z-score por ticker contra la historia previa (shift(1) excluye el día evaluado)
+    previos = df.groupby('ticker')['daily_return'].shift(1)
+    expansion = previos.groupby(df['ticker']).expanding(min_periods=30)
+    media = expansion.mean().reset_index(level=0, drop=True)
+    desvio = expansion.std().reset_index(level=0, drop=True).replace(0, np.nan)
+    df['return_zscore'] = ((df['daily_return'] - media) / desvio).fillna(0)
     
     # Marcar outliers (|z| > threshold)
     df['is_outlier'] = (df['return_zscore'].abs() > threshold).astype(int)
@@ -62,23 +52,10 @@ def detect_outliers(dataset: pd.DataFrame, threshold: float = 3.0) -> pd.DataFra
         axis=1
     )
     
-    # Días desde último outlier
-    def days_since_last_outlier(group):
-        outlier_dates = group[group['is_outlier'] == 1]['date'].values
-        
-        days_since = []
-        for date in group['date']:
-            past_outliers = outlier_dates[outlier_dates < date]
-            if len(past_outliers) == 0:
-                days_since.append(999)  # Nunca hubo outlier
-            else:
-                last_outlier = past_outliers[-1]
-                days = (date - last_outlier).days if hasattr(date - last_outlier, 'days') else 999
-                days_since.append(days)
-        
-        return pd.Series(days_since, index=group.index)
-    
-    df['days_since_outlier'] = df.groupby('ticker').apply(days_since_last_outlier).reset_index(level=0, drop=True)
+    # Días desde el último outlier anterior a cada fecha (999 = nunca hubo)
+    fecha_outlier = df['date'].where(df['is_outlier'] == 1)
+    ultimo = fecha_outlier.groupby(df['ticker']).transform(lambda f: f.shift(1).ffill())
+    df['days_since_outlier'] = (df['date'] - ultimo).dt.days.fillna(999).astype(int)
     
     # Estadísticas
     total_outliers = df['is_outlier'].sum()
