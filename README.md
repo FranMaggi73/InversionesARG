@@ -52,6 +52,8 @@ El sistema genera un PDF con:
 - Métricas fuera de muestra: modelo vs "siempre sube" y vs comprar y mantener
 - Alerta en rojo si falta o está vieja una serie del BCRA
 
+También escribe `outputs/ultimo_informe.json` con los mismos resultados, para la interfaz local.
+
 ## 🔬 Cómo se mide el modelo
 
 - El 40% final de las fechas se reserva para medir; Optuna solo ve fechas anteriores.

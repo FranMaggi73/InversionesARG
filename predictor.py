@@ -55,6 +55,7 @@ from modules.outlier_handler import detect_outliers
 from modules.model_trainer import train_models, make_predictions
 from modules.metrics import calculate_metrics, resumen_metricas
 from modules.report_generator import generate_pdf_report
+from modules.json_exporter import armar_informe, guardar_informe
 
 
 def print_header():
@@ -140,6 +141,10 @@ def run_pipeline(quick_mode: bool = False):
             companies, predictions, metrics, macro_snapshot, news_data
         )
 
+        json_path = guardar_informe(armar_informe(
+            companies, predictions, metrics, macro_snapshot, dataset['date'].max(), pdf_path
+        ))
+
         # Resumen final
         elapsed = (datetime.now() - start_time).total_seconds() / 60
 
@@ -148,6 +153,7 @@ def run_pipeline(quick_mode: bool = False):
         print("=" * 70)
         print(f"Tiempo: {elapsed:.1f} min")
         print(f"PDF: {pdf_path}")
+        print(f"JSON: {json_path}")
         print(f"Logs: {log_file}")
 
         if macro_snapshot['problemas']:
