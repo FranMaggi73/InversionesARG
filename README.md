@@ -1,79 +1,75 @@
-# 📊 Predictor de Mercado Argentino v1.0
+# InversionesARG
 
-Sistema de predicción de acciones del Merval usando ML + LLM.
+Predictor de acciones argentinas que muestra también cuándo no hay que creerle. Estima cuánto podría cambiar el precio de cada empresa a 2 semanas, 1 mes y 6 meses, y se mide contra lo más simple: comprar y esperar.
 
-## 🚀 Quick Start
+**Demo en línea:** pendiente de publicar. Mientras tanto se puede [abrir en tu computadora](nube/README.md).
 
-1. Configurar entorno (ver SETUP.md)
-2. Copiar .env.example a .env y completar credenciales
-3. Ejecutar: `python predictor.py`
+![Portada de la demo, con el botón para entrenar el modelo](nube/capturas/escritorio.png)
 
-## 📁 Estructura
+| Predicciones con su rango de error | «Antes / Después» en el teléfono |
+|---|---|
+| ![Tabla de predicciones de empresas inventadas](nube/capturas/predicciones.png) | <img src="nube/capturas/telefono.png" alt="Resultados medidos con fechas nuevas" width="260"> |
+
+*En las capturas, los precios, las empresas y las predicciones son inventados.*
+
+## La historia: un modelo que se tomaba examen solo
+
+La primera versión medía sus aciertos sobre los mismos datos con los que había entrenado. Es como tomar examen con las preguntas que el alumno ya estudió: las notas salían altas y no decían nada sobre el futuro.
+
+Al revisarlo se encontró ese error y otros más: columnas que usaban información posterior, operaciones superpuestas, comisiones sin contar y una «probabilidad» que no salía de ningún cálculo. La versión actual:
+
+- mide solo en fechas que el modelo no vio, y descarta las filas cuyo resultado se conocería dentro de esa prueba;
+- cobra comisiones y compara con comprar y mantener y con decir siempre «sube»;
+- informa un rango a partir del error medido, y si la historia no alcanza dice «no evaluable» en lugar de dar un número.
+
+La demo calcula las dos formas de medir sobre los mismos precios inventados al azar, donde no hay nada que adivinar. Con 20 series distintas (modo rápido), la mitad de las veces el acierto superó estos valores:
+
+| Plazo | Antes | Después | Decir siempre «sube» |
+|---|---|---|---|
+| 2 semanas | 61,4 % | 54,5 % | 53,6 % |
+| 1 mes | 68,2 % | 51,4 % | 56,7 % |
+
+La serie que muestra la página (semilla 2026) se eligió antes de ver resultados y su «antes» es el más bajo de las 20.
+
+**Todavía no hay un resultado con precios reales de esta versión corregida.** Nada de esto es asesoramiento financiero.
+
+## Cómo funciona
+
+1. Baja precios de InvertirOnline y series del Banco Central (BCRA).
+2. Calcula indicadores técnicos y agrega cada dato económico recién desde el día en que se publicó.
+3. Busca la configuración de un modelo XGBoost con Optuna, sin mirar el período de prueba.
+4. Mide el modelo en fechas nuevas y recién después predice.
+5. Escribe un PDF y `outputs/ultimo_informe.json`. Las noticias van como contexto: no entran en el modelo.
+
+La [página](nube/README.md) corre el mismo código Python dentro del navegador con Pyodide.
 
 ```
-predictor_merval/
-├── predictor.py          # Script principal
-├── config.py             # Configuración
-├── modules/              # Módulos del sistema
-├── tests/                # Tests (sin red ni credenciales)
-├── logs/                 # Logs de ejecución
-└── outputs/              # Informes PDF generados
+predictor.py    programa de la terminal
+config.py       parámetros
+modules/        datos, columnas, entrenamiento, métricas e informes
+nube/           página web (TypeScript + Pyodide)
+tests/          pruebas de Python, sin red ni credenciales
 ```
 
-## 📖 Documentación
+## Usarlo con datos reales
 
-- **SETUP.md**: Guía completa de instalación y configuración
-- **config.py**: Todos los parámetros configurables
-
-## ⚡ Features
-
-- Análisis de top 20 empresas del Merval
-- Datos cuantitativos (IOL + API oficial del BCRA v4.0)
-- Datos cualitativos (noticias vía LLM)
-- Feature engineering con 400+ features
-- Modelo XGBoost optimizado con Optuna
-- Predicciones a 14, 30 y 180 ruedas ("2 semanas", "1 mes", "6 meses")
-- Informe PDF profesional automático
-
-## 🎯 Requisitos
-
-- Python 3.10+
-- NVIDIA GPU con CUDA 12.x (opcional pero recomendado)
-- Ollama con llama3.1:8b
-- Credenciales de IOL (el BCRA no pide credenciales)
-
-## 📊 Output
-
-El sistema genera un PDF con:
-- Predicciones por empresa y horizonte
-- Rango de error medido fuera de muestra
-- Análisis sectorial
-- Contexto macroeconómico
-- Métricas fuera de muestra: modelo vs "siempre sube" y vs comprar y mantener
-- Alerta en rojo si falta o está vieja una serie del BCRA
-
-También escribe `outputs/ultimo_informe.json` con los mismos resultados, para la interfaz local.
-
-## 🔬 Cómo se mide el modelo
-
-- El 40% final de las fechas se reserva para medir; Optuna solo ve fechas anteriores.
-- Todos los tickers se cortan en la misma fecha y se purgan las filas cuyo retorno
-  objetivo termina dentro del período de test.
-- La cartera simulada rebalancea cada 14 o 30 ruedas (sin solaparse), paga comisión y
-  se compara con comprar y mantener. Los retornos son en **pesos nominales**.
-- Si la historia no alcanza, se informa "no evaluable" y no se predice ese horizonte.
-  Con 3 años de datos, eso pasa siempre con 6 meses.
-
-Comisión supuesta (0,6% por operación), tamaño del test y ventas en corto se configuran en
-`EvaluationConfig`; los rezagos de publicación del BCRA, en `DataConfig` (`config.py`).
-
-**Limitaciones:** se usan las empresas que hoy integran el panel (sesgo de supervivencia),
-la serie ajustada de IOL se recalcula con dividendos y splits posteriores, y las series del
-BCRA son las vigentes hoy, con sus revisiones.
-
-## 🧪 Tests
+Hace falta Python 3.10 o más nuevo y una cuenta de InvertirOnline. Una GPU NVIDIA y Ollama (para resumir noticias) son opcionales. Los pasos están en [SETUP.md](SETUP.md).
 
 ```
 pip install -r requirements.txt
+python predictor.py --quick
+```
+
+## Limitaciones
+
+- Usa las empresas que hoy están en el panel, lo que mejora los resultados pasados (sesgo de supervivencia).
+- Los retornos son en pesos nominales y no cuentan impuestos ni la diferencia entre puntas. La comisión supuesta es 0,6 % por operación (`EvaluationConfig` en `config.py`).
+- Con tres años de historia, el plazo de 6 meses no se puede evaluar.
+- La serie ajustada de IOL y las del BCRA son las vigentes hoy, con sus correcciones posteriores.
+
+## Pruebas
+
+```
 python -m pytest
+cd nube && npm test
 ```
