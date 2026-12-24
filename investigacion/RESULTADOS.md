@@ -46,6 +46,19 @@ completo está en [PUNTO_DE_PARTIDA.md](PUNTO_DE_PARTIDA.md) y el plan previo en
   las empresas de hoy): -30 [-44; -18] a 10 ruedas y -20 [-33; -8] a 21. Parte de esa pérdida viene de
   suponer que el dinero sin invertir no rinde nada.
 
+### Acierto de dirección y reparto del rango (lo que muestra la página)
+
+Son las mismas corridas, sin medir nada nuevo: 60 trimestres de 2010 a 2024, con el modelo original y el rango
+nuevo. La página toma de acá sus cifras históricas. Intervalo de la diferencia por bloques de dos plazos.
+
+| | 10 ruedas | 21 ruedas |
+|---|---|---|
+| Acertó si subía o bajaba | 50,0 % | 54,2 % |
+| Decir siempre "sube" | 56,0 % | 58,9 % |
+| Diferencia (puntos) | -5,9 [-9,7; -2,2] | -4,6 [-9,2; 0,0] |
+| Terminó debajo / adentro / encima del rango | 9,4 / 79,8 / 10,8 % | 9,2 / 79,6 / 11,3 % |
+| Lo mismo en 2025-2026 | 17,0 / 78,4 / 4,6 % | 21,5 / 73,7 / 4,8 % |
+
 ### Rangos: cuántas veces contuvieron el resultado (se busca 80 %)
 
 | | Antes | Ahora | Por trimestre (p10-p90), antes → ahora | Puntaje de Winkler, ahora - antes (menos es mejor) |
@@ -139,4 +152,19 @@ python $R/investigacion/senal_en_ruido.py 0/1 100
 `0/1` es "parte 0 de 1": con `0/6` a `5/6` se reparte en seis procesos. El tramo reservado usa
 `datos/todo.parquet` y agrega `2025-01-01 2026-10-01` al final de `programa_original.py`. Para 6 meses:
 `DIAS=3650` en `programa_original.py`, con fechas `2016-01-01 2024-07-01`, y `6m` al final de `evaluar_rangos.py`.
+
+### Con los precios de IOL
+
+Todavía no se midió. En «Mi cuenta», después de bajar los precios, «Sumar la historia larga» y «Descargar
+precios» guardan un archivo en la computadora. Con ese archivo **fuera del repositorio**, en la misma carpeta:
+
+```bash
+export PYTHONPATH="$R;$R/investigacion"              # en Linux o Mac, con : en vez de ;
+python $R/investigacion/precios_iol.py precios-iol-2026-12-24.json 4   # 4 procesos
+```
+
+Compara los cierres con data912 (diferencias, splits, dividendos y huecos) y repite las mediciones del
+programa original, los rangos y "sin señal" en los trimestres que la historia permita. No repite H1 a H6, que
+necesitan las 62 empresas. Las hipótesis y criterios son los mismos, y 2025-2026 cuenta como ya visto.
+
 La fuente puede corregir datos, así que los decimales pueden variar.

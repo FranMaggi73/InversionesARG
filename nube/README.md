@@ -14,12 +14,25 @@ npm run demo
 
 Se abre en http://127.0.0.1:4180. La primera compilación baja de PyPI tres paquetes chicos y comprueba su suma SHA-256.
 
+## Cuánto se le puede creer
+
+La sección con ese nombre muestra solo lo que se midió en la prueba del informe, por plazo, y nunca un porcentaje sin su referencia:
+
+- cuántas veces acertó si el precio subía o bajaba, al lado de lo que acertaba decir siempre «sube», y la diferencia con su margen de error. Dice que gana o pierde solo si todo el margen queda de un lado; para decir que gana, además tiene que superar a decir siempre «baja»;
+- cuántas de cada 100 veces el precio terminó adentro del rango, por debajo y por encima, contra las 80 prometidas;
+- en cuántos períodos, sin superponerse, acertó más, igual o menos que decir siempre «sube».
+
+No hay un porcentaje por empresa: con tan pocos períodos no se puede distinguir a una de otra. Los informes anteriores no guardaron el rango ni los períodos, y la página lo dice en lugar de dibujarlos.
+
+Aparte, con la marca «Precios reales», está la medición de 2010 a 2024. Es fija: sus cifras están en `src/historico.ts` y `npm test` comprueba que figuren en [RESULTADOS.md](../investigacion/RESULTADOS.md).
+
 ## Qué es real y qué es inventado
 
 | Parte | Origen |
 |---|---|
 | Precios, empresas, predicciones | Inventados por `python/datos_ejemplo.py`, al azar y con semilla 2026 |
 | Resultado que se ve al abrir | Corrida real sobre esos precios, guardada en `src/ejemplo/resultado.json` |
+| «Cómo le habría ido de 2010 a 2024» | Medición con precios reales, publicada en `../investigacion/RESULTADOS.md` |
 | Economía | API pública del Banco Central, leída al abrir |
 | Noticias | RSS de Ámbito y La Nación, a través de rss2json.com |
 
@@ -37,7 +50,8 @@ Sin internet funciona todo menos economía, noticias y el entrenamiento, que nec
 Se ingresa con Google y hace falta estar en la lista de autorizados. Firebase se descarga recién al abrir la sección. Desde ahí se puede:
 
 - **Entrenar con precios reales.** Se pega un token de acceso de InvertirOnline (IOL), la página baja tres años de precios de las mismas empresas que `predictor.py` y entrena. Después prueba si IOL tiene historia para el plazo de 6 meses (hasta diez años): si la primera respuesta no llega a 2.016 ruedas, no baja más y ese plazo no aparece. `python/datos_reales.py` lee las respuestas con el código de `modules/data_fetcher.py`, y las series del Banco Central se piden en el momento.
-- **Guardar informes** en Firestore, y listarlos, abrirlos o borrarlos. Cada uno ocupa hasta 300 KB. Las demás cuentas no los ven, pero quien administra el proyecto de Firebase sí puede verlos en la consola.
+- **Guardar informes** en Firestore, y listarlos, abrirlos o borrarlos. Cada uno ocupa hasta 300 KB. Las demás cuentas no los ven, pero quien administra el proyecto de Firebase sí puede verlos en la consola. Hasta que se guarda, el informe vive solo en esa pestaña: un cartel fijo lo avisa y el navegador pregunta antes de cerrarla. «Informe guardado» aparece solo después de volver a leerlo de la base y comprobar que es igual.
+- **Descargar los precios** que respondió IOL, en un archivo que queda en la computadora. No se sube a ningún lado ni lleva el token, el usuario o el correo. Se puede aunque el entrenamiento falle o se cancele. «Sumar la historia larga» agrega hasta diez años de todas las empresas, ajustados y sin ajustar; son dos consultas por empresa y pide otro token. Lo lee `../investigacion/precios_iol.py`. El archivo no se sube al repositorio, que es público.
 
 ### El token de IOL
 
@@ -97,7 +111,7 @@ PYTHON=ruta/python npm run test:paridad # terminal contra navegador; ver pruebas
 
 `test:reglas` y `test:cuenta` necesitan Java 25 (`JAVA_HOME` o `PATH`) y bajan firebase-tools 16.0.1 la primera vez. Usan un proyecto ficticio que existe solo en la computadora.
 
-La prueba de paridad corre todo dos veces. Sin sorteo, las columnas, las predicciones y las métricas tienen que ser iguales en los dos lados. Con sorteo acepta hasta 2 puntos en aciertos y predicciones y 3 en retorno, porque XGBoost elige filas y columnas con la biblioteca de cada sistema. Para la forma vieja de medir acepta 4 puntos de aciertos: es lo que varía en una misma computadora al cambiar la semilla.
+La prueba de paridad corre todo dos veces. Sin sorteo, las columnas, las predicciones y las métricas tienen que ser iguales en los dos lados. Los rangos no dependen del sorteo y se exigen iguales siempre. Con sorteo acepta hasta 2 puntos en aciertos y predicciones y 3 en retorno y en el margen de error, porque XGBoost elige filas y columnas con la biblioteca de cada sistema. Para la forma vieja de medir acepta 4 puntos de aciertos: es lo que varía en una misma computadora al cambiar la semilla.
 
 ## Publicar en Firebase (plan gratuito Spark)
 

@@ -139,20 +139,31 @@ const dia = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 
 const contarRuedas = (filas: unknown[]) => new Set(filas.map((x) => String((x as { fechaHora?: unknown } | null)?.fechaHora).slice(0, 10))).size;
 
+/** Lo que se guarda en la PC: respuestas de precios y nada que identifique a la persona. */
+export interface Archivo {
+  formato: "precios-iol"; version: 1; bajado_en: string; completo: boolean; panel: unknown;
+  series: { ticker: string; ajuste: Ajuste; desde: string; hasta: string; filas: unknown[] }[];
+}
+
 /** Descarga que se puede cortar y seguir con otro token sin repetir lo que ya bajó. */
 export class Descarga {
   #panel: string | null = null;
   #tickers: string[] = [];
   readonly #series: Record<string, string> = {};
   readonly #vistos = new Set<string>();
+  /** Todo lo pedido a diez años, sirva o no para el informe. null = IOL no lo tiene. */
+  readonly #pedidas = new Map<string, string | null>();
   /** null = todavía no se intentó; false = no alcanza o no se pudo. */
   #largas: Record<string, string> | false | null = null;
   #largasHechas = 0;
+  #todo = false;
+  readonly #inicio: Date;
   readonly #desde: string;
   readonly #desdeLarga: string;
   readonly #hasta: string;
 
   constructor(ahora = new Date()) {
+    this.#inicio = ahora;
     this.#hasta = dia(ahora);
     const hace = (dias: number) => dia(new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - dias));
     this.#desde = hace(ANIOS_DIAS);
@@ -163,11 +174,29 @@ export class Descarga {
   get hechas() { return this.#vistos.size; }
   /** Empresas con historia larga ya pedida; 0 mientras no se sepa si alcanza. */
   get largasHechas() { return this.#largasHechas; }
+  /** La historia de diez años de todas las empresas, ajustada y sin ajustar, para estudiarla. */
+  get todo() { return this.#todo; }
+  get historias() { return { hechas: this.#claves().filter((k) => this.#pedidas.has(k)).length, total: this.total * 2 }; }
+  get completa() { const { hechas, total } = this.historias; return total > 0 && hechas === total; }
+  pedirTodo(si: boolean) { this.#todo = si; }
+
   /** Con los precios de tres años ya se puede entrenar, aunque la historia larga no haya llegado. */
   get resultado(): Bajado | null {
     if (this.#panel === null || this.hechas < this.total) return null;
     return { panel: this.#panel, series: this.#series, ...(this.#largas && { largas: this.#largas }) };
   }
+
+  /** Lo bajado hasta ahora, aunque falte una parte. null si no hay ningún precio. */
+  archivo(): Archivo | null {
+    if (this.#panel === null || !this.hechas) return null;
+    const una = (clave: string, texto: string, desde: string) => {
+      const [ticker, ajuste] = clave.split("/") as [string, Ajuste];
+      return { ticker, ajuste, desde, hasta: this.#hasta, filas: JSON.parse(texto) as unknown[] };
+    };
+    return { formato: "precios-iol", version: 1, bajado_en: this.#inicio.toISOString(), completo: this.resultado !== null && (!this.#todo || this.completa), panel: JSON.parse(this.#panel),
+      series: [...Object.entries(this.#series).map(([k, t]) => una(k, t, this.#desde)), ...[...this.#pedidas].flatMap(([k, t]) => t === null ? [] : [una(k, t, this.#desdeLarga)])] };
+  }
+  get nombreArchivo() { return `precios-iol-${this.#hasta}.json`; }
 
   async seguir(sesion: SesionIol, avisar: () => void, pausaMs = PAUSA_MS) {
     if (this.#panel === null) {
@@ -194,9 +223,15 @@ export class Descarga {
       this.#vistos.add(ticker);
       avisar();
     }
+    if (this.#todo) {
+      // Acá sí se avisa si el token vence: con otro se sigue desde la que falta.
+      for (const clave of this.#claves()) { await this.#larga(sesion, clave, pausaMs); avisar(); }
+      if (!this.#largas) this.#largas = this.#paraSeisMeses();
+      return;
+    }
     if (this.#largas !== null) return;
     try {
-      this.#largas = await this.#bajarLargas(sesion, avisar, pausaMs) ?? false;
+      this.#largas = await this.#bajarLargas(sesion, avisar, pausaMs);
     } catch (e) {
       // El informe sale igual, sin el plazo de 6 meses. Solo se corta si la persona borró el token.
       if (!(e instanceof FallaIol) || e.motivo === "olvidado") throw e;
@@ -206,22 +241,37 @@ export class Descarga {
     }
   }
 
+  /** Primero la del papel de sondeo. */
+  #orden() { return this.#tickers.toSorted((a, b) => Number(b === LARGA.sondeo) - Number(a === LARGA.sondeo)); }
+  #claves() { return (["ajustada", "sinAjustar"] as const).flatMap((ajuste) => this.#orden().map((t) => `${t}/${ajuste}`)); }
+
+  async #larga(sesion: SesionIol, clave: string, pausaMs: number): Promise<string | null> {
+    const ya = this.#pedidas.get(clave);
+    if (ya !== undefined) return ya;
+    const [ticker, ajuste] = clave.split("/") as [string, Ajuste];
+    await sesion.pausa(pausaMs);
+    const texto = await sesion.bajar({ tipo: "serie", ticker, desde: this.#desdeLarga, hasta: this.#hasta, ajuste }, 40_000);
+    const filas: unknown = texto === null ? null : JSON.parse(texto), r = Array.isArray(filas) && filas.length ? texto : null;
+    this.#pedidas.set(clave, r);
+    return r;
+  }
+
+  /** Las ajustadas ya bajadas, si la de sondeo llega al mínimo de ruedas. */
+  #paraSeisMeses(): Record<string, string> | false {
+    const claves = this.#orden().map((t) => `${t}/ajustada`), primera = this.#pedidas.get(claves[0]!);
+    if (!primera || contarRuedas(JSON.parse(primera) as unknown[]) < LARGA.ruedas) return false;
+    const hay = claves.flatMap((k) => { const t = this.#pedidas.get(k); return t ? [[k, t] as const] : []; });
+    return hay.reduce((s, [, t]) => s + t.length, 0) > MAXIMO_LARGA ? false : Object.fromEntries(hay);
+  }
+
   /** Pide primero la de un papel; si no llega al mínimo de ruedas, no baja el resto. */
   async #bajarLargas(sesion: SesionIol, avisar: () => void, pausaMs: number) {
-    const series: Record<string, string> = {};
-    let peso = 0;
-    for (const ticker of this.#tickers.toSorted((a, b) => Number(b === LARGA.sondeo) - Number(a === LARGA.sondeo))) {
-      await sesion.pausa(pausaMs);
-      const texto = await sesion.bajar({ tipo: "serie", ticker, desde: this.#desdeLarga, hasta: this.#hasta, ajuste: "ajustada" }, 40_000);
-      const filas: unknown = texto === null ? null : JSON.parse(texto), hay = Array.isArray(filas) && filas.length > 0;
-      if (!this.#largasHechas && (!hay || contarRuedas(filas) < LARGA.ruedas)) return null;
-      if (hay) {
-        series[`${ticker}/ajustada`] = texto!;
-        if ((peso += texto!.length) > MAXIMO_LARGA) return null;
-      }
+    for (const ticker of this.#orden()) {
+      await this.#larga(sesion, `${ticker}/ajustada`, pausaMs);
+      if (!this.#largasHechas && !this.#paraSeisMeses()) return false;
       this.#largasHechas++;
       avisar();
     }
-    return series;
+    return this.#paraSeisMeses();
   }
 }

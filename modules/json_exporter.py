@@ -14,7 +14,7 @@ import logging
 import pandas as pd
 
 from config import DataConfig, EvaluationConfig, OutputConfig
-from modules.metrics import lectura_rango, tiene_senal, ventaja_demostrable, veredicto
+from modules.metrics import RANGO_PROMETIDO, lectura_rango, tiene_senal, ventaja_demostrable, veredicto
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,29 @@ def _numero(valor: Any) -> Optional[float]:
     if valor is None or not math.isfinite(valor):
         return None
     return round(float(valor), 4)
+
+
+def _fiabilidad(m: Dict[str, Any]) -> Dict[str, Any]:
+    f, r = m['fiabilidad'], m['fiabilidad']['rango']
+    return {
+        'acierto_ic95_min_pct': _numero(f['acierto_ic_min']),
+        'acierto_ic95_max_pct': _numero(f['acierto_ic_max']),
+        'error_cero_pp': _numero(m['mae_cero'] * 100),
+        'rango': r and {
+            'prometido_pct': RANGO_PROMETIDO,
+            'adentro_pct': _numero(r['adentro']),
+            'abajo_pct': _numero(r['abajo']),
+            'arriba_pct': _numero(r['arriba']),
+            'ic95_min_pct': _numero(r['ic_min']),
+            'ic95_max_pct': _numero(r['ic_max']),
+        },
+        # % de empresas acertadas en una fecha de cada período: no se superponen
+        'periodos': {
+            'fechas': f['periodos']['fechas'],
+            'modelo': [_numero(v) for v in f['periodos']['modelo']],
+            'siempre_sube': [_numero(v) for v in f['periodos']['siempre_sube']],
+        },
+    }
 
 
 def _horizonte(nombre: str, m: Dict[str, Any]) -> Dict[str, Any]:
@@ -70,6 +93,7 @@ def _horizonte(nombre: str, m: Dict[str, Any]) -> Dict[str, Any]:
             'modelo': [_numero(v) for v in m['curva']['modelo']],
             'mantener': [_numero(v) for v in m['curva']['mantener']],
         } if ok else None,
+        'fiabilidad': _fiabilidad(m) if ok else None,
     }
 
 

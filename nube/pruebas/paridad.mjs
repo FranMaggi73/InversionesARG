@@ -16,7 +16,7 @@ import { loadPyodide } from "pyodide";
 
 const NUBE = join(import.meta.dirname, ".."), RAIZ = join(NUBE, "..");
 const motor = JSON.parse(readFileSync(join(NUBE, "motor.json"), "utf8"));
-const TOLERANCIA = { aciertos: 2, retorno: 3, error: 0.5, sharpe: 0.5, prediccion: 2, "aciertos viejo": 4, "sharpe viejo": 2, "error viejo": 0.5 };
+const TOLERANCIA = { aciertos: 2, retorno: 3, error: 0.5, sharpe: 0.5, prediccion: 2, margen: 3, "aciertos viejo": 4, "sharpe viejo": 2, "error viejo": 0.5 };
 const carpeta = mkdtempSync(join(tmpdir(), "paridad-"));
 
 const terminal = () => new Promise((bien, mal) => {
@@ -62,6 +62,15 @@ try {
       medir("retorno", h, x.modelo.retorno_pct, y.modelo.retorno_pct);
       medir("sharpe", h, x.modelo.sharpe, y.modelo.sharpe);
       medir("error", h, x.error_medio_pp, y.error_medio_pp);
+      // Los rangos no dependen del modelo: no llevan tolerancia
+      const rx = x.fiabilidad?.rango ?? {}, ry = y.fiabilidad?.rango ?? {};
+      for (const k of Object.keys(rx)) assert.ok(Math.abs(rx[k] - ry[k]) < 1e-3, `rango ${h} ${k}: ${rx[k]} y ${ry[k]}`);
+      x0.predicciones.forEach((p, i) => { for (const k of ["pesimista", "optimista"]) assert.ok(Math.abs((p[h].rango_pct?.[k] ?? 0) - (y0.predicciones[i][h].rango_pct?.[k] ?? 0)) < 1e-3, `rango de ${p.ticker}`); });
+      if (x.fiabilidad) {
+        assert.deepEqual([x.fiabilidad.periodos.fechas, x.fiabilidad.periodos.siempre_sube], [y.fiabilidad.periodos.fechas, y.fiabilidad.periodos.siempre_sube]);
+        medir("margen", h, x.fiabilidad.acierto_ic95_min_pct, y.fiabilidad.acierto_ic95_min_pct);
+        medir("margen", h, x.fiabilidad.acierto_ic95_max_pct, y.fiabilidad.acierto_ic95_max_pct);
+      }
       x0.predicciones.forEach((p, i) => medir("prediccion", h, p[h].retorno_pct, y0.predicciones[i][h].retorno_pct));
     }
     for (const h of ["2w", "1m"]) {

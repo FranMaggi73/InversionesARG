@@ -108,6 +108,44 @@ test("historia larga: borrar el token la corta y los tres años quedan listos", 
   assert.equal(Object.keys(d.resultado!.series).length, 3);
 });
 
+test("historia larga de todas: se pide entera aunque no alcance, y otro token la sigue", async () => {
+  let n = 0;
+  const pedidos = simular((r) => esLarga(r) ? ++n === 3 ? new Response("", { status: 401 }) : r.includes("PAMP") && r.endsWith("/sinAjustar") ? Response.json([]) : Response.json(larga(50)) : Response.json(r.includes("merval") ? PANEL : FILA));
+  const d = new Descarga(new Date(2026, 0, 14)), a = sesion(), b = sesion();
+  d.pedirTodo(true);
+  await assert.rejects(d.seguir(a, () => {}, 0), motivo("vencido"));
+  assert.ok(d.resultado, "con los tres años ya se puede entrenar");
+  assert.deepEqual([d.historias, d.completa, d.archivo()!.completo], [{ hechas: 2, total: 6 }, false, false]);
+  await d.seguir(b, () => {}, 0);
+  b.olvidar();
+  assert.equal(pedidos.filter(esLarga).length, 7, "seis consultas y la que falló");
+  assert.deepEqual([d.completa, d.resultado!.largas], [true, undefined], "50 ruedas no alcanzan para 6 meses");
+  assert.equal(d.archivo()!.series.length, 3 + 5, "la que IOL no tiene no figura");
+});
+
+test("historia larga de todas: si alcanza, también sirve para el plazo de 6 meses", async () => {
+  simular((r) => Response.json(esLarga(r) ? larga(LARGA.ruedas) : r.includes("merval") ? PANEL : FILA));
+  const d = new Descarga(new Date(2026, 0, 14)), s = sesion();
+  d.pedirTodo(true);
+  await d.seguir(s, () => {}, 0);
+  s.olvidar();
+  assert.deepEqual(Object.keys(d.resultado!.largas!), ["GGAL/ajustada", "YPFD/ajustada", "PAMP/ajustada"], "la serie sin ajustar no entrena");
+});
+
+test("archivo de precios: lleva lo que respondió IOL, con fecha y ajuste, y nada de la persona", async () => {
+  simular((r) => r.includes("merval") ? Response.json(PANEL) : r.includes("GGAL") && r.endsWith("/ajustada") ? Response.json([]) : Response.json(FILA));
+  const d = new Descarga(new Date(2026, 0, 14)), s = sesion();
+  assert.equal(d.archivo(), null);
+  await d.seguir(s, () => {}, 0);
+  s.olvidar();
+  const a = d.archivo()!;
+  assert.deepEqual(Object.keys(a), ["formato", "version", "bajado_en", "completo", "panel", "series"]);
+  assert.deepEqual([a.panel, a.completo, d.nombreArchivo], [PANEL, true, "precios-iol-2026-01-14.json"]);
+  assert.deepEqual(a.series[0], { ticker: "GGAL", ajuste: "sinAjustar", desde: "2023-01-15", hasta: "2026-01-14", filas: FILA });
+  assert.ok(!JSON.stringify(a).includes(TOKEN));
+  assert.match(leer("../../.gitignore"), /^precios-iol\*$/m, "el repositorio es público");
+});
+
 test("sesión: distingue token rechazado, vencido por hora, borrado, sin red y límite", async () => {
   const probar = async (s: SesionIol, r: () => Response | Promise<Response>, m: string, sigue: boolean) => {
     simular(r);

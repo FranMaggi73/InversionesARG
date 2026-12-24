@@ -37,13 +37,34 @@ export async function listar(uid: string): Promise<Guardado[]> {
 
 export const idDe = (i: Informe) => String(Date.parse(i.generado_en));
 
+const ESPERA_MS = 25_000;
+/** La versión liviana de Firestore espera para siempre si la red no contesta. */
+const conLimite = <T>(p: Promise<T>) => new Promise<T>((bien, mal) => {
+  const r = setTimeout(() => mal(Object.assign(new Error("sin respuesta"), { code: "sin-respuesta" })), ESPERA_MS);
+  p.then(bien, mal).finally(() => clearTimeout(r));
+});
+
+/** Termina bien solo si el informe se pudo volver a leer de la base, igual al que se mandó. */
 export async function guardar(uid: string, i: Informe) {
   const contenido = JSON.stringify(i);
   if (new TextEncoder().encode(contenido).length > MAXIMO_BYTES) throw Object.assign(new Error("informe demasiado grande"), { code: "demasiado-grande" });
-  await setDoc(doc(informes(uid), idDe(i)), {
-    version: i.version, generado_en: Timestamp.fromMillis(Date.parse(i.generado_en)), datos_hasta: i.datos_hasta,
-    contenido, guardado_en: serverTimestamp(),
-  });
+  const donde = doc(informes(uid), idDe(i));
+  let falla: unknown = null;
+  try {
+    await conLimite(setDoc(donde, {
+      version: i.version, generado_en: Timestamp.fromMillis(Date.parse(i.generado_en)), datos_hasta: i.datos_hasta,
+      contenido, guardado_en: serverTimestamp(),
+    }));
+  } catch (e) {
+    falla = e; // pudo llegar igual, o ya estar guardado de antes: lo decide la lectura
+  }
+  let leido: unknown = null;
+  try {
+    leido = (await conLimite(getDoc(donde))).get("contenido");
+  } catch (e) {
+    throw falla ?? Object.assign(new Error("no se pudo releer"), { code: "sin-confirmar", cause: e });
+  }
+  if (leido !== contenido) throw falla ?? Object.assign(new Error("lo leído no coincide"), { code: "sin-confirmar" });
 }
 
 export const borrar = (uid: string, id: string) => deleteDoc(doc(informes(uid), id));

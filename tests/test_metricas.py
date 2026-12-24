@@ -73,6 +73,30 @@ def test_baseline_siempre_sube():
     assert m['cobertura_rango'] == 75.0 and m['mae_cero'] == pytest.approx(0.1)
 
 
+def test_fiabilidad_cuenta_a_mano():
+    """Dos empresas y 40 fechas: A siempre sube, B siempre baja. El modelo dice que suben las dos."""
+    fechas = pd.bdate_range('2024-01-01', periods=60)
+    dataset = pd.concat([pd.DataFrame({'date': fechas, 'ticker': t, 'close': np.linspace(100, 130, 60)}) for t in 'AB'])
+    oos = pd.concat([pd.DataFrame({'date': fechas[:40], 'ticker': t, 'y_true': y, 'y_pred': p, 'pesimista': -0.05, 'optimista': o})
+                     for t, y, p, o in (('A', 0.1, 0.05, 0.05), ('B', -0.1, 0.05, 0.05))], ignore_index=True)
+    oos.loc[(oos['ticker'] == 'B') & (oos['date'] < fechas[20]), 'y_pred'] = -0.05  # y acierta B en la primera mitad
+    oos.loc[(oos['ticker'] == 'A') & (oos['date'] < fechas[10]), 'optimista'] = 0.2
+    m = mm.calculate_metrics({'2w': {'oos': oos}}, dataset)['2w']
+    f = m['fiabilidad']
+    assert m['accuracy'] == 75 and f['acierto_ic_min'] < 75 < f['acierto_ic_max']
+    assert (f['rango']['adentro'], f['rango']['abajo'], f['rango']['arriba']) == (12.5, 50.0, 37.5)
+    assert m['cobertura_rango'] == 12.5 and f['rango']['ic_min'] <= 12.5 <= f['rango']['ic_max']
+    # Una fecha cada 10 ruedas, las mismas en que opera la cartera
+    assert f['periodos'] == {'fechas': [f'{fechas[i]:%Y-%m-%d}' for i in (0, 10, 20, 30)],
+                             'modelo': [100.0, 100.0, 50.0, 50.0], 'siempre_sube': [50.0] * 4}
+    assert len(f['periodos']['fechas']) == m['n_periodos']
+
+
+def test_lo_prometido_por_el_rango_es_lo_que_calibra_el_modelo():
+    from modules.model_trainer import CUANTILES_RANGO
+    assert mm.RANGO_PROMETIDO == pytest.approx((CUANTILES_RANGO[1] - CUANTILES_RANGO[0]) * 100)
+
+
 @pytest.mark.parametrize('cambio', [
     {'evaluable': False}, {'ventaja_ic_min': -1.0}, {'ventaja_baja_ic_min': -1.0}, {'cumulative_return': 5.0}])
 def test_hay_senal_solo_si_se_cumple_todo(cambio):

@@ -31,6 +31,8 @@ from modules.walk_forward import datos_del_plazo
 
 logger = logging.getLogger(__name__)
 
+RANGO_PROMETIDO = 80  # % de las veces; son los cuantiles 10 y 90 de model_trainer
+
 
 def calculate_regression_metrics(
     y_true: NDArray[np.floating[Any]],
@@ -243,29 +245,58 @@ def evaluar_cartera(
     }
 
 
-def intervalo_ventaja(
-    oos: pd.DataFrame,
-    horizonte: int,
-    constante_sube: bool = True,
-    n_boot: int = 2000
-) -> NDArray:
+def intervalo_por_bloques(valores: pd.Series, fechas: pd.Series, horizonte: int, n_boot: int = 2000) -> NDArray:
     """
-    IC 95% de (acierto del modelo - acierto de predecir siempre lo mismo) en puntos
-    porcentuales. La constante es "siempre sube" o, con constante_sube=False,
-    "siempre baja".
+    IC 95% del promedio de `valores`, en por ciento.
 
     Bootstrap por bloques de `horizonte` ruedas consecutivas: las filas vecinas y los
     tickers de una misma fecha no son observaciones independientes.
     """
-    sube = oos['y_true'] > 0
-    dif = ((oos['y_pred'] > 0) == sube).astype(float) - (sube == constante_sube).astype(float)
-    por_fecha = dif.groupby(oos['date'].dt.normalize()).agg(['sum', 'count']).to_numpy()
+    por_fecha = valores.astype(float).groupby(fechas.dt.normalize()).agg(['sum', 'count']).to_numpy()
     n = len(por_fecha)
     rng = np.random.default_rng(42)
     inicios = rng.integers(0, n, size=(n_boot, int(np.ceil(n / horizonte))))
     indices = (inicios[:, :, None] + np.arange(horizonte)).reshape(n_boot, -1)[:, :n] % n
     sumas = por_fecha[indices].sum(axis=1)
     return np.quantile(sumas[:, 0] / sumas[:, 1] * 100, [0.025, 0.975])
+
+
+def intervalo_ventaja(oos: pd.DataFrame, horizonte: int, constante_sube: bool = True) -> NDArray:
+    """
+    IC 95% de (acierto del modelo - acierto de predecir siempre lo mismo) en puntos
+    porcentuales. La constante es "siempre sube" o, con constante_sube=False,
+    "siempre baja".
+    """
+    sube = oos['y_true'] > 0
+    dif = ((oos['y_pred'] > 0) == sube).astype(float) - (sube == constante_sube).astype(float)
+    return intervalo_por_bloques(dif, oos['date'], horizonte)
+
+
+def fiabilidad(oos: pd.DataFrame, rebalanceos: List[str], horizonte: int) -> Dict[str, Any]:
+    """
+    Lo medido en la prueba que la interfaz muestra en gráficos: margen del acierto, dónde
+    terminó el precio respecto del rango y aciertos en cada período sin superponer.
+    """
+    sube = oos['y_true'] > 0
+    acierto = (oos['y_pred'] > 0) == sube
+    ic_min, ic_max = map(float, intervalo_por_bloques(acierto, oos['date'], horizonte))
+    salida: Dict[str, Any] = {'acierto_ic_min': ic_min, 'acierto_ic_max': ic_max, 'rango': None}
+
+    con_rango = oos.dropna(subset=['pesimista', 'optimista'])
+    if len(con_rango):
+        abajo = con_rango['y_true'] < con_rango['pesimista']
+        arriba = con_rango['y_true'] > con_rango['optimista']
+        adentro = ~abajo & ~arriba
+        r_min, r_max = map(float, intervalo_por_bloques(adentro, con_rango['date'], horizonte))
+        salida['rango'] = {'adentro': float(adentro.mean() * 100), 'abajo': float(abajo.mean() * 100),
+                           'arriba': float(arriba.mean() * 100), 'ic_min': r_min, 'ic_max': r_max}
+
+    # Una sola fecha por período: las mismas en que opera la cartera
+    dia = oos['date'].dt.strftime('%Y-%m-%d')
+    por_dia = pd.DataFrame({'modelo': acierto, 'siempre_sube': sube}).groupby(dia).mean() * 100
+    por_dia = por_dia.loc[por_dia.index.isin(rebalanceos)]
+    salida['periodos'] = {'fechas': por_dia.index.tolist(), **{c: por_dia[c].tolist() for c in por_dia}}
+    return salida
 
 
 def calculate_metrics(
@@ -302,15 +333,14 @@ def calculate_metrics(
         metrics.update(calculate_regression_metrics(y_true, y_pred))
         metrics.update(calculate_direction_metrics(y_true, y_pred))
         metrics['mae_cero'] = float(np.abs(y_true).mean())  # error de decir siempre 0 %
-        con_rango = oos.dropna(subset=['pesimista', 'optimista'])
-        metrics['cobertura_rango'] = float(
-            con_rango['y_true'].between(con_rango['pesimista'], con_rango['optimista']).mean() * 100
-        )
         metrics['accuracy_siempre_sube'] = float((y_true > 0).mean() * 100)
         metrics['ventaja'] = metrics['accuracy'] - metrics['accuracy_siempre_sube']
         metrics['ventaja_ic_min'], metrics['ventaja_ic_max'] = map(float, intervalo_ventaja(oos, h))
         metrics['ventaja_baja_ic_min'] = float(intervalo_ventaja(oos, h, constante_sube=False)[0])
         metrics.update(evaluar_cartera(oos, datos_del_plazo(horizon, dataset, largo), h))
+        metrics['fiabilidad'] = fiabilidad(oos, metrics['curva']['fechas'][:-1], h)
+        dentro = metrics['fiabilidad']['rango']
+        metrics['cobertura_rango'] = dentro['adentro'] if dentro else float('nan')
 
         metrics['n_samples'] = len(y_true)
         metrics['test_desde'] = oos['date'].min().strftime('%Y-%m-%d')
@@ -345,7 +375,7 @@ def tiene_senal(m: Dict[str, Any]) -> bool:
 def lectura_rango(m: Dict[str, Any]) -> str:
     return (
         f"el rango contuvo el resultado {m['cobertura_rango']:.0f}% de las veces "
-        f"en la prueba (se busca 80%)"
+        f"en la prueba (se busca {RANGO_PROMETIDO}%)"
     )
 
 

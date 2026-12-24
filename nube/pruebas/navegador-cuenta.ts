@@ -107,6 +107,13 @@ async function ingresar({ c, p }: Sala, autorizar = true) {
   }
   return uid;
 }
+/** Toca «Descargar precios» y lee el archivo. */
+async function precios(p: Page, boton = "Descargar precios"): Promise<[string, any]> {
+  const [d] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: boton }).filter({ visible: true }).click()]), ruta = await d.path();
+  const leido = JSON.parse(readFileSync(ruta, "utf8"));
+  await d.delete();
+  return [d.suggestedFilename(), leido];
+}
 async function admin(ruta: string, o: RequestInit = {}) {
   const r = await fetch(`${DATOS}databases/(default)/documents/${ruta}`, { ...o, headers: { authorization: "Bearer owner", "content-type": "application/json" } });
   assert.ok(r.ok, `${ruta}: ${r.status}`);
@@ -131,8 +138,11 @@ async function sinRastro({ p, consola, ajeno, c }: Sala, uid: string, ...tokens:
 }
 const captura = async (p: Page, nombre: string) => { if (CAPTURAS) await p.screenshot({ path: join(CAPTURAS, `${nombre}.png`), fullPage: true }); };
 const sinDesborde = async (p: Page) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "hay desplazamiento horizontal");
-/** Edge anota en la consola cada respuesta 401 o corte; no lleva el token y es esperable. */
-const problemas = (consola: string[]) => consola.filter((x) => /^(error|warning)/.test(x) && !/Failed to load resource/.test(x));
+/**
+ * Edge anota en la consola cada respuesta 401 o corte; no lleva el token y es esperable. También
+ * la telemetría que a veces intenta el botón de Google (gen_204) y que la CSP frena.
+ */
+const problemas = (consola: string[]) => consola.filter((x) => /^(error|warning)/.test(x) && !/Failed to load resource|apis\.google\.com\/js\/gen_204/.test(x));
 
 const pruebas: Record<string, () => Promise<void>> = {
   async "camino completo: ingresar, bajar, entrenar, guardar, abrir y borrar"() {
@@ -148,14 +158,23 @@ const pruebas: Record<string, () => Promise<void>> = {
     assert.equal(aIol.length, 18, "lista, 16 empresas y una sola consulta de historia larga");
     assert.ok(aIol.every((x) => /^GET \/api\/v2\/(Cotizaciones\/acciones\/merval\/argentina|bCBA\/Titulos\/[A-Z0-9]+\/Cotizacion\/seriehistorica\/[\d-]{10}\/[\d-]{10}\/ajustada)$/.test(x)), aIol.join("\n"));
     const inicio = Date.now();
-    await p.locator("#informe").getByText("Informe sin guardar").waitFor({ timeout: 170_000 });
+    await p.getByText("Este informe no está guardado").waitFor({ timeout: 170_000 });
     console.log(`  entrenó con 16 empresas simuladas en ${Math.round((Date.now() - inicio) / 1000)} s`);
     assert.equal(await p.locator("#mio-predicciones .pizarra tbody tr").count(), 16);
+    assert.ok(await p.isVisible("#mio-fiabilidad .diferencia") && await p.isVisible("#mio-historico"));
+    // En estos precios simulados el modelo le gana a «sube» pero no a «baja», y hay que explicarlo
+    const gana = Number((await p.innerText("#mio-fiabilidad .lectura")).match(/entre ([+−]?)([\d,]+)/)![1] === "+"), explicado = await p.locator("#mio-fiabilidad .otra-regla, #mio-fiabilidad .lectura .juicio.bien").count();
+    assert.equal(explicado, gana);
+    const [archivo, bajado] = await precios(p);
+    assert.match(archivo, /^precios-iol-\d{4}-\d{2}-\d{2}\.json$/);
+    assert.deepEqual([bajado.completo, bajado.series.length, bajado.panel], [true, 17, PANEL], "16 empresas y la consulta larga que no alcanzó");
+    for (const secreto of [t, uid, "@", "Bearer"]) assert.ok(!JSON.stringify(bajado).includes(secreto), secreto);
     await p.getByText("Economía al generar el informe").click();
     assert.match(await p.innerText("#informe .economia"), /Tasa BADLAR[\s\S]*Inflación|Inflación[\s\S]*Tasa BADLAR/);
     assert.doesNotMatch(await p.innerText("#informe"), /FALTANTE/);
     await p.getByRole("button", { name: "Guardar informe" }).click();
-    await p.getByText("Informe guardado.", { exact: true }).waitFor();
+    await p.getByText("Lo volvimos a leer de la base y está completo.").waitFor();
+    assert.equal(await p.getByRole("button", { name: "Guardar informe" }).count(), 0);
     await sinDesborde(p);
     await captura(p, "cuenta-informe-escritorio-claro");
     await p.emulateMedia({ colorScheme: "dark" });
@@ -189,7 +208,7 @@ const pruebas: Record<string, () => Promise<void>> = {
     const inicio = Date.now();
     await p.getByText(/6 meses: configuración/).waitFor({ timeout: 200_000 });
     const larga = Date.now();
-    await p.locator("#informe").getByText("Informe sin guardar").waitFor({ timeout: 400_000 });
+    await p.getByText("Este informe no está guardado").waitFor({ timeout: 400_000 });
     console.log(`  con historia larga entrenó en ${Math.round((Date.now() - inicio) / 1000)} s, ${Math.round((Date.now() - larga) / 1000)} s para 6 meses`);
     await p.locator("#mio-predicciones").getByLabel("6 meses").check({ force: true });
     await captura(p, "cuenta-seis-meses");
@@ -202,7 +221,8 @@ const pruebas: Record<string, () => Promise<void>> = {
   async "un informe viejo se abre con su plazo real y sin lo que no se midió"() {
     const sala = await abrir(), { p, c, consola } = sala, uid = await ingresar(sala), ms = Date.UTC(2026, 0, 10);
     const { informe } = JSON.parse(readFileSync(join(RAIZ, "src/ejemplo/resultado.json"), "utf8"));
-    for (const [k, ruedas] of [["2w", 14], ["1m", 30], ["6m", 180]] as const) { informe.horizontes[k].ruedas = ruedas; delete informe.horizontes[k].curva; }
+    for (const [k, ruedas] of [["2w", 14], ["1m", 30], ["6m", 180]] as const) { informe.horizontes[k].ruedas = ruedas; delete informe.horizontes[k].curva; delete informe.horizontes[k].fiabilidad; }
+    informe.predicciones.forEach((x: any, i: number) => { for (const k of ["2w", "1m"]) x[k].retorno_pct = i / 10; }); // antes siempre había un número
     informe.generado_en = new Date(ms).toISOString();
     const guardar = (id: number, contenido: object) => admin(`usuarios/${uid}/informes/${id}`, { method: "PATCH", body: JSON.stringify({ fields: { version: { integerValue: 2 },
       generado_en: { timestampValue: new Date(id).toISOString() }, datos_hasta: { stringValue: informe.datos_hasta }, contenido: { stringValue: JSON.stringify(contenido) } } }) });
@@ -215,6 +235,10 @@ const pruebas: Record<string, () => Promise<void>> = {
     await p.getByRole("button", { name: /^Abrir el informe/ }).first().click();
     assert.deepEqual(await p.locator("#mio-resultado .selector label").allInnerTexts(), ["3 semanas", "6 semanas"]);
     assert.equal(await p.locator("#mio-resultado .barras .serie").count(), 2, "sin la curva muestra los totales");
+    assert.equal(await p.locator("#mio-fiabilidad .medida").count(), 2);
+    assert.equal(await p.locator("#mio-fiabilidad .comparado, #mio-fiabilidad .periodos, #mio-fiabilidad .medida small").count(), 0, "lo que no traía no se dibuja");
+    assert.match(await p.innerText("#mio-fiabilidad"), /informe anterior: no guardó/);
+    assert.equal(await p.locator("#mio-predicciones .sin-senal").count(), 0);
     await captura(p, "cuenta-informe-viejo");
     await p.getByRole("button", { name: /^Abrir el informe/ }).nth(1).click();
     await p.getByText("no se pudo medir el modelo").waitFor();
@@ -235,8 +259,86 @@ const pruebas: Record<string, () => Promise<void>> = {
     assert.equal(aIol.length, 19, "18 consultas y la que falló");
     await p.getByRole("button", { name: "Cancelar" }).click();
     await p.getByText("Los precios ya están bajados").waitFor();
+    assert.equal((await precios(p))[1].series.length, 17, "se pueden guardar aunque se cancele");
     await sinRastro(sala, uid, a, b);
     assert.deepEqual(problemas(consola), []);
+    await c.close();
+  },
+  async "la historia larga de todas se suma después, con otro token, y se guarda en la PC"() {
+    const a = token(), b = token(), d = token();
+    let n = 0;
+    const sala = await abrir((ruta, t) => (t === b && ++n > 5 ? 401 : conHistoria(ruta, t))), { p, c, aIol, consola } = sala, uid = await ingresar(sala);
+    const bajar = async (t: string) => { await p.getByLabel("Token de acceso de IOL").fill(t); await p.getByRole("button", { name: "Bajar la historia larga" }).click(); };
+    await pegar(p, a);
+    await p.getByRole("button", { name: "Cancelar" }).click({ timeout: 60_000 });
+    await p.getByRole("button", { name: "Sumar la historia larga" }).click();
+    await bajar(b);
+    await p.getByText("El token venció").waitFor({ timeout: 60_000 });
+    await p.getByText(/Ya bajaron 21 de 32 consultas/).waitFor();
+    await captura(p, "cuenta-historia-larga");
+    await p.getByRole("button", { name: "Seguir con la historia larga" }).click();
+    await bajar(d);
+    await p.getByText("Ya está la historia larga").waitFor({ timeout: 60_000 });
+    assert.equal(aIol.length, 33 + 16 + 1, "no repite lo que ya bajó");
+    const [, x] = await precios(p);
+    assert.deepEqual([x.completo, x.series.length], [true, 48]);
+    assert.equal(new Set(x.series.map((s: any) => `${s.ticker}/${s.ajuste}/${s.desde}`)).size, 48);
+    await sinRastro(sala, uid, a, b, d);
+    assert.deepEqual(problemas(consola), []);
+    await c.close();
+  },
+  async "si guardar falla o no se puede releer, lo dice junto al botón y no lo da por guardado"() {
+    const sala = await abrir(normal, { viewport: { width: 390, height: 844 } }), { p, c } = sala, uid = await ingresar(sala);
+    await pegar(p, token());
+    const falta = p.getByText("Este informe no está guardado"), guardar = p.locator(".cabecera-informe").getByRole("button", { name: /Guardar informe|Reintentar/ });
+    await falta.waitFor({ timeout: 170_000 });
+    await captura(p, "cuenta-sin-guardar");
+    // Sigue a la vista al final del informe, no solo arriba
+    await p.evaluate(() => scrollTo(0, document.querySelector("#mio-predicciones")!.getBoundingClientRect().top + scrollY));
+    await p.waitForTimeout(700);
+    const caja = (await guardar.boundingBox())!;
+    assert.ok(caja.y >= 0 && caja.y + caja.height <= 844, "el botón queda a la vista");
+    let commit: "corte" | "niega" | "pasa" = "corte", lectura = true;
+    await c.route(/127\.0\.0\.1:8385/, (r) => {
+      const u = r.request().url();
+      if (u.includes(":commit") && commit !== "pasa") return commit === "corte" ? r.abort() : r.fulfill({ status: 403, json: { error: { code: 403, status: "PERMISSION_DENIED", message: "x" } }, headers: { "access-control-allow-origin": "*" } });
+      if (/:(batchGet|runQuery)/.test(u) && !lectura) return r.abort();
+      return r.continue();
+    });
+    const intentar = async (error: RegExp) => {
+      await guardar.click();
+      const aviso = p.locator(".cabecera-informe [role=alert]");
+      await aviso.getByText(error).waitFor();
+      const y = (await aviso.boundingBox())!.y;
+      assert.ok(y >= 0 && y < 844, "el error queda a la vista");
+      assert.ok(await falta.isVisible() && !(await p.getByText("Informe guardado").isVisible()));
+    };
+    await intentar(/No se pudo hablar con Firebase/);
+    commit = "niega";
+    await intentar(/Firebase no permitió/);
+    await captura(p, "cuenta-error-al-guardar");
+    assert.deepEqual(JSON.parse(await admin(`usuarios/${uid}/informes`)), {});
+    commit = "pasa"; lectura = false;
+    await intentar(/no se pudo comprobar que haya quedado guardado/);
+    lectura = true;
+    await guardar.click();
+    await p.getByText("Lo volvimos a leer de la base y está completo.").waitFor();
+    assert.equal(JSON.parse(await admin(`usuarios/${uid}/informes`)).documents.length, 1, "reintentar no duplica");
+    await c.close();
+  },
+  async "con un informe sin guardar, salir y cerrar la pestaña preguntan"() {
+    const sala = await abrir(), { p, c } = sala;
+    await ingresar(sala);
+    await pegar(p, token());
+    await p.getByText("Este informe no está guardado").waitFor({ timeout: 170_000 });
+    p.once("dialog", (d) => { assert.match(d.message(), /sin guardar/); void d.dismiss(); });
+    await p.getByRole("button", { name: "Salir" }).click();
+    assert.ok(await p.isVisible("#mio-fiabilidad"));
+    const aviso = p.waitForEvent("dialog");
+    void p.close({ runBeforeUnload: true });
+    const d = await aviso;
+    assert.equal(d.type(), "beforeunload");
+    await d.accept();
     await c.close();
   },
   async "vence por hora: avisa, corta y borra el token sin esperar a IOL"() {

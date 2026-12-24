@@ -94,6 +94,23 @@ export function barras(modelo: number, mantener: number): HTMLElement {
   }));
 }
 
+/** Una barra por período, hacia arriba o abajo del cero. Un período igual deja una marca chata. */
+export function periodos(fechas: string[], valores: number[], alternativo: string): HTMLElement {
+  const lienzo = h("div", { class: "lienzo-periodos" }), max = Math.max(1, ...valores.map(Math.abs));
+  alMedir(lienzo, (W) => {
+    const H = 170, medio = H / 2, paso = W / valores.length, ancho = Math.max(2, Math.min(36, paso - 2));
+    lienzo.replaceChildren(svg("svg", { width: W, height: H, "aria-hidden": "true" },
+      svg("line", { x1: 0, x2: W, y1: medio, y2: medio, class: "cero" }),
+      ...valores.map((v, i) => {
+        const alto = v === 0 ? 5 : Math.max(6, Math.abs(v) / max * (medio - 4)), y = v === 0 ? medio - 2.5 : v > 0 ? medio - alto : medio;
+        return svg("rect", { x: i * paso + (paso - ancho) / 2, y, width: ancho, height: alto, rx: 2, class: v > 0 ? "arriba" : v < 0 ? "abajo" : "plano" },
+          svg("title", {}, `${f.dia(fechas[i]!)}: ${v === 0 ? "igual" : `${f.puntos(v)} puntos`}`));
+      })));
+  });
+  return h("div", { class: "periodos", role: "img", "aria-label": alternativo }, h("span", {}, "Acertó más"), lienzo, h("span", {}, "Acertó menos"),
+    h("div", { class: "lados" }, h("span", {}, f.mes(fechas[0]!)), h("span", {}, f.mes(fechas.at(-1)!))));
+}
+
 /** Reparte alturas para que los rótulos de un mismo lado no se pisen. Recibe y devuelve en el mismo orden. */
 export function separar(ys: number[], minimo: number): number[] {
   const orden = ys.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y), r = [...ys];

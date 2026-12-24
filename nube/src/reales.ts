@@ -1,6 +1,6 @@
 /** Apartado para entrenar con precios reales: token de IOL, descarga y entrenamiento. */
 import { correr, DESCARGA_MB, falta, pocaMemoria, selectorIntentos } from "./corrida.ts";
-import { banda, boton, copiar, h, icono } from "./dom.ts";
+import { banda, boton, copiar, descargar, h, icono } from "./dom.ts";
 import { validar, type Informe } from "./informe.ts";
 import { Descarga, FallaIol, revisarToken, SesionIol, type Motivo } from "./iol.ts";
 
@@ -42,6 +42,8 @@ export function panelReales(alInforme: (i: Informe) => void) {
   const camino = h("ol", { class: "camino" }), hacer = h("div", { class: "hacer" }), lado = h("aside", { class: "cuidado" });
   const panel = h("div", { id: "precios-reales" }, h("h1", {}, "Informe nuevo"), camino, h("div", { class: "paso" }, hacer, lado));
   let descarga = new Descarga(), sesion: SesionIol | null = null, intentos = 5, cerrado = false, enPausa = false;
+  /** Se pidió la historia larga después del informe: al terminar no hay que volver a entrenar. */
+  let soloPrecios = false;
   let cortarCorrida = () => {}, tic: ReturnType<typeof setInterval> | undefined;
 
   const alSalir = () => sesion?.olvidar();
@@ -63,13 +65,26 @@ export function panelReales(alInforme: (i: Informe) => void) {
     if (motivo) return mostrar(0, h("h2", {}, "No se puede entrenar acá"), banda("mal", motivo));
     if (descarga.resultado) {
       return mostrar(3, ...arriba, h("h2", {}, "Los precios ya están bajados"), h("p", {}, "No hace falta otro token."),
-        h("div", { class: "botones" }, boton("Entrenar", entrenar), modo()), descartar());
+        h("div", { class: "botones" }, boton("Entrenar", entrenar), modo()), ...precios(), historia(), descartar());
     }
     if (arriba.length || descarga.hechas) return pegar(...arriba);
     conseguir();
   }
   const modo = () => selectorIntentos("intentos-reales", intentos, (n) => { intentos = n; });
-  const descartar = () => boton("Descartar los precios", () => { descarga = new Descarga(); conseguir(); }, "enlace");
+  const descartar = () => boton("Descartar los precios", () => { descarga = new Descarga(); soloPrecios = false; conseguir(); }, "enlace");
+  const botonPrecios = () => boton(descarga.resultado ? "Descargar precios" : "Descargar lo que ya bajó", () => {
+    const a = descarga.archivo();
+    if (a) descargar(descarga.nombreArchivo, JSON.stringify(a));
+  }, "secundario");
+  /** Guarda en la PC lo que respondió IOL. No se sube a ningún lado. */
+  const precios = () => descarga.hechas ? [h("div", { class: "guardar-precios" }, botonPrecios(), h("p", { class: "nota" }, "Un archivo con lo que respondió IOL. Queda solo en tu equipo y no lleva tu token, tu usuario ni tu correo."))] : [];
+  /** Aparte del informe: tarda más y es para estudiar los precios. */
+  function historia() {
+    if (descarga.completa) return h("p", { class: "nota" }, "El archivo incluye la historia más larga que entregó IOL para cada empresa.");
+    const { hechas, total } = descarga.historias;
+    return h("div", { class: "guardar-precios" }, boton(descarga.todo && hechas ? "Seguir con la historia larga" : "Sumar la historia larga", () => { descarga.pedirTodo(true); soloPrecios = true; pegar(); }, "secundario"),
+      h("p", { class: "nota" }, descarga.todo && hechas ? `Ya bajaron ${hechas} de ${total} consultas. Pide otro token y sigue desde ahí.` : "Agrega al archivo hasta diez años de todas las empresas. Pide otro token y tarda unos minutos."));
+  }
 
   function conseguir() {
     mostrar(0, h("h2", {}, "Pedile un token a IOL"),
@@ -92,13 +107,17 @@ export function panelReales(alInforme: (i: Informe) => void) {
       void bajar();
     };
     campo.addEventListener("keydown", (e) => { if (e.key === "Enter") usar(); });
+    const todo = h("input", { type: "checkbox", id: "toda-la-historia", ...(descarga.todo && { checked: "" }) }) as HTMLInputElement;
+    todo.addEventListener("change", () => descarga.pedirTodo(todo.checked));
     mostrar(1, ...arriba.map((x) => h("div", { role: "status" }, x)),
-      ...(descarga.hechas ? [h("p", {}, `Ya bajaron ${descarga.hechas} de ${descarga.total} empresas: con otro token se sigue desde ahí.`)] : []),
+      ...(descarga.hechas && !soloPrecios ? [h("p", {}, `Ya bajaron ${descarga.hechas} de ${descarga.total} empresas: con otro token se sigue desde ahí.`)] : []),
       h("h2", {}, "Pegá el token"), h("label", { for: "token-iol" }, "Token de acceso de IOL"), campo, error,
       h("p", { class: "nota" }, "No pegues tu contraseña ni el token de renovación (refresh_token). Después copiá cualquier otra cosa, para sacarlo del portapapeles; si usás el historial (Windows + V), borralo también de ahí."),
-      h("div", { class: "botones" }, boton("Bajar precios y entrenar", usar), modo()),
+      h("div", { class: "botones" }, boton(soloPrecios ? "Bajar la historia larga" : "Bajar precios y entrenar", usar), !soloPrecios && modo()),
+      soloPrecios ? h("p", { class: "nota" }, "Son dos consultas por empresa. Si el token vence, lo ya bajado se conserva.")
+        : h("label", { class: "casilla" }, todo, h("span", {}, "Bajar también la historia larga de todas las empresas", h("small", {}, "Hasta diez años, para estudiar los precios. Suma unos minutos y no cambia el informe."))),
       h("p", { class: "nota" }, `La primera vez baja unos ${DESCARGA_MB} MB de programas; mejor con wifi.${pocaMemoria() ? " Este equipo tiene poca memoria: puede que no alcance." : ""}`),
-      h("div", { class: "botones" }, boton("Ver cómo conseguirlo", conseguir, "enlace"), descarga.hechas ? descartar() : ""));
+      h("div", { class: "botones" }, boton("Ver cómo conseguirlo", conseguir, "enlace"), descarga.hechas ? descartar() : ""), ...(descarga.resultado ? [] : precios()));
     campo.focus({ preventScroll: true });
   }
 
@@ -127,8 +146,9 @@ export function panelReales(alInforme: (i: Informe) => void) {
     const barra = h("progress", { max: "100", value: "0", "aria-label": "Avance de la descarga" }) as HTMLProgressElement;
     const texto = h("p", { role: "status" });
     const pintar = () => {
-      barra.value = d.total ? (d.largasHechas || d.hechas) / d.total * 100 : 0;
-      texto.textContent = d.largasHechas ? `Hay historia para el plazo de 6 meses: ${d.largasHechas} de ${d.total} empresas`
+      const larga = d.todo && d.resultado ? d.historias : null;
+      barra.value = larga ? larga.hechas / larga.total * 100 : d.total ? (d.largasHechas || d.hechas) / d.total * 100 : 0;
+      texto.textContent = larga ? `Historia larga: ${larga.hechas} de ${larga.total} consultas` : d.largasHechas ? `Hay historia para el plazo de 6 meses: ${d.largasHechas} de ${d.total} empresas`
         : d.total ? `Precios de ${d.hechas} de ${d.total} empresas` : "Pidiendo la lista de empresas…";
     };
     pintar();
@@ -151,7 +171,9 @@ export function panelReales(alInforme: (i: Informe) => void) {
     if (cerrado) return;
     s.olvidar();
     sesion = null;
-    entrenar();
+    if (!soloPrecios) return entrenar();
+    soloPrecios = false;
+    reposo(h("p", { role: "status" }, h("strong", {}, "Listo. "), "Ya está la historia larga. Descargá los precios para guardarla."));
   }
 
   function entrenar() {
@@ -165,12 +187,14 @@ export function panelReales(alInforme: (i: Informe) => void) {
       falla: (t) => reposo(h("div", { role: "alert" }, banda("mal", h("p", {}, h("strong", {}, "No se pudo entrenar. "), t)))),
       cancelada: () => reposo(h("p", { role: "status" }, "Entrenamiento cancelado.")),
     }, descarga.resultado!);
-    hacer.append(h("p", { class: "nota" }, "Los precios ya bajaron y el token se borró. Con precios reales hay más empresas que en la demo, así que tarda más."));
+    hacer.append(h("p", { class: "nota" }, "Los precios ya bajaron y el token se borró. Con precios reales hay más empresas que en la demo, así que tarda más."), ...precios());
   }
 
   reposo();
   return {
     panel,
+    /** Para tenerlo a mano también desde el informe recién entrenado. */
+    precios: () => (descarga.hechas ? botonPrecios() : null),
     /** Borra el token y los precios, y corta lo que esté en curso. */
     cerrar() {
       cerrado = true;

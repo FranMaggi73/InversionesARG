@@ -36,6 +36,8 @@ Thumbs.db
 
 # Datos y outputs
 data/
+# Precios bajados de IOL desde la página: son de cada cuenta y este repositorio es público
+precios-iol*
 *.csv
 *.parquet
 *.xlsx

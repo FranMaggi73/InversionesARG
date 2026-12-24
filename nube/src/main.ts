@@ -4,16 +4,18 @@ import { vistaAntes } from "./antes.ts";
 import { vistaBcra } from "./bcra.ts";
 import { $, banda, h, icono } from "./dom.ts";
 import { panelEntrenar } from "./entrenar.ts";
+import { vistaHistorica } from "./fiabilidad.ts";
 import { vistaNoticias } from "./noticias.ts";
 import { leerResultado, type Resultado } from "./resultado.ts";
 import { vistaInforme } from "./vista.ts";
 
 function mostrar(r: Resultado, segundos: number | null) {
-  const { portada, cuerpo } = vistaInforme(r.informe, {
-    prefijo: "", presentacion: "InversionesARG estima cuánto puede cambiar el precio de cada acción y muestra cómo le fue al probarse.",
+  const { portada, fiabilidad, cuerpo } = vistaInforme(r.informe, {
+    prefijo: "", sello: "Empresas inventadas", presentacion: "InversionesARG estima cuánto puede cambiar el precio de cada acción y muestra cómo le fue al probarse.",
     origen: segundos === null ? "Datos de ejemplo, con empresas inventadas." : `Datos de ejemplo, con empresas inventadas. Entrenado recién en tu navegador, en ${segundos} s.`,
   });
   $("portada").replaceChildren(portada);
+  $("creerle").replaceChildren(fiabilidad);
   $("resultados").replaceChildren(cuerpo);
   $("antes").replaceChildren(vistaAntes(r) ?? "");
 }
@@ -34,6 +36,7 @@ $("tema").addEventListener("click", () => {
 
 mostrar(leerResultado(ejemplo), null);
 $("entrenar").append(panelEntrenar(mostrar));
+$("con-reales").append(vistaHistorica(""));
 $("hoy").append(vistaNoticias(), vistaBcra());
 
 // «Mi cuenta» se descarga recién al abrirla, junto con Firebase.

@@ -9,8 +9,8 @@
   "comision_por_lado_pct": 0.6,
   "pdf": null,
   "avisos": [
-   "2w: sin ventaja demostrable sobre \"siempre sube\"",
-   "1m: sin ventaja demostrable sobre \"siempre sube\""
+   "2w: sin señal, no se muestra estimación; sin ventaja demostrable sobre \"siempre sube\"; el rango contuvo el resultado 84% de las veces en la prueba (se busca 80%)",
+   "1m: sin señal, no se muestra estimación; sin ventaja demostrable sobre \"siempre sube\"; el rango contuvo el resultado 83% de las veces en la prueba (se busca 80%)"
   ],
   "horizontes": {
    "2w": {
@@ -143,6 +143,117 @@
       8.487,
       9.4764
      ]
+    },
+    "fiabilidad": {
+     "acierto_ic95_min_pct": 40.1605,
+     "acierto_ic95_max_pct": 56.42,
+     "error_cero_pp": 4.9177,
+     "rango": {
+      "prometido_pct": 80,
+      "adentro_pct": 83.7416,
+      "abajo_pct": 9.2061,
+      "arriba_pct": 7.0524,
+      "ic95_min_pct": 78.7152,
+      "ic95_max_pct": 88.1345
+     },
+     "periodos": {
+      "fechas": [
+       "2024-11-13",
+       "2024-11-27",
+       "2024-12-11",
+       "2024-12-25",
+       "2025-01-08",
+       "2025-01-22",
+       "2025-02-05",
+       "2025-02-19",
+       "2025-03-05",
+       "2025-03-19",
+       "2025-04-02",
+       "2025-04-16",
+       "2025-04-30",
+       "2025-05-14",
+       "2025-05-28",
+       "2025-06-11",
+       "2025-06-25",
+       "2025-07-09",
+       "2025-07-23",
+       "2025-08-06",
+       "2025-08-20",
+       "2025-09-03",
+       "2025-09-17",
+       "2025-10-01",
+       "2025-10-15",
+       "2025-10-29",
+       "2025-11-12",
+       "2025-11-26",
+       "2025-12-10",
+       "2025-12-24"
+      ],
+      "modelo": [
+       50.0,
+       12.5,
+       100.0,
+       50.0,
+       62.5,
+       25.0,
+       100.0,
+       87.5,
+       37.5,
+       25.0,
+       25.0,
+       75.0,
+       87.5,
+       0.0,
+       25.0,
+       100.0,
+       37.5,
+       50.0,
+       62.5,
+       50.0,
+       0.0,
+       12.5,
+       37.5,
+       25.0,
+       75.0,
+       75.0,
+       0.0,
+       50.0,
+       87.5,
+       37.5
+      ],
+      "siempre_sube": [
+       50.0,
+       12.5,
+       100.0,
+       50.0,
+       62.5,
+       25.0,
+       100.0,
+       87.5,
+       37.5,
+       25.0,
+       25.0,
+       75.0,
+       87.5,
+       0.0,
+       25.0,
+       100.0,
+       37.5,
+       50.0,
+       62.5,
+       50.0,
+       0.0,
+       12.5,
+       37.5,
+       75.0,
+       25.0,
+       25.0,
+       100.0,
+       50.0,
+       12.5,
+       62.5
+      ]
+     }
     }
    },
    "1m": {
@@ -227,6 +338,69 @@
       14.2289,
       11.9973
      ]
+    },
+    "fiabilidad": {
+     "acierto_ic95_min_pct": 44.1581,
+     "acierto_ic95_max_pct": 62.3722,
+     "error_cero_pp": 7.0849,
+     "rango": {
+      "prometido_pct": 80,
+      "adentro_pct": 82.5172,
+      "abajo_pct": 10.6529,
+      "arriba_pct": 6.8299,
+      "ic95_min_pct": 74.5243,
+      "ic95_max_pct": 88.8327
+     },
+     "periodos": {
+      "fechas": [
+       "2024-11-05",
+       "2024-12-04",
+       "2025-01-02",
+       "2025-01-31",
+       "2025-03-03",
+       "2025-04-01",
+       "2025-04-30",
+       "2025-05-29",
+       "2025-06-27",
+       "2025-07-28",
+       "2025-08-26",
+       "2025-09-24",
+       "2025-10-23",
+       "2025-11-21"
+      ],
+      "modelo": [
+       62.5,
+       62.5,
+       62.5,
+       75.0,
+       37.5,
+       50.0,
+       75.0,
+       87.5,
+       37.5,
+       25.0,
+       12.5,
+       87.5,
+       50.0,
+       50.0
+      ],
+      "siempre_sube": [
+       50.0,
+       50.0,
+       62.5,
+       87.5,
+       37.5,
+       50.0,
+       75.0,
+       87.5,
+       37.5,
+       25.0,
+       12.5,
+       87.5,
+       50.0,
+       37.5
+      ]
+     }
     }
    },
    "6m": {
@@ -250,7 +424,8 @@
     "siempre_sube_accuracy_pct": null,
     "error_medio_pp": null,
     "ventaja": null,
-    "curva": null
+    "curva": null,
+    "fiabilidad": null
    }
   },
   "predicciones": [
@@ -259,17 +434,17 @@
     "nombre": "Energía Ejemplo",
     "precio": 4100.0,
     "2w": {
-     "retorno_pct": 0.8433,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -6.9344,
-      "optimista": 8.5277
+      "pesimista": -6.9313,
+      "optimista": 8.5596
      }
     },
     "1m": {
-     "retorno_pct": 2.0923,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -10.178,
-      "optimista": 12.9836
+      "pesimista": -9.6573,
+      "optimista": 12.5337
      }
     },
     "6m": {
@@ -282,17 +457,17 @@
     "nombre": "Banco Ejemplo",
     "precio": 7300.0,
     "2w": {
-     "retorno_pct": 0.8433,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -6.9344,
-      "optimista": 8.5277
+      "pesimista": -8.055,
+      "optimista": 10.0779
      }
     },
     "1m": {
-     "retorno_pct": 0.626,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -11.6443,
-      "optimista": 11.5173
+      "pesimista": -11.1957,
+      "optimista": 14.8035
      }
     },
     "6m": {
@@ -305,17 +480,17 @@
     "nombre": "Aceros Ejemplo",
     "precio": 900.0,
     "2w": {
-     "retorno_pct": 0.8433,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -6.9344,
-      "optimista": 8.5277
+      "pesimista": -7.6249,
+      "optimista": 9.4921
      }
     },
     "1m": {
-     "retorno_pct": 1.5431,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -10.7272,
-      "optimista": 12.4344
+      "pesimista": -10.6079,
+      "optimista": 13.9262
      }
     },
     "6m": {
@@ -328,17 +503,17 @@
     "nombre": "Gas Ejemplo",
     "precio": 5600.0,
     "2w": {
-     "retorno_pct": 0.8433,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -6.9344,
-      "optimista": 8.5277
+      "pesimista": -8.1502,
+      "optimista": 10.2084
      }
     },
     "1m": {
-     "retorno_pct": 1.5949,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -10.6754,
-      "optimista": 12.4862
+      "pesimista": -11.3257,
+      "optimista": 14.9992
      }
     },
     "6m": {
@@ -351,17 +526,17 @@
     "nombre": "Telefonía Ejemplo",
     "precio": 2500.0,
     "2w": {
-     "retorno_pct": 0.8433,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -6.9344,
-      "optimista": 8.5277
+      "pesimista": -8.0489,
+      "optimista": 10.0695
      }
     },
     "1m": {
-     "retorno_pct": 1.4432,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -10.8271,
-      "optimista": 12.3345
+      "pesimista": -11.1874,
+      "optimista": 14.791
      }
     },
     "6m": {
@@ -374,17 +549,17 @@
     "nombre": "Agro Ejemplo",
     "precio": 1300.0,
     "2w": {
-     "retorno_pct": 0.8433,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -6.9344,
-      "optimista": 8.5277
+      "pesimista": -7.6008,
+      "optimista": 9.4595
      }
     },
     "1m": {
-     "retorno_pct": 2.246,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -10.0243,
-      "optimista": 13.1373
+      "pesimista": -10.5749,
+      "optimista": 13.8774
      }
     },
     "6m": {
@@ -397,17 +572,17 @@
     "nombre": "Eléctrica Ejemplo",
     "precio": 2000.0,
     "2w": {
-     "retorno_pct": 0.8433,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -6.9344,
-      "optimista": 8.5277
+      "pesimista": -8.3061,
+      "optimista": 10.4226
      }
     },
     "1m": {
-     "retorno_pct": 1.8264,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -10.4439,
-      "optimista": 12.7177
+      "pesimista": -11.5384,
+      "optimista": 15.3208
      }
     },
     "6m": {
@@ -420,17 +595,17 @@
     "nombre": "Puertos Ejemplo",
     "precio": 640.0,
     "2w": {
-     "retorno_pct": 0.8433,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -6.9344,
-      "optimista": 8.5277
+      "pesimista": -7.1501,
+      "optimista": 8.8522
      }
     },
     "1m": {
-     "retorno_pct": 2.4578,
+     "retorno_pct": null,
      "rango_pct": {
-      "pesimista": -9.8125,
-      "optimista": 13.3491
+      "pesimista": -9.9576,
+      "optimista": 12.9701
      }
     },
     "6m": {

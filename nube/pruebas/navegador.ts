@@ -24,6 +24,21 @@ const RSS = { status: "ok", items: [{ title: MALA, link: "https://example.com/no
   { title: "Nota de prueba del mercado", link: "https://example.com/otra", pubDate: "2026-01-15 11:00:00", description: "" },
   { title: "Peligrosa", link: "javascript:window.pwned=1", pubDate: "2026-01-15 12:00:00" }] };
 
+// ---------- Cada porcentaje a la vista sale de los datos ----------
+const PORCENTAJE = /[+−]?\d[\d.]*(?:,\d+)?(?=\s?%)/g, sinSigno = (t: string) => t.replace(/^[+−]/, "");
+/** Todos los números de un objeto, como los escribe la página: con un decimal y sin decimales. */
+function escritos(v: unknown): Set<string> {
+  const r = new Set<string>(), fijo = (x: number, d: number) => new Intl.NumberFormat("es-AR", { minimumFractionDigits: d, maximumFractionDigits: d }).format(Math.abs(x));
+  JSON.stringify(v, (_, x) => { if (typeof x === "number") { r.add(fijo(x, 1)); r.add(fijo(x, 0)); } return x; });
+  return r;
+}
+/** Texto visible sin las marcas de las escalas, que son números redondos. */
+const textoDe = (p: Page, donde: string) => p.locator(donde).evaluateAll((es) => es.map((e) => {
+  const c = e.cloneNode(true) as HTMLElement;
+  for (const x of c.querySelectorAll(".lienzo svg, .regla")) x.remove();
+  return [c.textContent, ...[...c.querySelectorAll("[aria-label]")].map((x) => x.getAttribute("aria-label"))].join(" | ");
+}).join(" | "));
+
 interface Opciones extends BrowserContextOptions { notas?: number; sinRed?: boolean; corrupto?: boolean }
 async function abrir({ notas, sinRed, corrupto, ...contexto }: Opciones = {}) {
   const c = await navegador.newContext({ locale: "es-AR", viewport: { width: 1280, height: 900 }, ...contexto });
@@ -54,7 +69,7 @@ const pruebas: Record<string, () => Promise<void>> = {
       await sinDesborde(p);
       assert.deepEqual(errores, []);
       assert.ok(!pedidos.some((u) => /motor|jsdelivr/.test(u)), "no debe bajar Python antes de tocar el botón");
-      for (const id of ["resultado", "entrenar", "predicciones", "correccion", "economia", "noticias"]) assert.ok(await p.isVisible(`#${id}`), id);
+      for (const id of ["resultado", "fiabilidad", "entrenar", "predicciones", "historico", "correccion", "economia", "noticias"]) assert.ok(await p.isVisible(`#${id}`), id);
       assert.match(await p.innerText("#resultado .origen"), /Datos de ejemplo, con empresas inventadas/);
       assert.equal(await p.locator("#predicciones .pizarra tbody tr:visible").count(), n === "telefono" ? 4 : 8);
       assert.deepEqual(await p.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter((x) => x.status === "loaded").map((x) => x.family).sort(); }), ["Asap", "Saira"], "las letras son propias");
@@ -81,6 +96,40 @@ const pruebas: Record<string, () => Promise<void>> = {
     for (const s of ["Ver la prueba completa", "Qué supone la prueba"]) await p.getByText(s).click();
     assert.match(await p.innerText("#predicciones .detalles"), /Peor caída[\s\S]*No se midió el plazo de 6 meses/);
     assert.match((await p.getAttribute("#correccion .pendiente", "aria-label"))!, new RegExp(`1 mes: antes ${ejemplo.metodo_viejo["1m"].aciertos_pct.toFixed(1).replace(".", ",")}`));
+    await c.close();
+  },
+  async "cada porcentaje a la vista sale del informe y nunca va sin su referencia"() {
+    const { c, p } = await abrir(), z = ejemplo.informe.horizontes;
+    for (const [k, texto] of [["2w", "2 semanas"], ["1m", "1 mes"]] as const) {
+      await p.locator("#fiabilidad").getByLabel(texto, { exact: true }).check({ force: true });
+      const valen = escritos([z[k], ejemplo.informe.predicciones.map((x: any) => x[k]), ejemplo.informe.comision_por_lado_pct]);
+      valen.add("95"); // el nivel del intervalo de confianza, que solo se nombra en el detalle
+      const vistos = (await textoDe(p, "#resultado, #fiabilidad, #predicciones")).match(PORCENTAJE)!;
+      assert.ok(vistos.length > 25, `solo ${vistos.length} porcentajes`);
+      assert.deepEqual(vistos.filter((t) => !valen.has(sinSigno(t))), [], `a ${texto}, porcentajes que no están en el informe`);
+      const con1 = (v: number) => `${v.toFixed(1).replace(".", ",")}\u00a0%`;
+      assert.deepEqual(await p.locator("#fiabilidad .medida b").allInnerTexts(), [con1(z[k].modelo.accuracy_pct), con1(z[k].siempre_sube_accuracy_pct)], "el acierto va con su referencia");
+      assert.match(await p.innerText("#fiabilidad .medida.modelo"), /Acertó si subía o bajaba el[\s\S]*de las veces[\s\S]*Margen de error/);
+      const puntos = [z[k].ventaja.pp, z[k].ventaja.ic95_min_pp, z[k].ventaja.ic95_max_pp].map((v: number) => v.toFixed(1).replace("-", "−").replace(".", ","));
+      for (const x of puntos) assert.ok((await p.innerText("#fiabilidad .lectura")).includes(x.replace(/^−0,0$/, "0,0")), x);
+      const reparto = (await p.locator("#fiabilidad .medicion .numeros b").allInnerTexts()).map(Number), r = z[k].fiabilidad.rango;
+      assert.equal(reparto.reduce((a, b) => a + b), 100);
+      reparto.forEach((v, i) => assert.ok(Math.abs(v - [r.abajo_pct, r.adentro_pct, r.arriba_pct][i]!) < 1));
+      assert.equal(await p.locator("#fiabilidad .periodos rect").count(), z[k].fiabilidad.periodos.fechas.length);
+    }
+    await c.close();
+  },
+  async "lo inventado y lo real no se mezclan"() {
+    const { c, p } = await abrir(), historico = () => p.innerText("#historico"), antes = await historico();
+    for (const donde of ["#fiabilidad", "#predicciones"]) assert.equal(await p.innerText(`${donde} .sello`), "Empresas inventadas");
+    assert.equal(await p.innerText("#historico .sello"), "Precios reales");
+    assert.match(antes, /de 2010 a 2024[\s\S]*medición fija, hecha el 24\/12\/2026/);
+    await p.locator("#fiabilidad").getByLabel("1 mes", { exact: true }).check({ force: true });
+    assert.equal(await historico(), antes, "la medición histórica no depende del plazo elegido");
+    const publicado = readFileSync(join(RAIZ, "../investigacion/RESULTADOS.md"), "utf8"), vistos = (await textoDe(p, "#historico")).match(PORCENTAJE)!;
+    assert.ok(vistos.length >= 6);
+    assert.deepEqual(vistos.filter((t) => !publicado.includes(sinSigno(t))), []);
+    assert.equal(await p.locator("#fiabilidad [role=img]:not([aria-label]), #historico [role=img]:not([aria-label])").count(), 0, "cada gráfico tiene texto alternativo");
     await c.close();
   },
   async "en el teléfono se despliegan las empresas y las noticias"() {

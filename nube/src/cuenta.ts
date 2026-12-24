@@ -16,8 +16,12 @@ const ERRORES: Record<string, string> = {
   "permission-denied": "Firebase no permitió la operación. Puede que tu cuenta ya no esté autorizada.",
   "resource-exhausted": "Se alcanzó el límite gratuito de Firebase por hoy. Probá mañana.",
   "demasiado-grande": "El informe es demasiado grande para guardarlo.",
+  "sin-respuesta": "Firebase no contestó. Revisá internet o si un bloqueador frena a googleapis.com, y probá de nuevo.",
+  "sin-confirmar": "Se mandó, pero no se pudo comprobar que haya quedado guardado. Probá de nuevo: no se va a duplicar.",
   unavailable: "No hay conexión con Firebase. Revisá internet y probá de nuevo.",
 };
+// Firestore llama «unknown» a un pedido que el navegador no pudo hacer: sin red o frenado por una extensión.
+ERRORES.unknown = "No se pudo hablar con Firebase. Revisá internet o si un bloqueador frena a googleapis.com, y probá de nuevo.";
 const codigo = (e: unknown) => (typeof e === "object" && e !== null && "code" in e ? String(e.code) : "");
 const mensaje = (e: unknown) => ERRORES[codigo(e)] ?? "Algo falló y no se completó. Probá de nuevo.";
 
@@ -88,14 +92,23 @@ const interpretar = (g: fb.Guardado): Fila => {
 
 function pantallaCuenta(uid: string, esta: number) {
   let filas: Fila[] | null = null, falloLista: string | null = null, ocupado = false;
-  /** Lo que se está viendo (null = informe nuevo) y el último entrenado que falta guardar. */
-  let abierto: Informe | null = null, pendiente: Informe | null = null;
+  /** Lo que se está viendo (null = informe nuevo) y lo entrenado en esta visita. */
+  let abierto: Informe | null = null;
+  const entrenados: Informe[] = [], confirmados = new Set<string>();
+  /** Qué pasó con el último intento de guardar el informe abierto. */
+  let intento: { id: string; estado: "guardando" | "listo" | "error"; texto?: string } | null = null;
   const nota = h("div", { role: "status", class: "aviso-lista" }), lista = h("div", {}), visor = h("div", { id: "informe", tabindex: -1 });
-  const reales = panelReales((i) => { pendiente = i; abrir(i); });
-  cerrar = reales.cerrar;
+  const reales = panelReales((i) => { entrenados.unshift(i); abrir(i); });
+  /** Se leyó de la base, igual: al guardarlo o en la lista. */
+  const guardado = (i: Informe) => confirmados.has(fb.idDe(i)) || (filas?.some((x) => x.id === fb.idDe(i) && JSON.stringify(x.informe) === JSON.stringify(i)) ?? false);
+  const sinGuardar = () => entrenados.filter((i) => !guardado(i));
+  // Un informe sin guardar vive solo en esta pestaña: el navegador pregunta antes de cerrarla.
+  const alIrse = (e: BeforeUnloadEvent) => { if (sinGuardar().length) e.preventDefault(); };
+  addEventListener("beforeunload", alIrse);
+  cerrar = () => { reales.cerrar(); removeEventListener("beforeunload", alIrse); };
+  const irse = () => { if (!sinGuardar().length || confirm("Hay un informe sin guardar. Si salís, se pierde. ¿Salir igual?")) salir(); };
   const nuevo = boton("Informe nuevo", () => abrir(null));
 
-  const guardado = (i: Informe) => filas?.some((x) => x.id === fb.idDe(i)) ?? false;
   const viendo = (i: Informe | null) => i !== null && abierto !== null && fb.idDe(i) === fb.idDe(abierto);
 
   function abrir(i: Informe | null) {
@@ -116,6 +129,7 @@ function pantallaCuenta(uid: string, esta: number) {
     if (id === undefined) return h("li", {}, b);
     const borrar = boton(icono("borrar"), () => { if (confirm(`¿Borrar el informe del ${cuando}? No se puede deshacer.`)) void operar("Informe borrado.", async () => {
       await fb.borrar(uid, id);
+      confirmados.delete(id);
       if (abierto && fb.idDe(abierto) === id) abierto = null;
     }); }, "solo-icono");
     borrar.setAttribute("aria-label", `Borrar el informe del ${cuando}`);
@@ -124,7 +138,7 @@ function pantallaCuenta(uid: string, esta: number) {
   }
 
   function pintarLista() {
-    const suelto = pendiente && !guardado(pendiente) ? [renglon(fechaHora(pendiente.generado_en), "sin guardar", pendiente)] : [];
+    const suelto = sinGuardar().map((i) => renglon(fechaHora(i.generado_en), "sin guardar", i));
     const renglones = [...suelto, ...(filas ?? []).map((x) => renglon(fechaHora(new Date(Number(x.id)).toISOString()), x.informe ? `precios al ${dia(x.informe.datos_hasta)}` : `no se puede usar (${x.motivo})`, x.informe, x.id))];
     lista.replaceChildren(h("h2", {}, "Informes guardados"), ...(renglones.length ? [h("ul", {}, ...renglones)] : []),
       ...(falloLista !== null ? [banda("mal", h("p", {}, falloLista), boton("Reintentar", () => void cargar(), "secundario"))]
@@ -139,9 +153,47 @@ function pantallaCuenta(uid: string, esta: number) {
     reales.panel.hidden = i !== null;
     visor.hidden = i === null;
     if (!i) return visor.replaceChildren();
-    const guardar = boton("Guardar informe", () => void operar("Informe guardado.", () => fb.guardar(uid, i)));
+    visor.replaceChildren(cabecera, ...vistaReal(i));
+    pintarCabecera();
+  }
+
+  /** Queda fija arriba del informe: ahí están el estado, el botón y lo que haya fallado. */
+  const cabecera = h("div", { class: "cabecera-informe" });
+  function pintarCabecera() {
+    const i = abierto;
+    if (!i) return;
+    const listo = guardado(i), este = intento?.id === fb.idDe(i) ? intento : null, propio = entrenados.includes(i);
+    const guardar = boton(este?.estado === "guardando" ? "Guardando…" : este?.estado === "error" ? "Reintentar" : "Guardar informe", () => void guardarAbierto(i));
     guardar.disabled = ocupado;
-    visor.replaceChildren(h("div", { class: "cabecera-informe" }, h("p", {}, h("strong", {}, guardado(i) ? "Informe guardado" : "Informe sin guardar"), ` del ${fechaHora(i.generado_en)}`), !guardado(i) && guardar), ...vistaReal(i));
+    cabecera.className = `cabecera-informe ${listo ? "guardado" : "sin-guardar"}`;
+    cabecera.replaceChildren(
+      h("div", { role: "status" }, h("p", {}, icono(listo ? "ok" : "no"), h("strong", {}, listo ? "Informe guardado" : "Este informe no está guardado"), listo ? ` del ${fechaHora(i.generado_en)}` : ""),
+        !listo && h("p", { class: "nota" }, "Si cerrás la página, se pierde."),
+        listo && este?.estado === "listo" && h("p", { class: "nota" }, "Lo volvimos a leer de la base y está completo.")),
+      h("div", { class: "botones" }, propio && reales.precios(), !listo && guardar),
+      ...(!listo && este?.estado === "error" ? [h("div", { role: "alert" }, banda("mal", h("p", {}, h("strong", {}, "No se guardó. "), este.texto!)))] : []));
+  }
+
+  async function guardarAbierto(i: Informe) {
+    if (ocupado) return;
+    const id = fb.idDe(i);
+    ocupado = true;
+    intento = { id, estado: "guardando" };
+    nota.replaceChildren();
+    pintarLista();
+    pintarCabecera();
+    try {
+      await fb.guardar(uid, i);
+      intento = { id, estado: "listo" };
+      confirmados.add(id);
+    } catch (e) {
+      intento = { id, estado: "error", texto: mensaje(e) };
+    }
+    if (esta !== sesion) return;
+    ocupado = false;
+    pintarLista();
+    pintarCabecera();
+    await cargar();
   }
 
   /** Una operación por vez; al terminar relee la lista. */
@@ -149,7 +201,7 @@ function pantallaCuenta(uid: string, esta: number) {
     if (ocupado) return;
     ocupado = true;
     pintarLista();
-    for (const b of visor.querySelectorAll<HTMLButtonElement>(".cabecera-informe button")) b.disabled = true;
+    pintarCabecera();
     nota.replaceChildren(h("p", {}, "Un momento…"));
     let resultado: HTMLElement;
     try {
@@ -171,10 +223,10 @@ function pantallaCuenta(uid: string, esta: number) {
     filas = nuevas ?? filas;
     falloLista = fallo;
     pintarLista();
-    pintarVisor();
+    if (abierto) pintarCabecera(); else pintarVisor();
   }
 
-  const lado = h("aside", { class: "lado", "aria-label": "Tus informes" }, nuevo, lista, nota, boton("Salir", salir, "secundario salir"));
+  const lado = h("aside", { class: "lado", "aria-label": "Tus informes" }, nuevo, lista, nota, boton("Salir", irse, "secundario salir"));
   // En pantallas angostas la lista queda debajo del informe: este botón lleva hasta ahí.
   const bajar = boton("Tus informes guardados", () => { lado.scrollIntoView(); nuevo.focus({ preventScroll: true }); }, "enlace solo-angosto");
   mostrar(h("div", { class: "cuenta" }, lado, h("div", { class: "trabajo" }, bajar, reales.panel, visor)));

@@ -11,6 +11,13 @@ export const MAXIMO_BYTES = 300_000;
 export interface Metricas { retorno_pct: number | null; accuracy_pct: number | null; sharpe: number | null; max_drawdown_pct: number | null }
 export interface Ventaja { pp: number; ic95_min_pp: number; ic95_max_pp: number; demostrable: boolean; veredicto: string }
 export interface Curva { fechas: string[]; modelo: number[]; mantener: number[] }
+/** Lo que se midió en la prueba para decir cuánto creerle. Los porcentajes van de 0 a 100. */
+export interface Fiabilidad {
+  acierto_ic95_min_pct: number; acierto_ic95_max_pct: number; error_cero_pp: number;
+  rango: { prometido_pct: number; adentro_pct: number; abajo_pct: number; arriba_pct: number; ic95_min_pct: number; ic95_max_pct: number } | null;
+  /** Parte de las empresas acertada en una fecha de cada período. */
+  periodos: { fechas: string[]; modelo: number[]; siempre_sube: number[] };
+}
 export interface Horizonte {
   ruedas: number; evaluable: boolean; motivo: string | null;
   periodo_prueba: { desde: string; hasta: string } | null; n_periodos: number | null;
@@ -18,7 +25,10 @@ export interface Horizonte {
   error_medio_pp: number | null; ventaja: Ventaja | null;
   /** Rendimiento acumulado en %, de punta a punta de la prueba. null en informes que no lo traían. */
   curva: Curva | null;
+  /** null en informes que no lo traían. */
+  fiabilidad: Fiabilidad | null;
 }
+/** Sin estimación pero con rango: el modelo no demostró nada y el informe dice «sin señal». */
 export interface Estimacion { retorno_pct: number | null; rango_pct: { pesimista: number; optimista: number } | null }
 export type Prediccion = { ticker: string; nombre: string; precio: number | null } & Record<Clave, Estimacion>;
 export interface Macro {
@@ -89,11 +99,31 @@ const metricas = (v: unknown, donde: string): Metricas => {
   };
 };
 
+const numeros = (d: Objeto, donde: string) => (clave: string) => lista(d, clave, donde, 400, (x, a) => { exigir(typeof x === "number" && Number.isFinite(x), a, "debe ser un número"); return x; });
+const fechas = (d: Objeto, donde: string) => lista(d, "fechas", donde, 400, (x, a) => fecha({ x }, "x", a));
+
 function curva(v: unknown, donde: string): Curva {
-  const d = objeto(v, donde), numeros = (clave: string) => lista(d, clave, donde, 400, (x, a) => { exigir(typeof x === "number" && Number.isFinite(x), a, "debe ser un número"); return x; });
-  const c = { fechas: lista(d, "fechas", donde, 400, (x, a) => fecha({ x }, "x", a)), modelo: numeros("modelo"), mantener: numeros("mantener") };
+  const d = objeto(v, donde), serie = numeros(d, donde);
+  const c = { fechas: fechas(d, donde), modelo: serie("modelo"), mantener: serie("mantener") };
   exigir(c.fechas.length > 1 && c.modelo.length === c.fechas.length && c.mantener.length === c.fechas.length, donde, "tiene series de distinto largo");
   return c;
+}
+
+function fiabilidad(v: unknown, donde: string): Fiabilidad {
+  const d = objeto(v, donde), dr = `${donde}.rango`, dp = `${donde}.periodos`;
+  const parte = (o: Objeto, clave: string, a: string) => { const x = numero(o, clave, a); exigir(x >= 0 && x <= 100, `${a}.${clave}`, "debe estar entre 0 y 100"); return x; };
+  let rango: Fiabilidad["rango"] = null;
+  if (campo(d, "rango", donde) !== null) {
+    const r = objeto(d.rango, dr);
+    rango = { prometido_pct: parte(r, "prometido_pct", dr), adentro_pct: parte(r, "adentro_pct", dr), abajo_pct: parte(r, "abajo_pct", dr), arriba_pct: parte(r, "arriba_pct", dr),
+      ic95_min_pct: parte(r, "ic95_min_pct", dr), ic95_max_pct: parte(r, "ic95_max_pct", dr) };
+    exigir(Math.abs(rango.adentro_pct + rango.abajo_pct + rango.arriba_pct - 100) < 0.1, dr, "no suma 100");
+  }
+  const p = objeto(campo(d, "periodos", donde), dp), serie = numeros(p, dp);
+  const periodos = { fechas: fechas(p, dp), modelo: serie("modelo"), siempre_sube: serie("siempre_sube") };
+  exigir(periodos.modelo.length === periodos.fechas.length && periodos.siempre_sube.length === periodos.fechas.length, dp, "tiene series de distinto largo");
+  exigir([...periodos.modelo, ...periodos.siempre_sube].every((x) => x >= 0 && x <= 100), dp, "debe estar entre 0 y 100");
+  return { acierto_ic95_min_pct: parte(d, "acierto_ic95_min_pct", donde), acierto_ic95_max_pct: parte(d, "acierto_ic95_max_pct", donde), error_cero_pp: numero(d, "error_cero_pp", donde), rango, periodos };
 }
 
 function horizonte(v: unknown, clave: Clave, v2: boolean): Horizonte {
@@ -118,6 +148,7 @@ function horizonte(v: unknown, clave: Clave, v2: boolean): Horizonte {
       demostrable: booleano(vd, "demostrable", dv), veredicto: texto(vd, "veredicto", dv),
     },
     curva: d.curva === undefined || d.curva === null ? null : curva(d.curva, `${donde}.curva`),
+    fiabilidad: d.fiabilidad === undefined || d.fiabilidad === null ? null : fiabilidad(d.fiabilidad, `${donde}.fiabilidad`),
   };
 }
 

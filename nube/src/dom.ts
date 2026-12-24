@@ -56,6 +56,15 @@ export function tabla(titulo: string, columnas: string[], filas: string[][]): HT
 export const banda = (tipo: "info" | "mal", ...hijos: Hijo[]) => h("div", { class: `banda ${tipo}` }, ...hijos);
 export const esperando = (que: string, filas = 3) => h("div", { role: "status", "aria-label": que }, ...Array.from({ length: filas }, () => h("div", { class: "hueco" })));
 
+/** Guarda un texto como archivo en el equipo, sin pasar por la red. */
+export function descargar(nombre: string, texto: string) {
+  const url = URL.createObjectURL(new Blob([texto], { type: "application/json" })), a = h("a", { href: url, download: nombre });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 /** Botón que copia un texto y lo confirma al lado, también para lectores de pantalla. */
 export function copiar(texto: string, rotulo: string): HTMLElement[] {
   const dicho = h("span", { role: "status" }), b = boton(icono("copiar"), () => {

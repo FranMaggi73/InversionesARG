@@ -6,11 +6,11 @@ Predictor de acciones argentinas que muestra también cuándo no hay que creerle
 
 ![Portada de la demo: el modelo rindió 3,5 % y comprar y esperar, 9,5 %](nube/capturas/escritorio.png)
 
-| Predicciones con su rango de error | La portada en el teléfono |
+| Cuánto se le puede creer | La portada en el teléfono |
 |---|---|
-| ![Tabla de predicciones de empresas inventadas](nube/capturas/predicciones.png) | <img src="nube/capturas/telefono.png" alt="Portada de la demo en un teléfono" width="260"> |
+| ![Aciertos del modelo al lado de decir siempre «sube», con su margen de error, y cuántas veces cumplió el rango](nube/capturas/fiabilidad.png) | <img src="nube/capturas/telefono.png" alt="Portada de la demo en un teléfono" width="260"> |
 
-*En las capturas, los precios, las empresas y las predicciones son inventados.*
+*En las capturas, los precios y las empresas son inventados.*
 
 ## La historia: un modelo que se tomaba examen solo
 
@@ -22,6 +22,7 @@ Al revisarlo se encontró ese error y otros más: columnas que usaban informaci�
 - cobra comisiones y compara con comprar y mantener y con decir siempre «sube»;
 - si el modelo no demuestra ganarle a lo simple dice «sin señal» en lugar de dar un número, y si la historia no alcanza para medir un plazo, no lo muestra;
 - muestra cuántas veces acertó, siempre al lado de decir «sube» y con su margen de error;
+- dice que gana o pierde solo si todo el margen de error queda de un lado; si no, dice que no se puede saber;
 - informa un rango según cuánto se mueve cada empresa, y cuántas veces ese rango contuvo el resultado.
 
 La demo calcula las dos formas de medir sobre los mismos precios inventados al azar, donde no hay nada que adivinar. Con 20 series distintas (modo rápido), la mitad de las veces el acierto superó estos valores:

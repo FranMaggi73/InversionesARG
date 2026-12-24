@@ -10,6 +10,9 @@ METRICA = {
     'max_drawdown': -12.0, 'bh_max_drawdown': -20.0, 'n_periodos': 20,
     'test_desde': '2024-01-02', 'test_hasta': '2024-12-30',
     'curva': {'fechas': ['2024-01-02', '2024-12-30'], 'modelo': [0.0, 10.0], 'mantener': [0.0, 30.0]},
+    'fiabilidad': {'acierto_ic_min': 46.0, 'acierto_ic_max': 56.0,
+                   'rango': {'adentro': 79.0, 'abajo': 12.0, 'arriba': 9.0, 'ic_min': 70.0, 'ic_max': 86.0},
+                   'periodos': {'fechas': ['2024-01-02'], 'modelo': [50.0], 'siempre_sube': [100.0]}},
 }
 METRICAS = {'2w': METRICA, '6m': {'evaluable': False, 'motivo': 'solo entran 1 períodos (mínimo 6)'}}
 

@@ -50,7 +50,7 @@ def test_forma_del_json(tmp_path):
     for h in d['horizontes'].values():
         assert set(h) == {'ruedas', 'evaluable', 'motivo', 'periodo_prueba', 'n_periodos', 'modelo',
                           'comprar_y_mantener', 'siempre_sube_accuracy_pct',
-                          'error_medio_pp', 'ventaja', 'curva'}
+                          'error_medio_pp', 'ventaja', 'curva', 'fiabilidad'}
         assert set(h['modelo']) == set(h['comprar_y_mantener']) == CLAVES_BLOQUE
     dos, seis = d['horizontes']['2w'], d['horizontes']['6m']
     assert dos['motivo'] is None and dos['n_periodos'] == 20
@@ -65,7 +65,12 @@ def test_forma_del_json(tmp_path):
     assert dos['curva'] == METRICA['curva'] and seis['curva'] is None
     assert dos['ventaja'] == {'pp': -4.0, 'ic95_min_pp': -9.0, 'ic95_max_pp': 2.0, 'demostrable': False,
                               'veredicto': 'sin ventaja demostrable sobre "siempre sube"'}
-    assert seis['error_medio_pp'] is seis['ventaja'] is None
+    assert dos['fiabilidad'] == {
+        'acierto_ic95_min_pct': 46.0, 'acierto_ic95_max_pct': 56.0, 'error_cero_pp': 7.0,
+        'rango': {'prometido_pct': 80, 'adentro_pct': 79.0, 'abajo_pct': 12.0, 'arriba_pct': 9.0,
+                  'ic95_min_pct': 70.0, 'ic95_max_pct': 86.0},
+        'periodos': {'fechas': ['2024-01-02'], 'modelo': [50.0], 'siempre_sube': [100.0]}}
+    assert seis['error_medio_pp'] is seis['ventaja'] is seis['fiabilidad'] is None
     assert set(seis['modelo'].values()) == set(seis['comprar_y_mantener'].values()) == {None}
 
     assert d['predicciones'][0] == {
