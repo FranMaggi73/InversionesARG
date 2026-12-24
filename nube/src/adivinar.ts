@@ -1,10 +1,9 @@
-/** 4. ¿Se puede adivinar? Fija: lo que se midió una sola vez. Explica por qué la página no predice. */
-import { h, plegable, tabla, ubicar } from "./dom.ts";
+/** 5. ¿Se puede adivinar? Fija: lo que se midió una sola vez. Explica por qué la página no predice. */
+import { barra, h, plegable, tabla } from "./dom.ts";
 import * as f from "./formato.ts";
 import { FECHAS, HISTORICO, MEDIDO_EL, RESULTADOS, VARIANTES, type Medicion } from "./historico.ts";
 
-const fila = (clase: string, quien: string, v: number) => h("div", { class: `barra-h ${clase}` }, h("span", {}, quien), h("b", {}, f.entero(v)),
-  h("div", { class: "pista", "aria-hidden": "true" }, ubicar(h("i", {}), { width: `${v}%` })));
+const fila = (clase: string, quien: string, v: number) => barra(clase, quien, f.entero(v), v / 100);
 const grupo = (m: Medicion) => h("div", { class: "grupo" }, h("h3", {}, m.ruedas === 21 ? "A un mes" : "A dos semanas"), fila("programa", "El programa", m.modelo), fila("sube", "Decir siempre «sube»", m.sube));
 
 export function seccionAdivinar(): HTMLElement {

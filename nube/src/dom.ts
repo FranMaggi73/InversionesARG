@@ -43,7 +43,11 @@ export function selector(nombre: string, rotulo: string, opciones: [valor: strin
   }));
 }
 
-export const plegable = (titulo: string, ...hijos: Hijo[]) => h("details", {}, h("summary", {}, titulo, icono("abrir")), ...hijos);
+export const plegable = (titulo: string | HTMLElement, ...hijos: Hijo[]) => h("details", {}, h("summary", {}, titulo, icono("abrir")), ...hijos);
+
+/** Una barra con su rótulo y su cifra; `parte` va de 0 a 1. */
+export const barra = (clase: string, rotulo: string, cifra: string, parte: number) => h("div", { class: `barra-h ${clase}` }, h("span", {}, rotulo), h("b", {}, cifra),
+  h("div", { class: "pista", "aria-hidden": "true" }, ubicar(h("i", {}), { width: `${Math.max(0.5, parte * 100)}%` })));
 
 export function tabla(titulo: string, columnas: string[], filas: string[][]): HTMLElement {
   return h("table", {}, h("caption", { class: "oculto" }, titulo),

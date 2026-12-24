@@ -64,7 +64,7 @@ export function ultimosGuardados(c: Copia): Ultimos | null {
   }
 }
 
-/** Un solo pedido, más las dos series del Banco Central. Nunca falla: devuelve quién no contestó bien y por qué. */
+/** Un solo pedido, más las tres series del Banco Central. Nunca falla: devuelve quién no contestó bien y por qué. */
 export async function pedirUltimos(c: Copia): Promise<Ultimos | { motivo: string }> {
   const hora = Date.now(), dia = hoyAca(hora);
   const [lista, b] = await Promise.all([bajarJson(VIVO, 200_000).catch((e: unknown) => ({ falla: motivoDe(e) })), bajarBanco(c)]);
@@ -73,7 +73,7 @@ export async function pedirUltimos(c: Copia): Promise<Ultimos | { motivo: string
   if (dia <= c.hasta || b.cer.fechas.at(-1)! < sumarDias(dia, -7) || b.dolar.fechas.at(-1)! < sumarDias(dia, -10)) return { motivo: "el Banco Central no mandó la inflación y el dólar de estos días" };
   try {
     const u: Ultimos = { hora, dia, ...revisarUltimos(lista, c, b.cer, dia), ...b }, desde = sumarDias(c.hasta, 1);
-    try { localStorage.setItem(CLAVE, JSON.stringify({ ...u, copia: c.bajada, cer: cola(b.cer, desde), dolar: cola(b.dolar, desde) })); } catch { /* sin almacenamiento se vuelve a pedir */ }
+    try { localStorage.setItem(CLAVE, JSON.stringify({ ...u, copia: c.bajada, cer: cola(b.cer, desde), dolar: cola(b.dolar, desde), tasa: cola(b.tasa, desde) })); } catch { /* sin almacenamiento se vuelve a pedir */ }
     return u;
   } catch (e) {
     return { motivo: `data912 ${motivoDe(e)}` };

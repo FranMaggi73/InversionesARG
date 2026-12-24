@@ -20,7 +20,8 @@ Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con 
 |---|---|
 | ¿Qué puede pasar? | El rango de `modules/model_trainer.py` (`calibrar` y `rango`), a 10 y 21 ruedas, los dos plazos medidos |
 | ¿Cuánto puede doler? | La mayor caída desde un máximo desde 2006, en pesos y contando la inflación |
-| ¿Y si hubiera comprado y esperado? | Precio de la acción contra el CER y el dólar minorista del Banco Central |
+| ¿Y si hubiera comprado y esperado? | Precio de la acción contra el CER, el plazo fijo y el dólar minorista del Banco Central |
+| ¿Y si reparto entre varias? | La misma plata en una sola empresa o en partes iguales entre 2 a 4, desde el mismo día |
 | ¿Se puede adivinar? | Cifras fijas de [RESULTADOS.md](../investigacion/RESULTADOS.md) |
 | ¿Entonces qué hago? | Ideas generales, sin recomendar acciones, productos ni momentos |
 
@@ -28,9 +29,9 @@ Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con 
 
 Son de [data912.com](https://data912.com), el proyecto gratuito de una persona. No es una fuente oficial. Para no cargarlo:
 
-- `scripts/copia.ts` arma al compilar una copia de las 16 empresas (`src/copia/datos.json`, unos 105 KB comprimida). No se sube al repositorio. Si tiene menos de 12 horas no pide nada, y si la descarga falla queda la anterior y avisa. Con `npm run copia -- --forzar` se renueva igual.
+- `scripts/copia.ts` arma al compilar una copia de las 16 empresas (`src/copia/datos.json`, unos 110 KB comprimida). No se sube al repositorio. Si tiene menos de 12 horas no pide nada, y si la descarga falla queda la anterior y avisa. Con `npm run copia -- --forzar` se renueva igual.
 - La página abre con esa copia. Si tiene más de un día, pide una sola vez el último precio de todas (`data912.com/live/arg_stocks`, unos 3 KB) y la historia de la empresa elegida (unos 138 KB). La lista queda una hora en el navegador y la historia, un día. No hay ninguna tarea programada ni pedidos repetidos.
-- La inflación y el dólar hasta hoy son un pedido por serie al Banco Central, que comparten la lista y la empresa elegida.
+- La inflación, el dólar y la tasa del plazo fijo hasta hoy son un pedido por serie al Banco Central, que comparten la lista y la empresa elegida.
 - Si data912 no contesta en 12 segundos o manda algo raro, queda la copia y se dice, con el motivo y la fecha.
 
 Antes de usar una respuesta se revisan la forma, las fechas, los ceros y los saltos, y que coincida con la copia (`src/data912.ts`). Se descartan los días corruptos conocidos, como el 03/08/2023. Las divisiones de acciones siguen la regla de `modules/splits.py`: se corrigen las confirmadas, y una empresa con un salto sin explicar no se muestra.
@@ -57,10 +58,34 @@ Ya no hace falta hacerlo seguido: alcanza con **cada tres meses**, y cuando se a
 
 Las tres primeras columnas salen de recortar la copia del 23/12/2026 (`node scripts/envejecer.ts`); la última, de los precios desde 2006. Con una copia vieja también es más fácil que un split sin confirmar pase por una baja común: para tapar un 2 a 1, la acción tendría que haberle ganado al resto por más de 33 %, y eso pasó en el 1 % de los casos a un mes y en el 9 % a seis.
 
+## El plazo fijo
+
+Es la serie 1190 del Banco Central, «Tasa de interés de depósitos a plazo fijo en pesos de personas humanas»: diaria, en % nominal anual (TNA), desde el 04/01/2010. La cuenta está en `plazoFijo` (`src/cuentas.ts`): cada 30 días renueva todo a la tasa de ese día, y cada renovación paga TNA × 30 / 365.
+
+- **Por qué esta.** La única serie que dice «a 30 días» (la 12, igual a la 1207) mezcla a personas con empresas y organismos. Antes de 2016 tiene decenas de días sueltos con mucho menos que el día anterior, a veces la mitad: el 26/11/2013 marca 8,79 % entre 16,97 % y 18,13 %. Al renovar cada 30 días, caer en uno de esos cambia el resultado. La 1190 no tiene ninguno. A cambio, junta todos los plazos y empieza en 2010, no en 2006.
+- **Es TNA, no TEA.** Sigue de cerca las tasas mínimas que fijaba el Banco Central para personas, que eran TNA: 132,2 % el 20/10/2023 (la mínima era 133 %) y 109,7 % el 20/12/2023 (110 %).
+- **Años de control**, de enero a enero: 2019, 58 % contra 52 % de inflación; 2023, 157 % contra 153 %; 2025, 38 % contra 31 %.
+- **Huecos.** El más largo es de 7 días, por feriados. Hasta 10 días vale la última tasa. Con más, o antes de 2010, el plazo fijo no se muestra y la página dice por qué.
+- Un dato nuevo que cambia por 4 o más respecto del anterior no se usa.
+- El plazo fijo cuenta intereses y la acción no cuenta dividendos: es despareja en contra de la acción, y la página lo dice a la vista.
+
+## Repartir
+
+Está en `src/repartir.ts`. Partes iguales el día de la compra y nada más: no se vuelve a repartir, así que el conjunto es el promedio de lo que se multiplicó cada una.
+
+- **Mismas fechas para todas:** desde el mes elegido en la sección anterior, o desde el primer día con precio de todas. Si no llegó el último precio de alguna, todas terminan en la copia. La peor caída usa solo la historia, que tiene fechas.
+- **Ejemplo inicial.** La empresa elegida y las dos más negociadas de otro rubro, según precio por cantidad en data912 entre el 24/12/2025 y el 23/12/2026 (`MAS_NEGOCIADAS`). La regla no mira resultados. Con Galicia da YPF y Pampa, y repartir sale mejor en las dos cosas; con YPF da menos plata, y con Pampa, una caída mayor.
+- El titular compara contra poner todo en la empresa elegida. Menos de 2 puntos de caída o de 5 % de plata se dice como «casi igual».
+
+## Vista previa del enlace
+
+Las etiquetas están en `index.html` y la imagen es `public/compartir.png`. No llevan cifras, para que no envejezcan. Si cambia el diseño, se vuelve a dibujar con `node scripts/imagen.ts`.
+
 ## Límites
 
 - Las 16 empresas son las que hoy siguen cotizando. Faltan las que dejaron de hacerlo, y eso mejora la historia.
 - No cuenta dividendos, impuestos ni comisiones.
+- La tasa del plazo fijo es un promedio: cada banco paga distinto.
 - El dólar minorista del Banco Central empieza en junio de 2010. Durante el cepo no cualquiera podía comprarlo.
 - El CER sigue a la inflación oficial, que entre 2007 y 2015 fue muy cuestionada por baja.
 - El rango se midió con las 16 empresas juntas. En 2025 y 2026 el precio terminó por debajo más veces de lo esperado.
@@ -79,7 +104,7 @@ Las tipografías se sirven desde el mismo sitio: Saira y Asap, de Omnibus-Type, 
 ## Pruebas
 
 ```
-npm test                                # cuentas, datos, paridad con Python y cifras publicadas
+npm test                                # cuentas, datos, paridad con Python, cifras publicadas y textos
 npm run build && npm run test:navegador # Edge real; CANAL=chrome para Chrome, CAPTURAS=carpeta para guardar imágenes
 ```
 

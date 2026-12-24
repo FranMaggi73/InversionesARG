@@ -4,6 +4,8 @@ import * as f from "./formato.ts";
 import { bajarJson } from "./red.ts";
 
 export const BCRA = "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias", CER = 30, DOLAR = 4;
+/** Tasa promedio de los plazos fijos en pesos de personas humanas, en % nominal anual, desde el 04/01/2010. Por qué esta: README. */
+export const TASA = 1190;
 /** Mismos números y textos que BCRAOficialClient en modules/data_fetcher.py. */
 export const VARIABLES: [id: number, descripcion: string, nombre: string, formato: (v: number) => string][] = [
   [DOLAR, "tipo de cambio minorista", "Dólar oficial (minorista)", f.pesos],

@@ -1,6 +1,6 @@
 # InversionesARG
 
-Cuánto riesgo tiene una acción argentina, explicado en plata y para quien nunca invirtió. Elegís una empresa y un monto, y ves qué puede pasar, cuánto puede doler y cómo le fue a quien compró y esperó, contra la inflación y el dólar oficial. Con precios reales.
+Cuánto riesgo tiene una acción argentina, explicado en plata y para quien nunca invirtió. Elegís una empresa y un monto, y ves qué puede pasar, cuánto puede doler y cómo le fue a quien compró y esperó, contra la inflación, un plazo fijo y el dólar oficial. Con precios reales.
 
 **En línea:** <https://inversiones-arg-73.web.app>. También se puede [abrir en tu computadora](nube/README.md).
 
@@ -13,7 +13,8 @@ Cuánto riesgo tiene una acción argentina, explicado en plata y para quien nunc
 ## Qué hace hoy
 
 - **Riesgo.** Calcula entre qué montos suele terminar una inversión a 2 semanas y a 1 mes. Medido de 2010 a 2024, el resultado quedó adentro el 80 % de las veces, lo que promete. En 2025 y 2026 bajó a 78 % y 74 %, y falló más para abajo.
-- **Historia.** Muestra la peor caída desde 2006 y cuánto tardó en recuperarse, y compara comprar y esperar con la inflación y el dólar oficial, también cuando se perdió.
+- **Historia.** Muestra la peor caída desde 2006 y cuánto tardó en recuperarse, y compara comprar y esperar con la inflación, un plazo fijo y el dólar oficial, también cuando se perdió.
+- **Reparto.** Compara poner todo en una empresa con repartirlo entre 2 a 4, también cuando repartir no ayudó.
 - **No predice**, y cuenta por qué.
 
 Los precios son de [data912.com](https://data912.com), que no es una fuente oficial, y las series económicas, del Banco Central. Nada de esto es asesoramiento financiero.

@@ -13,6 +13,7 @@ import * as f from "./formato.ts";
 import { HISTORICO } from "./historico.ts";
 import { seccionIdeas } from "./ideas.ts";
 import { vistaNoticias } from "./noticias.ts";
+import { seccionRepartir } from "./repartir.ts";
 import { seccionRiesgo } from "./riesgo.ts";
 import { copiaVieja, pedirUltimos, ultimosGuardados, type Ultimos } from "./ultimos.ts";
 
@@ -49,6 +50,8 @@ function armar(copia: Copia) {
   const disponibles = EMPRESAS.filter((e) => copia.series[e.ticker]), cuantiles = new Map<number, Cuantiles>(HISTORICO.map((m) => [m.ruedas, calibrar(copia.series, m.ruedas, sumarDias(copia.hasta, 1))]));
   let ticker = copia.series[INICIAL] ? INICIAL : disponibles[0]!.ticker, monto = f.MONTO_INICIAL, medicion = HISTORICO[1], precios: Precios = alInstante(copia, ticker);
   let ultimos: Ultimos | null = ultimosGuardados(copia), motivo: string | undefined;
+  // Los diez años se cuentan desde hoy, para que el mes no cambie solo cuando llegan precios nuevos
+  let desde = sumarDias(f.hoyAca(), -3652).slice(0, 7);
   let corte = new AbortController(), reloj: ReturnType<typeof setTimeout> | undefined;
   /** Lo que ya se pidió en esta visita, para no insistirle a data912. */
   const pedidos = new Map<string, Precios>();
@@ -60,12 +63,18 @@ function armar(copia: Copia) {
     h("div", { class: "campo" }, h("label", { for: "empresa" }, "en acciones de"), lista),
     h("div", { class: "campo" }, h("span", { "aria-hidden": "true" }, "y miro a"), selector("plazo", "Plazo", HISTORICO.map((m) => [String(m.ruedas), m.plazo]), String(medicion.ruedas), (v) => { medicion = HISTORICO.find((m) => String(m.ruedas) === v)!; pintar(); })), error);
   const estado = h("p", { class: "nota estado", role: "status" });
-  const secciones = [seccionRiesgo(formulario, estado), seccionCaida(), seccionEsperar(), seccionIdeas()];
+  const historia = [seccionEsperar((mes) => { desde = mes; pintarHistoria(); }), seccionRepartir()], ideas = seccionIdeas();
+  const secciones = [seccionRiesgo(formulario, estado), seccionCaida(), ...historia, ideas];
 
-  const contexto = (): Contexto => ({ empresa: empresa(ticker), monto, medicion, cuantiles: cuantiles.get(medicion.ruedas)!, precios, copia, ultimos, ...(motivo && { motivo }) });
+  const contexto = (): Contexto => ({ empresa: empresa(ticker), monto, desde, medicion, cuantiles: cuantiles.get(medicion.ruedas)!, precios, copia, ultimos, ...(motivo && { motivo }) });
   function pintar() {
     const c = contexto();
     for (const s of secciones) s.pintar(c);
+  }
+  /** Lo que depende de la fecha de compra y del último precio de todas. */
+  function pintarHistoria() {
+    const c = contexto();
+    for (const s of historia) s.pintar(c);
   }
   /** Una vez por visita, y solo si la copia ya tiene un día: el último precio de todas. */
   function traerUltimos() {
@@ -73,7 +82,7 @@ function armar(copia: Copia) {
     void pedirUltimos(copia).then((r) => {
       if ("motivo" in r) motivo = r.motivo;
       else { ultimos = r; motivo = undefined; }
-      secciones[2]!.pintar(contexto());
+      pintarHistoria();
     });
   }
   function decirEstado(buscando: boolean) {
@@ -114,7 +123,7 @@ function armar(copia: Copia) {
   });
   campo.addEventListener("blur", () => { const v = f.leerMonto(campo.value); if (v !== null) campo.value = f.entero(v); });
 
-  $("principal").replaceChildren(...secciones.slice(0, 3).map((s) => s.nodo), seccionAdivinar(), secciones[3]!.nodo);
+  $("principal").replaceChildren(...secciones.slice(0, -1).map((s) => s.nodo), seccionAdivinar(), ideas.nodo);
   traer(0);
   traerUltimos();
 }

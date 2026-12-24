@@ -129,7 +129,7 @@ option { font-size: 1.1rem; font-weight: 500; }
 .medida b { display: block; font-family: Saira, system-ui, sans-serif; font-weight: 800; font-stretch: 62%; font-size: clamp(2.8rem, 5vw, 4.2rem); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .medida .vuelta { margin-top: .4rem; font-weight: 700; }
 
-/* 3. Esperar. Las barras comparten forma con la 4 */
+/* 3. Esperar. Las barras comparten forma con la 4 y la 5 */
 .desde { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .8rem; margin-top: 1.4rem; font-weight: 600; font-size: 1.25rem; }
 .barras { display: grid; gap: 1.1rem; margin-top: 1.75rem; }
 .barra-h { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: .25rem 1rem; line-height: 1.25; }
@@ -137,12 +137,16 @@ option { font-size: 1.1rem; font-weight: 500; }
 .pista { position: relative; grid-column: 1 / -1; height: 1.6rem; background: var(--hundido); }
 .pista i { display: block; height: 100%; background: var(--color, var(--accion)); }
 .inflacion { --color: var(--azul); }
+.plazo { --color: var(--tenue); }
+.varias { --color: var(--tinta); }
+.guia { margin-top: 1.4rem; color: var(--tenue); }
+.guia + .barras { margin-top: .9rem; }
 :is(.dolar, .sube) .pista i { background: var(--rayado); box-shadow: inset 0 0 0 1.5px var(--tinta); }
 #esperar .aviso { margin-top: 1.5rem; }
 #esperar p { max-width: 46rem; }
-.panel { margin-top: 2.5rem; padding-top: 1rem; border-top: 3px solid var(--tinta); }
-.panel p { margin-top: .4rem; }
-.panel + .nota { margin-top: 1rem; }
+#esperar .detalles > details:first-child > div { max-width: none; }
+summary h3 { font-size: 1.3rem; }
+.detalles + .nota { margin-top: 1rem; }
 .todas { columns: 2; column-gap: 4rem; margin-top: 1.1rem; }
 .todas li { display: grid; grid-template-columns: 1.25rem 1fr auto; align-items: center; gap: .2rem .6rem; padding: .45rem 0; break-inside: avoid; }
 .todas b { font-family: Saira, system-ui, sans-serif; font-weight: 700; font-stretch: 80%; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
@@ -153,14 +157,22 @@ option { font-size: 1.1rem; font-weight: 500; }
 .gano { --color: var(--bien); }
 .actual .quien { font-weight: 700; text-decoration: underline 3px var(--accion); text-underline-offset: .25em; }
 
-/* 4. Adivinar */
+/* 4. Repartir */
+#repartir .desde span b { font-weight: 700; }
+#repartir .desde select { width: 16rem; font-size: 1.25rem; }
+#repartir .medio { margin-top: 1.75rem; max-width: 46rem; }
+#repartir .pares { margin-top: .6rem; }
+#repartir .varias span { font-weight: 700; }
+#repartir .nota { margin-top: 1rem; }
+
+/* 5. Adivinar */
 .adivinar .pares { margin-top: .4rem; }
 .adivinar .bajada + p { margin-top: 1rem; }
 figcaption { margin-top: 1.1rem; font-weight: 600; }
 .grupo { display: grid; gap: .8rem; margin-top: 1rem; }
 .grupo + .grupo { margin-top: 1.75rem; }
 
-/* 5. Ideas */
+/* 6. Ideas */
 .ideas { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2.25rem 2.5rem; margin: 2rem 0; }
 .ideas li { grid-column: span 2; padding-top: .8rem; border-top: 3px solid var(--tinta); }
 .ideas li:nth-child(n + 4) { grid-column: span 3; }
@@ -209,6 +221,7 @@ figcaption { margin-top: 1.1rem; font-weight: 600; }
   .seccion { padding-block: 3rem; }
   .todas { columns: 1; }
   .desde span { flex-basis: 100%; }
+  #repartir .desde select { width: 100%; }
   :is(th, td) { padding-left: .5rem; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

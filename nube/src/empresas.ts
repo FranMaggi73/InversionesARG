@@ -18,6 +18,8 @@ export const EMPRESAS: readonly Empresa[] = [
   { ticker: "TGSU2", nombre: "Transportadora de Gas del Sur", rubro: "transporta gas" },
   { ticker: "YPFD", nombre: "YPF", rubro: "petróleo" },
 ];
+/** Las que más plata movieron en data912 (precio por cantidad) entre el 24/12/2025 y el 23/12/2026, de mayor a menor. */
+export const MAS_NEGOCIADAS: readonly string[] = ["YPFD", "GGAL", "PAMP", "TRAN"];
 export const empresa = (ticker: string): Empresa => {
   const e = EMPRESAS.find((x) => x.ticker === ticker);
   if (!e) throw new Error("empresa desconocida");

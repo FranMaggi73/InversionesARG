@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright-core";
 import { preview } from "vite";
 import { decodificar, distancias, fechasDe } from "../src/codigo.ts";
-import { calibrar, esperar, peorCaida, rango, sumarDias, valorAl, volatilidades } from "../src/cuentas.ts";
+import { calibrar, esperar, juntar, peorCaida, plazoFijo, rango, sumarDias, valorAl, volatilidades } from "../src/cuentas.ts";
 import { EMPRESAS } from "../src/empresas.ts";
 import * as f from "../src/formato.ts";
 import type { Serie, Series } from "../src/splits.ts";
@@ -18,7 +18,7 @@ const RAIZ = join(import.meta.dirname, ".."), CAPTURAS = process.env.CAPTURAS, U
 if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
 const cruda = JSON.parse(readFileSync(join(RAIZ, "src/copia/datos.json"), "utf8")), FECHAS = fechasDe(cruda.inicio, cruda.dias), HASTA = FECHAS.at(-1)!;
 const armarSerie = (x: (number | null)[]): Serie => { const v = decodificar(x), con = v.flatMap((y, i) => (y === null ? [] : [i])); return { fechas: con.map((i) => FECHAS[i]!), cierres: con.map((i) => v[i]!) }; };
-const series: Series = Object.fromEntries(Object.entries<any>(cruda.precios).map(([t, x]) => [t, armarSerie(x)])), cer = armarSerie(cruda.cer), dolar = armarSerie(cruda.dolar);
+const series: Series = Object.fromEntries(Object.entries<any>(cruda.precios).map(([t, x]) => [t, armarSerie(x)])), cer = armarSerie(cruda.cer), dolar = armarSerie(cruda.dolar), tasa = armarSerie(cruda.tasa);
 const servidor = await preview({ root: RAIZ, configFile: join(RAIZ, "vite.config.ts"), preview: { port: 4181, strictPort: true }, logLevel: "error" });
 const navegador: Browser = await chromium.launch({ channel: process.env.CANAL ?? "msedge" });
 
@@ -29,7 +29,7 @@ const RSS = { status: "ok", items: [{ title: "<img src=x onerror=\"window.pwned=
 type Data912 = "bien" | "caido" | "lento" | "roto" | "salto";
 /** `raro`: YPF no viene, Edenor en cero, Aluar en texto y Galicia dividida por diez. */
 type Vivo = "bien" | "caido" | "lento" | "roto" | "raro";
-interface Opciones extends BrowserContextOptions { data912?: Data912; /** La lista de últimos precios; si no se dice, igual que la historia. */ vivo?: Vivo; sinRed?: boolean; /** Horas de la copia. */ horas?: number; cambiar?: (c: any) => void; hash?: string }
+interface Opciones extends BrowserContextOptions { data912?: Data912; /** La lista de últimos precios; si no se dice, igual que la historia. */ vivo?: Vivo; sinRed?: boolean; /** El Banco Central manda todo menos la tasa del plazo fijo. */ sinTasa?: boolean; /** Horas de la copia. */ horas?: number; cambiar?: (c: any) => void; hash?: string }
 /** Tres ruedas más que la copia, en precios de la fuente. */
 function respuesta(t: string, modo: Data912) {
   const s = series[t]!, u = s.cierres.at(-1)!, nuevas = [1, 2, 3].map((i) => ({ date: sumarDias(HASTA, i), c: u * (modo === "salto" ? 0.2 : 1 + i / 100) }));
@@ -40,7 +40,7 @@ const lista = (modo: Vivo) => Object.entries(series).filter(([t]) => modo !== "r
   const c = s.cierres.at(-1)! * 1.04;
   return { symbol, v: 0, pct_change: 0, c: modo !== "raro" ? c : symbol === "EDN" ? 0 : symbol === "ALUA" ? String(c) : symbol === "GGAL" ? c / 10 : c };
 });
-async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : data912, sinRed, horas = 1, cambiar, hash = "", ...contexto }: Opciones = {}) {
+async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : data912, sinRed, sinTasa, horas = 1, cambiar, hash = "", ...contexto }: Opciones = {}) {
   const c = await navegador.newContext({ locale: "es-AR", viewport: { width: 1280, height: 900 }, ...contexto }), p = await c.newPage(), errores: string[] = [], pedidos: string[] = [];
   p.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") errores.push(m.text()); });
   p.on("pageerror", (e) => errores.push(String(e)));
@@ -57,7 +57,8 @@ async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : d
     if (u.includes("rss2json")) return r.fulfill({ json: RSS, headers: permitir });
     if (u.includes("bcra")) {
       const id = Number(/monetarias\/(\d+)/.exec(u)?.[1]);
-      return r.fulfill({ json: id ? { results: [{ idVariable: id, detalle: [1, 2, 3].map((i) => ({ fecha: sumarDias(HASTA, i), valor: (id === 30 ? cer : dolar).cierres.at(-1)! })) }] } : BCRA, headers: permitir });
+      if (id === 1190 && sinTasa) return r.fulfill({ status: 500, body: "", headers: permitir });
+      return r.fulfill({ json: id ? { results: [{ idVariable: id, detalle: [1, 2, 3].map((i) => ({ fecha: sumarDias(HASTA, i), valor: ({ 30: cer, 4: dolar, 1190: tasa }[id]!).cierres.at(-1)! })) }] } : BCRA, headers: permitir });
     }
     const esLista = u === "https://data912.com/live/arg_stocks", modo = esLista ? vivo : data912;
     if (!esLista && !u.startsWith("https://data912.com/historical/stocks/")) return r.abort();
@@ -80,14 +81,14 @@ const texto = async (p: Page, donde: string) => (await p.innerText(donde)).repla
 function esperado(t: string, monto: number, ruedas: number, desde: string) {
   const s = series[t]!, r = rango(volatilidades(s.cierres).at(-1)!, ruedas, calibrar(series, ruedas, sumarDias(HASTA, 1))), x = peorCaida(s.cierres)!, e = esperar(s, cer, dolar, desde, HASTA)!, y = peorCaida(s.cierres.map((v, i) => v / valorAl(cer, s.fechas[i]!)!))!;
   return { rango: [r.abajo, r.arriba].map((v) => n(f.plata(monto * (1 + v)))), caida: [n(f.plata(monto * (1 + x.cambio))), n(f.plata(-monto * x.cambio)), n(f.pct(-x.cambio * 100)), n(f.plata(-monto * y.cambio))],
-    espera: [e.accion, e.inflacion, ...(e.dolar ? [e.dolar] : [])].map((v) => n(f.plata(monto * v))), real: n(f.plata(monto * e.accion / e.inflacion)), volvio: x.vuelta === null ? /no se recuperó/ : new RegExp(f.lapso(s.fechas[x.pico]!, s.fechas[x.vuelta]!)) };
+    espera: [e.accion, e.inflacion, plazoFijo(tasa, e.desde, e.hasta), e.dolar].filter((v) => v !== null).sort((a, b) => b - a).map((v) => n(f.plata(monto * v))), real: n(f.plata(monto * e.accion / e.inflacion)), volvio: x.vuelta === null ? /no se recuperó/ : new RegExp(f.lapso(s.fechas[x.pico]!, s.fechas[x.vuelta]!)) };
 }
 
 const pruebas: Record<string, () => Promise<void>> = {
   async "se ve completa en teléfono y computadora, claro y oscuro, con contraste AA"() {
     await Promise.all(([["computadora", 1280, 900], ["telefono", 390, 844]] as const).flatMap(([nombre, width, height]) => (["light", "dark"] as const).map(async (colorScheme) => {
       const { c, p, errores, pedidos } = await abrir({ viewport: { width, height }, colorScheme }), tema = colorScheme === "dark" ? "oscuro" : "claro";
-      for (const id of ["riesgo", "caida", "esperar", "adivinar", "ideas", "noticias", "economia"]) assert.ok(await p.isVisible(`#${id}`), id);
+      for (const id of ["riesgo", "caida", "esperar", "repartir", "adivinar", "ideas", "noticias", "economia"]) assert.ok(await p.isVisible(`#${id}`), id);
       assert.ok((await p.locator("#riesgo .casillas").boundingBox())!.y + 40 < height, "la respuesta entra en la primera pantalla");
       await captura(p, `${nombre}-${tema}-primera`, false);
       await captura(p, `${nombre}-${tema}`);
@@ -142,18 +143,89 @@ const pruebas: Record<string, () => Promise<void>> = {
     const { c, p } = await abrir();
     await p.selectOption("#desde-anio", "2018");
     await p.selectOption("#desde-mes", "01");
-    assert.match(await texto(p, "#t-esperar"), /Habrías perdido contra la inflación/);
+    assert.match(await texto(p, "#t-esperar"), /Galicia y el plazo fijo perdieron contra la inflación/);
     const valores = await p.locator("#esperar .todas li").evaluateAll((l) => l.map((x) => [x.classList.contains("perdio"), x.querySelector(".quien")!.textContent]));
     assert.equal(valores.length, 16);
     const perdieron = Object.values(series).filter((s) => { const x = esperar(s, cer, dolar, "2018-01-01", HASTA)!; return x.accion < x.inflacion; }).length;
     assert.equal(valores.filter(([v]) => v).length, perdieron);
-    assert.ok(perdieron > 0 && (await texto(p, "#esperar .panel h3")).includes(`De 16 empresas, ${perdieron} perdieron`));
+    assert.ok(perdieron > 0 && (await texto(p, "#esperar summary h3")).includes(`De 16 empresas, ${perdieron} perdieron`));
     await p.selectOption("#desde-anio", "2009");
     assert.equal(await p.locator("#esperar .barra-h").count(), 2);
-    assert.match(await texto(p, "#esperar"), /publica ese dato desde junio de 2010/);
+    assert.match(await texto(p, "#esperar"), /publica esa tasa para personas desde enero de 2010.*publica ese dato desde junio de 2010/);
+    assert.doesNotMatch(await texto(p, "#t-esperar"), /plazo fijo/);
+    // El plazo fijo empieza antes que el dólar
+    await p.selectOption("#desde-anio", "2010");
+    await p.selectOption("#desde-mes", "01");
+    assert.equal(await p.locator("#esperar .plazo").count(), 1);
+    assert.equal(await p.locator("#esperar .dolar").count(), 0);
     // Una empresa que empezó después: ofrece sus propios años
     await p.selectOption("#empresa", "SUPV");
     assert.equal(await p.locator("#desde-anio option").first().innerText(), series.SUPV!.fechas[0]!.slice(0, 4));
+    await c.close();
+  },
+  async "repartir: cada cifra sale de los datos, con cualquier empresa, fecha y cantidad"() {
+    const { c, p, errores } = await abrir(), listas = ["Segunda empresa", "Tercera empresa", "Cuarta empresa"];
+    const revisar = async (todas: string[], desde: string) => {
+      const j = juntar(todas.map((t) => series[t]!), desde)!, filas = [j.repartido, ...j.solas], valor = valorAl(cer, HASTA)! / valorAl(cer, j.fechas[0]!)!;
+      assert.deepEqual((await p.locator("#repartir figure:nth-child(1) .barra-h b").allInnerTexts()).map(n), filas.map((v) => n(`−${f.pct(-(peorCaida(v)?.cambio ?? 0) * 100)}`)), todas.join());
+      assert.deepEqual((await p.locator("#repartir figure:nth-child(2) .barra-h b").allInnerTexts()).map(n), [...filas.map((v) => v.at(-1)!), valor].map((v) => n(f.plata(100_000 * v))), todas.join());
+      assert.ok((await texto(p, "#repartir .nota")).includes(`del ${f.dia(j.fechas[0]!)} al ${f.dia(HASTA)}`));
+      const finales = todas.map((t, i) => [j.solas[i]!.at(-1)!, EMPRESAS.find((e) => e.ticker === t)!.nombre] as const).sort((a, b) => b[0] - a[0]);
+      assert.ok((await texto(p, "#repartir .medio")).includes(`con todo en ${finales[0]![1]} hoy tendrías más, y con todo en ${finales.at(-1)![1]}, menos`));
+      return j.fechas[0]!;
+    };
+    const fecha = async () => `${await p.inputValue("#desde-anio")}-${await p.inputValue("#desde-mes")}-01`;
+    await revisar(["GGAL", "YPFD", "PAMP"], await fecha());
+    // La empresa elegida arriba da lo mismo en las dos secciones
+    assert.equal(await p.locator("#esperar .accion b").innerText(), await p.locator("#repartir figure:nth-child(2) .accion b").first().innerText());
+    // Cambia la fecha arriba: cambia acá
+    await p.selectOption("#desde-anio", "2018");
+    await p.selectOption("#desde-mes", "01");
+    await revisar(["GGAL", "YPFD", "PAMP"], "2018-01-01");
+    await p.getByLabel(listas[2]!).selectOption("SUPV");
+    await revisar(["GGAL", "YPFD", "PAMP", "SUPV"], "2018-01-01");
+    // Con dos, y sin poder repetir una empresa
+    await p.getByLabel(listas[2]!).selectOption("");
+    await p.getByLabel(listas[1]!).selectOption("");
+    await revisar(["GGAL", "YPFD"], "2018-01-01");
+    assert.equal(await p.getByLabel(listas[2]!).isVisible(), false, "la cuarta no se ofrece sin tercera");
+    assert.equal(await p.getByLabel(listas[1]!).locator("option[value=YPFD], option[value=GGAL]").count(), 0);
+    // La elegida arriba pasa a ser una que ya estaba: no se repite
+    await p.selectOption("#empresa", "YPFD");
+    await revisar(["YPFD", "GGAL", "PAMP"], "2018-01-01");
+    // Una con menos historia corre el comienzo de todas, y se dice
+    await p.selectOption("#desde-anio", "2009");
+    await p.getByLabel(listas[0]!).selectOption("SUPV");
+    const inicio = await revisar(["YPFD", "SUPV", "PAMP"], "2009-01-01");
+    assert.ok(inicio > "2015" && /no tenemos precios anteriores de Supervielle/.test(await texto(p, "#repartir")));
+    assert.deepEqual(errores, []);
+    await c.close();
+  },
+  async "repartir: muestra también cuando no ayudó, y se maneja con el teclado"() {
+    const { c, p } = await abrir({ viewport: { width: 390, height: 844 } }), vistos = new Set<string>();
+    for (const { ticker, nombre } of EMPRESAS) {
+      await p.selectOption("#empresa", ticker);
+      const cifras = (await p.locator("#repartir figure:nth-child(1) .barra-h b").allInnerTexts()).map((x) => Number(x.replace(/[^\d,]/g, "").replace(",", "."))), t = await texto(p, "#t-repartir");
+      if (Math.abs(cifras[1]! - cifras[0]!) > 2.1) assert.match(t, cifras[0]! < cifras[1]! ? /caída habría sido menor/ : /caída habría sido mayor/, nombre);
+      vistos.add(/(menor|mayor|casi igual)/.exec(t)![1]!).add(/(más plata|menos plata|casi lo mismo)/.exec(t)![1]!);
+      await sinDesborde(p);
+    }
+    for (const x of ["menor", "mayor", "más plata", "menos plata"]) assert.ok(vistos.has(x), `con los datos de hoy aparece «${x}»`);
+    await p.selectOption("#empresa", "GGAL");
+    const antes = await texto(p, "#repartir figure");
+    await p.focus("#desde-anio");
+    for (let i = 0; i < 12 && await p.evaluate(() => document.activeElement!.getAttribute("aria-label")) !== "Segunda empresa"; i++) await p.keyboard.press("Tab");
+    await p.keyboard.press("ArrowUp"); // YPF es la última de la lista
+    assert.notEqual(await texto(p, "#repartir figure"), antes);
+    await c.close();
+  },
+  async "si no llega la tasa, el plazo fijo no se muestra y se explica; lo demás sigue"() {
+    // La copia termina hace dos meses para el plazo fijo: sin tasa nueva no se sabe a cuánto se renovó
+    const { c, p } = await abrir({ horas: 24 * 20, sinTasa: true, cambiar: (x) => { x.tasa = x.tasa.map((v: number | null, i: number) => (FECHAS[i]! > sumarDias(HASTA, -60) ? null : v)); } });
+    await p.locator("#esperar > .nota", { hasText: "último precio que informaba data912" }).waitFor();
+    assert.match(await texto(p, "#esperar"), /El plazo fijo no aparece porque no pudimos traer la tasa de estos días/);
+    assert.deepEqual([await p.locator("#esperar .plazo").count(), await p.locator("#esperar .dolar").count()], [0, 1]);
+    assert.doesNotMatch(await texto(p, "#t-esperar"), /plazo fijo/);
     await c.close();
   },
   async "monto vacío, con letras, chico o enorme: se explica y la cuenta sigue"() {
@@ -221,12 +293,12 @@ const pruebas: Record<string, () => Promise<void>> = {
       await captura(p, `${nombre}-lista-al-dia`);
       await p.selectOption("#empresa", "YPFD");
       await p.getByText(`Precios de YPF al ${f.dia(sumarDias(HASTA, 3))}`).waitFor();
-      assert.deepEqual([vivos(), series30()], [1, 2]);
+      assert.deepEqual([vivos(), series30()], [1, 3]);
       await p.reload();
       await p.locator("#esperar > .nota", { hasText: "último precio" }).waitFor();
       await p.selectOption("#empresa", "PAMP");
       await p.getByText(`Precios de Pampa Energía al ${f.dia(sumarDias(HASTA, 3))}`).waitFor();
-      assert.deepEqual([vivos(), series30(), errores], [1, 2, []]);
+      assert.deepEqual([vivos(), series30(), errores], [1, 3, []]);
       await c.close();
     }
   },
@@ -237,6 +309,8 @@ const pruebas: Record<string, () => Promise<void>> = {
     const nota = await texto(p, "#esperar > .nota");
     for (const [t, dia] of [["YPFD", HASTA], ["EDN", HASTA], ["ALUA", HASTA], ["GGAL", sumarDias(HASTA, 3)]] as const) assert.ok(nota.includes(`${EMPRESAS.find((e) => e.ticker === t)!.nombre} (${f.dia(dia)})`), `${t}: ${nota}`);
     assert.match(nota, /el nuevo no llegó bien.*no sabemos por qué/);
+    // En el reparto, si una sola quedó con el precio anterior, quedan todas
+    assert.match(await texto(p, "#repartir .nota"), new RegExp(`usa los precios del ${f.dia(HASTA)}`));
     await sinDesborde(p);
     await captura(p, "telefono-lista-rara");
     await c.close();

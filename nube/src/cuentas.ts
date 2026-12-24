@@ -65,6 +65,35 @@ export function valorAl(s: Serie, iso: string): number | null {
   const i = lugar(s.fechas, iso);
   return s.fechas[i] === iso ? s.cierres[i]! : i > 0 ? s.cierres[i - 1]! : null;
 }
+/** Días que puede faltar la tasa (los feriados largos llegan a 7). Con más, no se sabe a cuánto se renovó. */
+export const TASA_VENCE = 10;
+const PLAZO = 30;
+/**
+ * Cuántas veces se multiplicó un plazo fijo renovado cada 30 días con sus intereses. `tasa` es nominal anual, en %:
+ * cada renovación paga tasa × 30 / 365. El último, sin terminar, suma los días que pasaron.
+ */
+export function plazoFijo(tasa: Serie, desde: string, hasta: string): number | null {
+  let capital = 1;
+  for (let dia = desde; dia < hasta; dia = sumarDias(dia, PLAZO)) {
+    const i = lugar(tasa.fechas, sumarDias(dia, 1)) - 1;
+    if (i < 0 || tasa.fechas[i]! < sumarDias(dia, -TASA_VENCE)) return null;
+    capital *= 1 + tasa.cierres[i]! / 100 * Math.min(PLAZO, (Date.parse(hasta) - Date.parse(dia)) / DIA) / 365;
+  }
+  return capital;
+}
+
+export interface Juntas { fechas: string[]; /** Cuántas veces se multiplicó cada empresa, por fecha. */ solas: number[][]; repartido: number[] }
+/**
+ * Partes iguales el primer día con precio de todas, y nada más: no se vuelve a repartir. Por eso el conjunto
+ * es el promedio de lo que se multiplicó cada una. Todas usan las mismas fechas.
+ */
+export function juntar(series: Serie[], desde: string): Juntas | null {
+  const dias = [...new Set(series.flatMap((s) => s.fechas.slice(lugar(s.fechas, desde))))].sort();
+  const inicio = dias.findIndex((d) => series.every((s) => s.fechas[lugar(s.fechas, d)] === d)), fechas = dias.slice(inicio);
+  if (inicio < 0 || fechas.length < 2) return null;
+  const solas = series.map((s) => { const compra = valorAl(s, fechas[0]!)!; return fechas.map((d) => valorAl(s, d)! / compra); });
+  return { fechas, solas, repartido: fechas.map((_, i) => solas.reduce((a, s) => a + s[i]!, 0) / solas.length) };
+}
 export interface Espera { desde: string; hasta: string; accion: number; inflacion: number; dolar: number | null }
 /** Cuántas veces se multiplicó cada cosa entre la primera rueda desde `desde` y `hasta`. */
 export function esperar(precio: Serie, cer: Serie, dolar: Serie, desde: string, hasta: string): Espera | null {

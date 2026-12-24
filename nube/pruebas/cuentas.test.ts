@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { codificar, decodificar, distancias, fechasDe } from "../src/codigo.ts";
-import { calibrar, comienzos, cuantil, esperar, lugar, peorCaida, perdidas, rango, repartir, sumarDias, valorAl, volatilidades } from "../src/cuentas.ts";
+import { calibrar, comienzos, cuantil, esperar, juntar, lugar, peorCaida, perdidas, plazoFijo, rango, repartir, sumarDias, valorAl, volatilidades } from "../src/cuentas.ts";
 import * as f from "../src/formato.ts";
 import type { Serie } from "../src/splits.ts";
 
@@ -49,6 +49,55 @@ test("esperar: la acción se triplica, los precios se quintuplican y el dólar s
   assert.equal(esperar(p, cer, dolar, "2020-01-04", "2020-01-04"), null);
   assert.equal(esperar(p, cer, dolar, "2020-01-01", "2020-01-03")!.accion, 2, "no pasa de la fecha final");
   assert.deepEqual([valorAl(dolar, "2020-01-03"), valorAl(dolar, "2019-12-31"), valorAl(dolar, "2021-01-01")], [50, null, 100]);
+});
+
+test("plazo fijo: capitaliza cada 30 días a la tasa de ese día, y el último por los días que pasaron", () => {
+  // 36,5 % nominal anual es 0,1 % por día: 3 % cada 30 días
+  const tasa = { fechas: ["2020-01-01", "2020-01-31", "2020-02-28"], cierres: [36.5, 73, 36.5] };
+  cerca(plazoFijo(tasa, "2020-01-01", "2020-01-31"), 1.03);
+  cerca(plazoFijo(tasa, "2020-01-01", "2020-01-11"), 1.01);
+  cerca(plazoFijo(tasa, "2020-01-01", "2020-01-01"), 1);
+  // Segundo plazo al 73 %, 6 %; el tercero empieza el 01/03, con la tasa del 28/02, y lleva 10 días: 1 %
+  cerca(plazoFijo(tasa, "2020-01-01", "2020-03-11"), 1.03 * 1.06 * 1.01);
+  // Doce renovaciones y 5 días a tasa fija: la efectiva supera a la nominal
+  const fija = { fechas: dias(400), cierres: dias(400).map(() => 36.5) };
+  cerca(plazoFijo(fija, "2020-01-01", sumarDias("2020-01-01", 365)), 1.03 ** 12 * 1.005);
+});
+
+test("plazo fijo: sin tasa no inventa; un feriado largo sí se cubre", () => {
+  const tasa = { fechas: ["2020-01-10", "2020-02-01"], cierres: [36.5, 36.5] };
+  assert.equal(plazoFijo(tasa, "2020-01-09", "2020-02-09"), null, "antes del primer dato");
+  assert.equal(plazoFijo(tasa, "2020-01-12", "2020-03-20"), null, "la segunda renovación, el 12/03, quedó sin tasa");
+  cerca(plazoFijo(tasa, "2020-01-12", "2020-03-12"), 1.03 ** 2, 1e-9);
+  cerca(plazoFijo(tasa, "2020-01-20", "2020-01-30"), 1.01);
+  assert.equal(plazoFijo(tasa, "2020-01-21", "2020-01-30"), null, "11 días sin dato");
+  assert.equal(plazoFijo({ fechas: [], cierres: [] }, "2020-01-01", "2020-02-01"), null);
+});
+
+test("repartir la plata: partes iguales al comprar, sin volver a repartir", () => {
+  // Una se cuadruplica y la otra cae a la mitad: 1 y 1 pasan a 4 y 0,5, que es 2,25 veces
+  const j = juntar([serie([10, 20, 40]), serie([100, 50, 50])], "2020-01-01")!;
+  assert.deepEqual(j, { fechas: dias(3), solas: [[1, 2, 4], [1, 0.5, 0.5]], repartido: [1, 1.25, 2.25] });
+  // Volviendo a repartir cada día daría 1,25 × 1,5 = 1,875: no es lo que se hace
+  assert.notEqual(j.repartido[2], 1.875);
+});
+
+test("la caída del conjunto se mide sobre la suma, no promediando caídas", () => {
+  // Caen 50 % en días distintos: juntas pasan de 1 a 0,75 y de vuelta a 1
+  const j = juntar([serie([10, 5, 10]), serie([10, 10, 5])], "2020-01-01")!;
+  assert.deepEqual([j.repartido, peorCaida(j.repartido)!.cambio, ...j.solas.map((s) => peorCaida(s)!.cambio)], [[1, 0.75, 0.75], -0.25, -0.5, -0.5]);
+  // Caen el mismo día: repartir no ayudó en nada
+  assert.equal(peorCaida(juntar([serie([10, 5]), serie([8, 4])], "2020-01-01")!.repartido)!.cambio, -0.5);
+});
+
+test("repartir: mismas fechas para todas, desde el primer día con precio de todas", () => {
+  const vieja = serie([1, 2, 4, 8]), nueva = serie([5, 10], "2020-01-03"), j = juntar([vieja, nueva], "2020-01-01")!;
+  assert.deepEqual(j, { fechas: ["2020-01-03", "2020-01-04"], solas: [[1, 2], [1, 2]], repartido: [1, 2] });
+  // A una le falta un día: vale su último precio
+  const j2 = juntar([vieja, { fechas: ["2020-01-01", "2020-01-03", "2020-01-04"], cierres: [10, 10, 20] }], "2020-01-01")!;
+  assert.deepEqual(j2.solas[1], [1, 1, 1, 2]);
+  assert.equal(juntar([vieja, serie([1, 2], "2021-01-01")], "2020-01-01"), null, "nunca coinciden");
+  assert.equal(juntar([vieja, nueva], "2020-01-04"), null, "un solo día no alcanza");
 });
 
 test("comienzos de mes: uno por mes y nunca del último año", () => {

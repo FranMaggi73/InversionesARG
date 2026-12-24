@@ -1,9 +1,9 @@
 /** Lo que llega de data912 y del Banco Central se revisa antes de mostrarlo. */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { interpretarBcra, leerCopia, sumarCola, type Copia } from "../src/copia.ts";
+import { interpretarBcra, interpretarTasa, leerCopia, VERSION, sumarCola, type Copia } from "../src/copia.ts";
 import { codificar, distancias } from "../src/codigo.ts";
-import { sumarDias } from "../src/cuentas.ts";
+import { plazoFijo, sumarDias } from "../src/cuentas.ts";
 import { aSerie, direccion, interpretar, revisar, type Fila } from "../src/data912.ts";
 import type { Serie, Series } from "../src/splits.ts";
 
@@ -76,6 +76,13 @@ test("Banco Central: solo suma datos nuevos, de la serie pedida y sin saltos", (
   assert.throws(() => interpretarBcra(r([{ fecha: "2026-01-05", valor: 9 }]), 30, base), /salto/);
 });
 
+test("tasa del plazo fijo: puede bajar a la mitad en meses, pero un dato de otra magnitud no se usa", () => {
+  const base = { fechas: ["2026-01-02"], cierres: [30] }, r = (...v: number[]) => ({ results: [{ idVariable: 1190, detalle: v.map((valor, i) => ({ fecha: sumarDias("2026-01-05", i), valor })) }] });
+  assert.deepEqual(interpretarTasa(r(14, 13), base).cierres, [30, 14, 13]);
+  for (const v of [[2.1], [2100], [29, 2900], [29, 0.29, 29]]) assert.throws(() => interpretarTasa(r(...v), base), /salto/, String(v));
+  assert.throws(() => interpretarTasa({ results: [{ idVariable: 12, detalle: [] }] }, base), /desconocida/);
+});
+
 // ---------- Copia, caché y fallas, con la red simulada ----------
 const original = globalThis.fetch, UN_DIA = 86_400_000;
 let pedidos: string[] = [], guardado: Record<string, string> = {};
@@ -88,11 +95,13 @@ const { alInstante, pedir } = await import("../src/copia.ts");
 
 function copiaDe(horas: number): Copia {
   const s = panel("2026-12-18"), fechas = s.GGAL!.fechas, cod = (x: number[]) => codificar(x);
-  return leerCopia({ version: 1, bajada: new Date(Date.now() - horas * 3_600_000).toISOString(), inicio: fechas[0], dias: distancias(fechas), cer: cod(fechas.map((_, i) => 100 + i)), dolar: cod(fechas.map(() => 1000)), precios: Object.fromEntries(Object.entries(s).map(([t, x]) => [t, cod(x.cierres)])) });
+  return leerCopia({ version: VERSION, bajada: new Date(Date.now() - horas * 3_600_000).toISOString(), inicio: fechas[0], dias: distancias(fechas), cer: cod(fechas.map((_, i) => 100 + i)), dolar: cod(fechas.map(() => 1000)), tasa: cod(fechas.map(() => 30)), precios: Object.fromEntries(Object.entries(s).map(([t, x]) => [t, cod(x.cierres)])) });
 }
 const red = (f: (url: string) => Response | Promise<Response>) => { globalThis.fetch = (async (u: string) => { pedidos.push(u); return f(u); }) as typeof fetch; };
 const nunca = new AbortController().signal;
-const sana = (u: string) => (u.includes("data912") ? Response.json(filas(precios(4, 303))) : Response.json({ results: [{ idVariable: u.includes("/30?") ? 30 : 4, detalle: [{ fecha: "2026-12-23", valor: u.includes("/30?") ? 400 : 1010 }] }] }));
+/** Número de serie y valor de cada pedido al Banco Central. */
+const deBcra = (u: string, fecha: string, valores: Record<number, number>) => { const id = Number(/monetarias\/(\d+)/.exec(u)![1]); return Response.json({ results: [{ idVariable: id, detalle: [{ fecha, valor: valores[id] }] }] }); };
+const sana = (u: string) => (u.includes("data912") ? Response.json(filas(precios(4, 303))) : deBcra(u, "2026-12-23", { 30: 400, 4: 1010, 1190: 25 }));
 
 test("una copia de menos de un día no pide nada; una vieja pide solo la empresa elegida", async () => {
   assert.deepEqual([alInstante(copiaDe(2), "GGAL").falta, alInstante(copiaDe(2), "GGAL").alDia], [false, true]);
@@ -100,7 +109,7 @@ test("una copia de menos de un día no pide nada; una vieja pide solo la empresa
   assert.deepEqual([alInstante(c, "GGAL").falta, alInstante(c, "GGAL").alDia], [true, false]);
   red(sana);
   const p = await pedir(c, "GGAL", nunca);
-  assert.deepEqual([p.alDia, p.serie.fechas.at(-1), p.cer.cierres.at(-1), p.dolar.cierres.at(-1)], [true, "2026-12-23", 400, 1010]);
+  assert.deepEqual([p.alDia, p.serie.fechas.at(-1), p.cer.cierres.at(-1), p.dolar.cierres.at(-1), p.tasa.cierres.at(-1)], [true, "2026-12-23", 400, 1010, 25]);
   assert.deepEqual(pedidos.filter((u) => u.includes("data912")), ["https://data912.com/historical/stocks/GGAL"]);
   // Queda en caché un día
   const g = alInstante(c, "GGAL");
@@ -132,6 +141,14 @@ test("si falla solo el Banco Central, los precios igual se actualizan", async ()
   red((u) => (u.includes("bcra") ? new Response("", { status: 500 }) : sana(u)));
   const p = await pedir(c, "GGAL", nunca);
   assert.deepEqual([p.alDia, p.serie.fechas.at(-1), p.cer.fechas.at(-1)], [true, "2026-12-23", "2026-12-18"]);
+});
+
+test("si falla solo la tasa, lo demás se actualiza y el plazo fijo no se inventa", async () => {
+  const c = copiaDe(30), sinTasa: Copia = { ...c, tasa: { fechas: ["2026-10-01"], cierres: [30] } };
+  red((u) => (u.includes("/1190?") ? new Response("", { status: 500 }) : sana(u)));
+  const p = await pedir(sinTasa, "GGAL", nunca);
+  assert.deepEqual([p.alDia, p.cer.cierres.at(-1), p.tasa], [true, 400, sinTasa.tasa]);
+  assert.equal(plazoFijo(p.tasa, "2026-10-01", "2026-12-23"), null);
 });
 
 // ---------- El último precio de todas ----------
@@ -181,19 +198,19 @@ test("un split confirmado después de la copia se corrige; antes de su fecha o c
   assert.deepEqual(revisarUltimos(vivo(byma, { BYMA: ultimo(byma, "BYMA") * 0.72 }), byma, plano, HOY).afuera, { BYMA: "salto" });
 });
 
-const conBanco = (lista: () => Response | Promise<Response>, dia = hoyAca()) => red((u) => (u.includes("data912") ? lista() : Response.json({ results: [{ idVariable: u.includes("/30?") ? 30 : 4, detalle: [{ fecha: dia, valor: u.includes("/30?") ? 410 : 1020 }] }] })));
+const conBanco = (lista: () => Response | Promise<Response>, dia = hoyAca()) => red((u) => (u.includes("data912") ? lista() : deBcra(u, dia, { 30: 410, 4: 1020, 1190: 26 })));
 
 test("la lista se pide una vez, comparte el Banco Central con la empresa elegida y dura una hora", async () => {
   const c = copiaDe(30);
   conBanco(() => Response.json(vivo(c)));
   const u = await pedirUltimos(c);
   assert.ok("precios" in u);
-  assert.deepEqual([u.dia, u.cer.cierres.at(-1), u.dolar.cierres.at(-1)], [hoyAca(), 410, 1020]);
+  assert.deepEqual([u.dia, u.cer.cierres.at(-1), u.dolar.cierres.at(-1), u.tasa.cierres.at(-1)], [hoyAca(), 410, 1020, 26]);
   assert.deepEqual(ultimosGuardados(c), u);
   conBanco(() => Response.json(filas(precios(4, 303))));
   const elegida = await pedir(c, "GGAL", nunca);
   assert.deepEqual([elegida.alDia, elegida.cer.cierres.at(-1)], [true, 410]);
-  assert.deepEqual(pedidos.map((x) => x.split("?")[0]!.split("/").at(-1)).sort(), ["30", "4", "GGAL", "arg_stocks"], "un pedido por serie");
+  assert.deepEqual(pedidos.map((x) => x.split("?")[0]!.split("/").at(-1)).sort(), ["1190", "30", "4", "GGAL", "arg_stocks"], "un pedido por serie");
   assert.equal(ultimosGuardados(copiaDe(31)), null, "no se mezcla con otra copia");
   const sano = guardado.ultimos!;
   for (const roto of ["{", "null", sano.replace(/"hora":\d+/, `"hora":${Date.now() - 3_600_001}`), sano.replace(/"GGAL":[\d.]+/, '"GGAL":"9"'), sano.replace(/"GGAL":[\d.]+/, '"OTRA":9')]) { guardado.ultimos = roto; assert.equal(ultimosGuardados(c), null); }
@@ -207,7 +224,7 @@ test("lista caída, lenta o rara, o sin inflación reciente: no se usa nada y se
   ];
   for (const [preparar, motivo] of casos) {
     // Una copia de hace meses, para que el Banco Central viejo se note
-    const c = copiaDe(30 * 24), viejo: Copia = { ...c, hasta: "2026-10-01", series: c.series, cer: { fechas: ["2026-10-01"], cierres: [400] }, dolar: { fechas: ["2026-10-01"], cierres: [1000] } };
+    const c = copiaDe(30 * 24), viejo: Copia = { ...c, hasta: "2026-10-01", series: c.series, cer: { fechas: ["2026-10-01"], cierres: [400] }, dolar: { fechas: ["2026-10-01"], cierres: [1000] }, tasa: { fechas: ["2026-10-01"], cierres: [30] } };
     preparar(viejo);
     const u = await pedirUltimos(viejo);
     assert.ok("motivo" in u && motivo.test(u.motivo), JSON.stringify(u).slice(0, 200));
@@ -223,6 +240,6 @@ test("el último precio reemplaza al del mismo día y no toca la serie", () => {
 });
 
 test("una copia rota no se usa", () => {
-  for (const v of [null, {}, { version: 2 }, { version: 1, bajada: "x", dias: [] }, { version: 1, bajada: "2026-01-01", inicio: "2026-01-01", dias: [0, 1], cer: [1], dolar: [1], precios: {} }]) assert.throws(() => leerCopia(v));
+  for (const v of [null, {}, { version: 1 }, { version: VERSION, bajada: "x", dias: [] }, { version: VERSION, bajada: "2026-01-01", inicio: "2026-01-01", dias: [0, 1], cer: [1], dolar: [1], tasa: [1], precios: {} }, { version: VERSION, bajada: "2026-01-01", inicio: "2026-01-01", dias: [0, 1], cer: [1, 0], dolar: [1, 0], precios: {} }]) assert.throws(() => leerCopia(v));
   assert.equal(aSerie(filas(precios(1))).cierres.length, 300);
 });
