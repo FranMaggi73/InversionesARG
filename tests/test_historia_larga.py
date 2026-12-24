@@ -1,21 +1,14 @@
 """Plazo de 6 meses: historia propia, sin fugas, y sin tocar los plazos cortos."""
-import json
-import sys
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
 
-sys.path.append(str(Path(__file__).resolve().parents[1] / 'nube' / 'python'))
-
-import puente  # noqa: E402
-from config import DataConfig, EvaluationConfig  # noqa: E402
-from conftest import armar_dataset  # noqa: E402
-from modules import data_fetcher  # noqa: E402
-from modules import model_trainer as mt  # noqa: E402
-from modules.metrics import calculate_metrics  # noqa: E402
-from modules.walk_forward import NoEvaluable, ruedas_necesarias  # noqa: E402
+from config import DataConfig, EvaluationConfig
+from conftest import armar_dataset
+from modules import data_fetcher
+from modules import model_trainer as mt
+from modules.metrics import calculate_metrics
+from modules.walk_forward import NoEvaluable, ruedas_necesarias
 
 MINIMO = ruedas_necesarias('6m')
 EMPRESAS = [{'ticker': t, 'nombre': t, 'precio': 1.0} for t in ('AAA', 'GGAL', 'NUEVA')]
@@ -157,15 +150,3 @@ def test_si_alcanza_se_baja_la_de_todas_y_nunca_la_serie_sin_ajustar(iol):
     ruedas.update(GGAL=MINIMO, NUEVA=600)
     assert {t: len(d) for t, d in data_fetcher.fetch_long_history(EMPRESAS).items()} == {'GGAL': MINIMO, 'NUEVA': 600}
     assert [p[0] for p in pedidos] == ['GGAL', 'AAA', 'NUEVA'] and {p[1] for p in pedidos} == {'ajustada'}
-
-
-def test_en_el_navegador_la_historia_larga_llega_aparte_y_da_6_meses():
-    from test_datos_reales import bajado, sin_bcra
-    d, largo = bajado(400), bajado(MINIMO + 30)
-    d['largas'] = largo['series']
-    pasos = []
-    i = json.loads(puente.entrenar_real_json(json.dumps(d), 1, lambda *a: pasos.append(a), sin_bcra))
-    assert i['horizontes']['6m']['evaluable'] and i['horizontes']['6m']['n_periodos'] >= 6
-    assert all(p['6m']['rango_pct'] for p in i['predicciones'])
-    assert pasos[-1] == ('6m', 1)
-    assert not i['horizontes']['1m']['evaluable'] or i['horizontes']['1m']['periodo_prueba']['desde'] > '2024'

@@ -43,7 +43,7 @@ precios-iol*
 *.xlsx
 *.json
 !modules/empresas.json
-!tests/casos_menciones.json
+!tests/casos_*.json
 outputs/
 reports/
 *.pdf

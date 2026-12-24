@@ -1,6 +1,5 @@
 import json
 from datetime import datetime
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -8,7 +7,6 @@ import pandas as pd
 from modules.json_exporter import _horizonte, armar_informe, guardar_informe
 from test_reporte import METRICA, METRICAS
 
-EJEMPLO = Path(__file__).resolve().parents[1] / 'nube' / 'src' / 'ejemplo' / 'resultado.json'
 CLAVES_BLOQUE = {'retorno_pct', 'accuracy_pct', 'sharpe', 'max_drawdown_pct'}
 SIN_PREDICCION = {'retorno_pct': None, 'rango_pct': None}
 MACRO = {'fecha': '2024-12-31', 'dolar_oficial': np.float64(1050.5), 'dolar_oficial_fecha': '2024-12-30',
@@ -96,22 +94,3 @@ def test_ventaja_demostrable_exige_superar_a_las_dos_constantes():
         m = {**METRICA, 'ventaja_ic_min': sube, 'ventaja_ic_max': 9.0, 'ventaja_baja_ic_min': baja}
         return _horizonte('2w', m)['ventaja']['demostrable']
     assert [demostrable(1, 1), demostrable(1, -1), demostrable(-1, 1)] == [True, False, False]
-
-
-def forma(d, clave=''):
-    """Claves de un informe, sin valores ni cantidad de elementos. null y {} quedan afuera."""
-    if isinstance(d, dict):
-        return set().union(*(forma(v, f'{clave}.{k}') for k, v in d.items())) or {clave}
-    if isinstance(d, list):
-        return set().union({clave}, *(forma(v, f'{clave}[]') for v in d))
-    return {clave}
-
-
-def test_el_ejemplo_de_la_pagina_tiene_la_forma_del_exportador():
-    preds = {'A': {h: {'return_pred': 1.0, 'rango_pesimista': -1.0, 'rango_optimista': 2.0} for h in ('2w', '1m')}}
-    empresas = [{'ticker': 'A', 'nombre': 'A', 'precio': 1.0}]
-    informe = armar_informe(
-        empresas, preds, {'2w': METRICA, '1m': METRICA, '6m': METRICAS['6m']}, {**MACRO, 'problemas': {}},
-        pd.Timestamp('2024-12-30'), None)
-    ejemplo = json.loads(EJEMPLO.read_text(encoding='utf-8'))['informe']
-    assert forma(ejemplo) == forma(informe)

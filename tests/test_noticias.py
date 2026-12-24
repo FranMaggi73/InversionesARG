@@ -58,7 +58,7 @@ def test_no_quedan_los_feeds_dados_de_baja():
 
 
 def test_menciones():
-    # La página usa los mismos casos: nube/pruebas/unidad.test.ts
+    # La página usa los mismos casos: nube/pruebas/externos.test.ts
     casos = json.loads(Path(__file__).with_name('casos_menciones.json').read_text(encoding='utf-8'))
     for clave, texto, esperado in casos:
         assert ns.menciona(clave, texto) is esperado, (clave, texto)

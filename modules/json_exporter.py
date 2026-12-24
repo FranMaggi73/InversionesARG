@@ -1,5 +1,5 @@
 """
-JSON Exporter - Último informe en outputs/ultimo_informe.json para la interfaz web (nube/)
+JSON Exporter - Último informe en outputs/ultimo_informe.json para otros programas
 
 Versión 2: conserva todos los campos de la versión 1 con el mismo significado y agrega
 lo que antes solo estaba en el PDF: rangos, diferencia de acierto, macro y noticias.
@@ -142,10 +142,14 @@ def armar_informe(
     macro_snapshot: Dict,
     datos_hasta: pd.Timestamp,
     pdf_path: Optional[str],
-    news_data: Optional[Dict[str, Dict]] = None
+    news_data: Optional[Dict[str, Dict]] = None,
+    avisos_splits: Optional[List[str]] = None
 ) -> Dict[str, Any]:
-    """Informe con porcentajes en unidades de por ciento (2.1 = 2,1%)."""
-    avisos = [f"Dato macro {v}: {m}" for v, m in macro_snapshot['problemas'].items()]
+    """
+    Informe con porcentajes en unidades de por ciento (2.1 = 2,1%).
+    avisos_splits: los de corregir_splits(), aunque sea vacía. None si no se revisó.
+    """
+    avisos = (avisos_splits or []) + [f"Dato macro {v}: {m}" for v, m in macro_snapshot['problemas'].items()]
     for h, m in metrics.items():
         if m['evaluable']:
             sin_senal = '' if tiene_senal(m) else 'sin señal, no se muestra estimación; '
@@ -159,6 +163,8 @@ def armar_informe(
         'comision_por_lado_pct': _numero(EvaluationConfig.COMISION_POR_OPERACION * 100),
         'pdf': os.path.basename(pdf_path) if pdf_path else None,
         'avisos': avisos,
+        # Los informes anteriores no lo traen: pueden tener el split de YPFD sin corregir
+        **({} if avisos_splits is None else {'splits_revisados': True}),
         'horizontes': {h: _horizonte(h, metrics[h]) for h in DataConfig.HORIZONS},
         'predicciones': [
             {

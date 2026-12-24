@@ -1,4 +1,4 @@
-# Las mismas versiones que corren en el navegador
+# Las versiones con las que se hizo el estudio
 numpy==2.4.6
 optuna==5.1.0
 pandas==3.0.2

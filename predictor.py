@@ -49,6 +49,7 @@ logger = logging.getLogger(__name__)
 
 from modules.data_fetcher import fetch_all_data, fetch_long_history
 from modules.validators import filtrar_validas, validate_all_data
+from modules.splits import corregir_historia_larga, corregir_splits
 from modules.news_searcher import fetch_news_data
 from modules.feature_engineering import build_features
 from modules.outlier_handler import detect_outliers
@@ -105,8 +106,10 @@ def run_pipeline(quick_mode: bool = False):
             logger.info(f"  → {len(companies)} empresas restantes para análisis")
 
         logger.info("\n[3/8] Validando...")
-        validate_all_data(companies, historical_data, macro_snapshot)
-        historia_larga = filtrar_validas(fetch_long_history(companies))
+        historical_data, excluidas, avisos = corregir_splits(historical_data)
+        companies = [c for c in companies if c['ticker'] not in excluidas]
+        validate_all_data(companies, historical_data, macro_snapshot, len(excluidas))
+        historia_larga = corregir_historia_larga(filtrar_validas(fetch_long_history(companies)), avisos)
 
         logger.info("\n[4/8] Buscando noticias...")
         news_data = fetch_news_data(companies)
@@ -144,12 +147,12 @@ def run_pipeline(quick_mode: bool = False):
 
         logger.info("\n[8/8] Generando PDF...")
         pdf_path = generate_pdf_report(
-            companies, predictions, metrics, macro_snapshot, news_data
+            companies, predictions, metrics, macro_snapshot, news_data, avisos
         )
 
         json_path = guardar_informe(armar_informe(
             companies, predictions, metrics, macro_snapshot, dataset['date'].max(), pdf_path,
-            news_data
+            news_data, avisos
         ))
 
         # Resumen final
@@ -162,6 +165,11 @@ def run_pipeline(quick_mode: bool = False):
         print(f"PDF: {pdf_path}")
         print(f"JSON: {json_path}")
         print(f"Logs: {log_file}")
+
+        if avisos:
+            print("\n[!] DIVISIONES DE ACCIONES:")
+            for aviso in avisos:
+                print(f"  [!] {aviso}")
 
         if macro_snapshot['problemas']:
             print("\n[!] ATENCIÓN - DATOS MACRO DEL BCRA CON PROBLEMAS:")

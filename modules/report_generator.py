@@ -11,7 +11,7 @@ from reportlab.platypus import (
     Table, TableStyle, HRFlowable
 )
 from datetime import datetime
-from typing import Dict, List
+from typing import Dict, List, Optional
 from xml.sax.saxutils import escape
 import logging
 
@@ -129,6 +129,13 @@ class ReportGenerator:
                 f"<b>ATENCIÓN: datos macro del BCRA con problemas</b><br/>{detalle}",
                 self.styles['Alerta']
             ))
+
+    def add_split_alert(self, avisos: List[str]):
+        """Series corregidas o empresas excluidas por una división de acciones"""
+        if avisos:
+            detalle = '<br/>'.join(f"• {escape(a)}" for a in avisos)
+            self.story.append(Spacer(1, 0.1 * inch))
+            self.story.append(Paragraph(f"<b>Divisiones de acciones</b><br/>{detalle}", self.styles['Alerta']))
 
     def add_title_page(self):
         self.story.append(Spacer(1, 1 * inch))
@@ -473,13 +480,15 @@ def generate_pdf_report(
     predictions: Dict,
     metrics: Dict,
     macro_data: Dict,
-    news_data: Dict[str, Dict]
+    news_data: Dict[str, Dict],
+    avisos_splits: Optional[List[str]] = None
 ) -> str:
     """
     Generar informe PDF completo
 
     Args:
         news_data: Dict {ticker: {'resumen': str, 'noticias': List, 'cantidad': int}}
+        avisos_splits: los de corregir_splits()
 
     Returns:
         Path del PDF generado
@@ -497,6 +506,7 @@ def generate_pdf_report(
 
     logger.info("  Generando resumen ejecutivo...")
     report.add_macro_alert(macro_data)
+    report.add_split_alert(avisos_splits or [])
     report.add_executive_summary(predictions, metrics, companies)
 
     logger.info("  Generando tabla de predicciones...")
