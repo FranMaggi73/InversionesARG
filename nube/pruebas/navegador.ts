@@ -17,6 +17,7 @@ import { EMPRESAS, empresa, PRINCIPALES } from "../src/empresas.ts";
 import * as f from "../src/formato.ts";
 import type { Serie, Series } from "../src/splits.ts";
 import { copiaBonos, listaBonos } from "./bonos-copia.ts";
+import { copiaCedears } from "./cedears-copia.ts";
 import { copiaFija } from "./copia-fija.ts";
 import { COPIA_LETRAS, filasLetras } from "./letras-copia.ts";
 
@@ -33,6 +34,7 @@ const BCRA = { results: [{ idVariable: 4, descripcion: "Tipo de cambio minorista
 const RSS = { status: "ok", items: [{ title: "<img src=x onerror=\"window.pwned=1\">YPF sube &amp; baja", link: "https://example.com/nota-de-prueba", pubDate: "2026-01-15 12:00:00", description: "" },
   { title: "Peligrosa", link: "javascript:window.pwned=1", pubDate: "2026-01-15 12:00:00" }, ...Array.from({ length: 5 }, (_, i) => ({ title: `Nota ${i}`, link: `https://example.com/${i}`, pubDate: `2026-01-15 0${i}:00:00`, description: "" }))] };
 
+const CEDEARS_FIJOS = copiaCedears();
 type Data912 = "bien" | "caido" | "lento" | "roto" | "salto";
 /** `raro`: YPF no viene, Edenor en cero, Aluar en texto y Galicia dividida por diez. */
 type Vivo = "bien" | "caido" | "lento" | "roto" | "raro";
@@ -61,18 +63,19 @@ async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : d
   await c.route(/assets\/mas-.*\.json/, (r) => (hayMas() ? r.fulfill({ json: { ...otras, bajada: copia.bajada } }) : r.abort()));
   if (!process.env.COPIA) {
     await c.route(/assets\/letras-.*\.json/, (r) => r.fulfill({ json: COPIA_LETRAS }));
+    await c.route(/assets\/cedears-.*\.json/, (r) => r.fulfill({ json: { ...CEDEARS_FIJOS, bajada: new Date(ahora - 3_600_000).toISOString() } }));
     await c.route(/assets\/precios-bonos-.*\.json/, (r) => r.fulfill({ json: copiaBonos() }));
   }
   await c.route((u) => u.origin !== new URL(URL_BASE).origin, async (r) => {
     const u = r.request().url();
     if (sinRed) return r.abort();
     if (u === "https://data912.com/live/arg_notes") return r.fulfill({ json: filasLetras, headers: permitir });
-    if (u === "https://data912.com/live/arg_bonds") return r.fulfill({ json: [...listaBonos(1.02), ...filasLetras], headers: permitir });
+    if (u === "https://data912.com/live/arg_bonds") return r.fulfill({ json: listaBonos(1.02), headers: permitir });
     if (u.includes("rss2json")) return r.fulfill({ json: RSS, headers: permitir });
     if (u.includes("bcra")) {
       const id = Number(/monetarias\/(\d+)/.exec(u)?.[1]);
       if (id === 1190 && sinTasa) return r.fulfill({ status: 500, body: "", headers: permitir });
-      return r.fulfill({ json: id ? { results: [{ idVariable: id, detalle: [1, 2, 3].map((i) => ({ fecha: sumarDias(HASTA, i), valor: ({ 30: cer, 4: dolar, 1190: tasa }[id]!).cierres.at(-1)! })) }] } : BCRA, headers: permitir });
+      return r.fulfill({ json: id ? { results: [{ idVariable: id, detalle: [1, 2, 3].map((i) => ({ fecha: sumarDias(dia, i - 4), valor: ({ 30: cer, 4: dolar, 1190: tasa } as Record<number, Serie>)[id]?.cierres.at(-1) ?? 1.5 })) }] } : BCRA, headers: permitir });
     }
     const esLista = u === "https://data912.com/live/arg_stocks", modo = esLista ? vivo : data912;
     if (!esLista && !u.startsWith("https://data912.com/historical/stocks/")) return r.abort();
@@ -83,7 +86,7 @@ async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : d
     return r.fulfill({ json: respuesta(u.split("/").at(-1)!, data912), headers: permitir });
   });
   await p.goto(URL_BASE + hash);
-  await p.waitForSelector("#riesgo h1, #principal .banda, .letras h1, .bonos h1");
+  await p.waitForSelector("#riesgo h1, #principal .banda, .letras h1, .bonos h1, .cedears h1");
   await p.waitForSelector("#noticias .titulares, #noticias .banda");
   return { c, p, errores, pedidos };
 }
@@ -477,16 +480,19 @@ const pruebas: Record<string, () => Promise<void>> = {
       await c.close();
     }
   },
-  async "letras y bonos dentro del menú: enlace directo, ida y vuelta, tema, un solo pedido de bonos y nadie pisa a nadie"() {
+  async "letras, bonos y CEDEARs dentro del menú: enlace directo, ida y vuelta, tema, un solo pedido de bonos y nadie pisa a nadie"() {
     // La copia de cada uno tiene más de un día: los dos piden la lista de bonos
-    const dia = "2026-12-28", medir = (p: Page) => p.evaluate(() => ["#riesgo h1", "#monto", "#empresa", "#riesgo .elegir, #riesgo form", "#riesgo .casillas", "#esperar h2", "#esperar .barras", "#noticias", "footer", "#menu", ".marca"].map((q) => { const e = document.querySelector(q); return e && [q, e.getBoundingClientRect().width, e.getBoundingClientRect().height, ...[...getComputedStyle(e)].map((k) => getComputedStyle(e).getPropertyValue(k))].join("|"); }));
+    const dia = "2026-12-28", medir = (p: Page) => p.evaluate(() => Object.fromEntries(["#riesgo h1", "#monto", "#empresa", "#riesgo .elegir, #riesgo form", "#riesgo .casillas", "#esperar h2", "#esperar .barras", "#noticias", "footer", "#menu", ".marca"].flatMap((q) => { const e = document.querySelector(q)!, s = getComputedStyle(e); return [[`${q} ancho`, e.getBoundingClientRect().width], ...[...s].map((k) => [`${q} ${k}`, s.getPropertyValue(k)])]; })));
     for (const [nombre, width, height] of [["computadora", 1280, 900], ["telefono", 390, 844], ["angosto", 320, 640]] as const) {
       const { c, p, pedidos, errores } = await abrir({ viewport: { width, height }, dia }), van = (que: RegExp) => pedidos.filter((u) => que.test(u)).length;
       const repetidos = () => p.evaluate(() => { const l = [...document.querySelectorAll("[id]")].map((e) => e.id); return l.filter((x, i) => l.indexOf(x) !== i); });
-      assert.equal(van(/letras|bonos|arg_notes|arg_bonds/), 0, "abrir Acciones no baja nada de los otros");
+      assert.equal(van(/letras|bonos|cedears|arg_notes|arg_bonds/), 0, "abrir Acciones no baja nada de los otros");
       await p.fill("#monto", "250000");
+      // Elegido a mano, como va a quedar después
+      await p.click("#tema");
+      await p.click("#tema");
+      await p.evaluate(() => { (document.activeElement as HTMLElement).blur(); });
       const antes = await medir(p);
-      assert.ok(antes.filter(Boolean).length >= 9);
       const ir = async (id: string) => { await p.focus(`#menu a[href="#${id}"]`); await p.keyboard.press("Enter"); await p.waitForSelector(id === "acciones" ? "#riesgo h1" : `.${id} h1`); await p.waitForFunction(() => scrollY === 0 && document.activeElement?.id === "contenido"); assert.deepEqual(await repetidos(), []); await sinDesborde(p); };
       await ir("letras");
       await p.locator(".letras .nota", { hasText: /28\/12|28 de diciembre/ }).first().waitFor();
@@ -512,18 +518,24 @@ const pruebas: Record<string, () => Promise<void>> = {
       await p.goForward();
       await p.waitForSelector(".bonos h1");
       assert.equal(await p.inputValue("#bonos-monto"), "400.000");
+      await ir("cedears");
+      await p.fill("#cedears-monto", "500000");
+      await captura(p, `menu-cedears-${nombre}`);
+      await ir("bonos");
+      await ir("cedears");
+      assert.deepEqual([await p.inputValue("#cedears-monto"), van(/assets\/cedears-.*json/), van(/arg_cedears/)], ["500.000", 1, 0], "con la copia del día no pide nada");
       await ir("acciones");
       await p.evaluate(() => { (document.activeElement as HTMLElement).blur(); });
       const despues = await medir(p);
-      antes.forEach((x, i) => assert.equal(despues[i], x, "los estilos de los otros no cambian Acciones"));
+      assert.deepEqual(Object.entries(antes).filter(([k, v]) => despues[k] !== v).map(([k, v]) => [k, v, despues[k]]), [], "los estilos de los otros no cambian Acciones");
       assert.deepEqual([van(/arg_bonds/), errores], [1, []]);
       await c.close();
     }
-    for (const [hash, donde, titulo] of [["#letras", ".letras h1", "Letras"], ["#bonos", ".bonos h1", "Bonos"], ["#bonos-caida", "#bonos-caida h2", "Bonos"]] as const) {
+    for (const [hash, donde, titulo] of [["#letras", ".letras h1", "Letras"], ["#bonos", ".bonos h1", "Bonos"], ["#cedears", ".cedears h1", "CEDEARs"], ["#bonos-caida", "#bonos-caida h2", "Bonos"], ["#cedears-separar", "#cedears-separar h2", "CEDEARs"]] as const) {
       const { c, p, pedidos, errores } = await abrir({ hash, dia, viewport: { width: 390, height: 844 } });
       await p.waitForSelector(donde);
       await p.waitForFunction((x) => Math.abs(document.querySelector(x)!.getBoundingClientRect().top) < 500, donde);
-      assert.equal(await p.evaluate(() => scrollY > 300), hash === "#bonos-caida", hash);
+      assert.equal(await p.evaluate(() => scrollY > 300), hash.includes("-"), hash);
       assert.deepEqual([await p.title(), await p.innerText("#menu [aria-current]"), await p.locator("#riesgo").count()], [`${titulo}: InversionesARG`, titulo, 0]);
       assert.ok(!pedidos.some((u) => /assets\/(datos|mas)-/.test(u)), "no baja los precios de las acciones");
       assert.deepEqual(errores, []);

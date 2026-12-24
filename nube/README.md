@@ -1,6 +1,6 @@
 # Página web
 
-Muestra en plata qué puede pasar con una acción, una letra o un bono argentino, para quien nunca invirtió. Es una página estática en TypeScript, sin framework, servidor ni cuentas. No predice: explica por qué.
+Muestra en plata qué puede pasar con una acción, una letra, un bono o un CEDEAR, para quien nunca invirtió. Es una página estática en TypeScript, sin framework, servidor ni cuentas. No predice: explica por qué.
 
 ## Verla en tu computadora
 
@@ -12,7 +12,7 @@ npm ci
 npm run demo
 ```
 
-Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con pausas: tarda cerca de un minuto y medio.
+Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con pausas: tarda unos dos minutos.
 
 ## Los apartados
 
@@ -22,7 +22,7 @@ Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con 
 | `src/rutas.ts` | Qué abre cada dirección: `#letras` y `#letras-riesgo` abren Letras; lo demás (`#esperar`, `#adivinar`) son secciones de Acciones, como siempre |
 | `src/acciones/` | Lo que antes era toda la página. Se abre por defecto |
 
-| `src/letras/`, `src/bonos/` | Ver [Letras](#letras) y [Bonos](#bonos) |
+| `src/letras/`, `src/bonos/`, `src/cedears/` | Ver [Letras](#letras), [Bonos](#bonos) y [CEDEARs](#cedears) |
 | `src/listas.ts` | Las listas de data912 que usa más de un apartado (`arg_bonds`): un solo pedido por hora, aunque se abran los dos |
 | `scripts/copias.ts` | Arma las copias de todos, una por vez. Si falla una, avisa y siguen las demás; si esa no tenía copia anterior, el apartado no aparece en el menú |
 
@@ -186,6 +186,21 @@ Pruebas: `pruebas/bonos.test.ts` y, en el navegador, `npm run test:bonos`.
 
 Las etiquetas están en `index.html` y la imagen es `public/compartir.png`. No llevan cifras, para que no envejezcan. Si cambia el diseño, se vuelve a dibujar con `node scripts/imagen.ts`.
 
+## CEDEARs
+
+Está en `src/cedears/` y sus datos los arma `scripts/cedears.ts`, al compilar (24 pedidos a data912, uno por segundo; nada si la copia tiene menos de 12 horas). Con una copia de más de un día, la página pide una vez `data912.com/live/arg_cedears` (unos 130 KB sin comprimir) y la guarda una hora.
+
+- **Cuáles.** De los que tienen al menos tres años de precios, los 20 que más plata movieron entre el 24/12/2025 y el 23/12/2026. Se midieron los 135 con más operaciones y los 50 con más plata del 24/12/2026. SPY, QQQ y EWZ son fondos. NVDA, MU y otros muy negociados quedan afuera: data912 tiene sus precios desde noviembre de 2025.
+- **Desde 2015.** Antes, a varios les faltan semanas enteras.
+- **Cambios de proporción** (`proporciones.ts`). data912 corrigió la mayoría, pero no siete: AMD, MCD, META, MSFT y V (17/11/2022), NFLX (17/11/2025) y SPY (29/05/2026). Un salto fuera de la tabla deja afuera al CEDEAR. La baja de Netflix del 20/04/2022 fue real. El 28 y el 29/11/2023 varios precios vienen multiplicados y no se usan.
+- **El dólar** (`dolar.ts`). Es el de la bolsa (CCL), que no tiene serie oficial. `dolar.json` sale de `scripts/cedears-dolar.ts`, que se corre a mano: precio en pesos × proporción ÷ precio en Estados Unidos, en 12 CEDEARs, y queda el del medio. Los precios de Estados Unidos son de Yahoo Finance y no se guardan. Después de la última fecha de ese archivo se usan AL30 y GD30, en pesos y en dólares: desde 2024 dan lo mismo, pero en 2021 y 2023 se apartaban hasta 20 %.
+- **Comprobación.** La parte de la empresa contra lo que hizo la acción en Estados Unidos, desde cada día: error mediano de 1 % o menos en los 20, y de 1,4 % o menos en 9 de cada 10 días. La excepción es IBM (4,3 %), porque en noviembre de 2021 separó Kyndryl y eso no se cuenta. En días sueltos muy movidos llega a 17 % (Alibaba, 20/12/2023).
+
+```
+node pruebas/cedears-navegador.ts                                          # Edge, con la red simulada
+npx vite pruebas -c pruebas/cedears.vite.ts --open /cedears.html           # verlo suelto
+```
+
 ## Límites
 
 - Las 41 empresas son las que hoy siguen cotizando. Faltan las que dejaron de hacerlo, y eso mejora la historia.
@@ -197,7 +212,7 @@ Las etiquetas están en `index.html` y la imagen es `public/compartir.png`. No l
 
 ## Seguridad
 
-- La CSP de `firebase.json` permite, además del propio sitio, solo estas direcciones: `data912.com/historical/stocks/`, `data912.com/live/arg_stocks`, `data912.com/live/arg_notes`, `data912.com/live/arg_bonds`, `api.bcra.gob.ar/estadisticas/v4.0/` y `api.rss2json.com/v1/api.json`.
+- La CSP de `firebase.json` permite, además del propio sitio, solo estas direcciones: `data912.com/historical/stocks/`, `data912.com/live/arg_stocks`, `data912.com/live/arg_notes`, `data912.com/live/arg_bonds`, `data912.com/live/arg_cedears`, `api.bcra.gob.ar/estadisticas/v4.0/` y `api.rss2json.com/v1/api.json`.
 - `firestore.rules` niega todo. La página ya no usa la base; lo que había quedó guardado y se ve desde la consola de Firebase.
 - Los textos externos se insertan como texto y los enlaces solo pueden ser http o https.
 - En el navegador quedan el tema elegido, las noticias y la lista de últimos precios por una hora, y la historia de cada empresa elegida por un día.

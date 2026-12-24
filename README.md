@@ -1,6 +1,6 @@
 # InversionesARG
 
-Acciones, letras y bonos argentinos, explicados en plata y para quien nunca invirtió. En las letras ves cuánto cobrás y qué día; en los bonos, qué prometen pagar y cuándo. En las acciones elegís una empresa y un monto, y ves qué puede pasar, cuánto puede doler y cómo le fue a quien compró y esperó, contra la inflación, un plazo fijo y el dólar oficial. Con precios reales.
+Acciones, letras y bonos argentinos y CEDEARs, explicados en plata y para quien nunca invirtió. En las letras ves cuánto cobrás y qué día; en los bonos, qué prometen pagar y cuándo. En los CEDEARs, cuánto puso la empresa y cuánto el dólar. En las acciones elegís una empresa y un monto, y ves qué puede pasar, cuánto puede doler y cómo le fue a quien compró y esperó, contra la inflación, un plazo fijo y el dólar oficial. Con precios reales.
 
 **En línea:** <https://inversiones-arg-73.web.app>. También se puede [abrir en tu computadora](nube/README.md).
 

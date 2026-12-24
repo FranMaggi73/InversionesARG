@@ -12,7 +12,7 @@
         "headers": [
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://data912.com/historical/stocks/ https://data912.com/live/arg_stocks https://data912.com/live/arg_notes https://data912.com/live/arg_bonds https://api.bcra.gob.ar/estadisticas/v4.0/ https://api.rss2json.com/v1/api.json; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            "value": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://data912.com/historical/stocks/ https://data912.com/live/arg_stocks https://data912.com/live/arg_notes https://data912.com/live/arg_bonds https://data912.com/live/arg_cedears https://api.bcra.gob.ar/estadisticas/v4.0/ https://api.rss2json.com/v1/api.json; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
           },
           { "key": "X-Content-Type-Options", "value": "nosniff" },
           { "key": "Referrer-Policy", "value": "no-referrer" },

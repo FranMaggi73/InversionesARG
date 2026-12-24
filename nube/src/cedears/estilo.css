@@ -1,0 +1,21 @@
+/* CEDEARs: solo lo que no está en el estilo general. */
+.cedears-elegir { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem 1.75rem; margin: 1.1rem 0 1.9rem; }
+.cedears :is(.cedears-elegir, .campo) { font-family: Saira, system-ui, sans-serif; }
+.cedears-ancho { width: 25rem; }
+.cedears-ancho select { width: 100%; }
+.cedears-fecha { display: flex; gap: .6rem; }
+.cedears optgroup { font-size: 1rem; }
+.cedears p { max-width: 46rem; }
+.cedears #cedears-caida .pares { margin-top: 2rem; }
+.cedears #cedears-caida .detalles { margin-top: 2rem; }
+.cedears .barras + p { margin-top: 1.1rem; }
+.cedears .aviso + .detalles { margin-top: 2rem; }
+.cedears-riesgos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.25rem 2.5rem; margin-top: 2rem; }
+.cedears-riesgos li { padding-top: .8rem; border-top: 3px solid var(--tinta); }
+.cedears-riesgos p { margin-top: .5rem; }
+@media (max-width: 60rem) { .cedears-riesgos { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; } }
+@media (max-width: 44rem) {
+  .cedears-elegir { gap: .7rem .9rem; margin: .8rem 0 1.2rem; }
+  .cedears .cedears-elegir .campo { order: 0; }
+  .cedears-ancho { width: 100%; }
+}

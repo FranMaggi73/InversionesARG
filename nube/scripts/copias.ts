@@ -13,6 +13,7 @@ export const APARTADOS: readonly Apartado[] = [
   { id: "acciones", guion: "scripts/copia.ts", archivo: "src/copia/datos.json" },
   { id: "letras", guion: "scripts/letras.ts", archivo: "src/letras/copia/letras.json" },
   { id: "bonos", guion: "scripts/bonos.ts", archivo: "src/bonos/precios-bonos.json" },
+  { id: "cedears", guion: "scripts/cedears.ts", archivo: "src/cedears/copia/cedears.json" },
 ];
 /** Una copia vacía tiene versión 0: ningún guion la toma por buena, y la próxima vez se vuelve a intentar. */
 export function vacia(a: Apartado, raiz = RAIZ): boolean {
