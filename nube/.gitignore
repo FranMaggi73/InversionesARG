@@ -12,3 +12,4 @@ public/motor/
 !motor.json
 !src/ejemplo/resultado.json
 !firestore.indexes.json
+!pruebas/repetidas.json

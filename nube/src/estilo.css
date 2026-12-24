@@ -284,6 +284,7 @@ figcaption { color: var(--tenue); text-align: center; }
 .hacer > p { max-width: 42rem; }
 pre { width: 100%; max-height: 15rem; margin: 0; padding: 1rem 1.25rem; overflow: auto; border-radius: 3px; background: #0a1713; color: #eef3ea; }
 pre code { overflow-wrap: normal; }
+pre.detalle { white-space: pre-wrap; overflow-wrap: anywhere; }
 label[for] { font-weight: 600; margin-bottom: -.6rem; }
 input[type=password] { width: 100%; min-height: 3.25rem; padding: .5rem 1rem; border: 1.5px solid var(--tenue); border-radius: 3px; background: var(--alto); color: var(--tinta); font: inherit; }
 #error-token:empty { display: none; }

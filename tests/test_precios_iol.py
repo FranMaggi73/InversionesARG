@@ -52,3 +52,13 @@ def test_distingue_split_dividendo_error_suelto_y_hueco(tmp_path):
     assert f['splits'].startswith(f'{FECHAS[60].date()}(x10') and f['splits'].count('(') == 1
     assert f['ajustes_chicos'] == 1
     assert (f['faltan_en_iol'], f['faltan_en_data912'], f['comunes']) == (0, 2, 198)
+
+
+def test_dice_que_falta_y_por_que(tmp_path, capsys):
+    falta = {'ticker': 'GGAL', 'ajuste': 'sinAjustar', 'desde': '2016-12-26', 'hasta': '2026-12-24', 'motivo': 'IOL respondió con un error 500'}
+    pi.leer(archivo(tmp_path, completo=False, faltan=[falta], panel_fijo=True))
+    dicho = capsys.readouterr().out
+    assert 'INCOMPLETO' in dicho and 'Falta GGAL sinAjustar desde 2016-12-26: IOL respondió con un error 500' in dicho
+    assert 'no dio la lista de empresas' in dicho
+    pi.leer(archivo(tmp_path))  # los archivos anteriores no traen esos campos
+    assert 'Falta' not in capsys.readouterr().out

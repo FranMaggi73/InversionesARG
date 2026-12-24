@@ -51,7 +51,17 @@ Se ingresa con Google y hace falta estar en la lista de autorizados. Firebase se
 
 - **Entrenar con precios reales.** Se pega un token de acceso de InvertirOnline (IOL), la página baja tres años de precios de las mismas empresas que `predictor.py` y entrena. Después prueba si IOL tiene historia para el plazo de 6 meses (hasta diez años): si la primera respuesta no llega a 2.016 ruedas, no baja más y ese plazo no aparece. `python/datos_reales.py` lee las respuestas con el código de `modules/data_fetcher.py`, y las series del Banco Central se piden en el momento.
 - **Guardar informes** en Firestore, y listarlos, abrirlos o borrarlos. Cada uno ocupa hasta 300 KB. Las demás cuentas no los ven, pero quien administra el proyecto de Firebase sí puede verlos en la consola. Hasta que se guarda, el informe vive solo en esa pestaña: un cartel fijo lo avisa y el navegador pregunta antes de cerrarla. «Informe guardado» aparece solo después de volver a leerlo de la base y comprobar que es igual.
-- **Descargar los precios** que respondió IOL, en un archivo que queda en la computadora. No se sube a ningún lado ni lleva el token, el usuario o el correo. Se puede aunque el entrenamiento falle o se cancele. «Sumar la historia larga» agrega hasta diez años de todas las empresas, ajustados y sin ajustar; son dos consultas por empresa y pide otro token. Lo lee `../investigacion/precios_iol.py`. El archivo no se sube al repositorio, que es público.
+- **Descargar los precios** que respondió IOL, en un archivo que queda en la computadora. No se sube a ningún lado ni lleva el token, el usuario o el correo. Se puede desde la primera empresa, también en una pausa, con un error o si el entrenamiento falla o se cancela. Guarda una fila por rueda, con fecha, precios y volumen, y anota qué falta y por qué. «Sumar la historia larga» agrega hasta diez años de todas las empresas, ajustados y sin ajustar; son dos consultas por empresa y pide otro token. Lo lee `../investigacion/precios_iol.py`. El archivo no se sube al repositorio, que es público.
+
+### Si IOL falla
+
+Cada causa tiene su aviso, con el paso, el estado HTTP y un detalle técnico para copiar. El detalle nombra la consulta, el tamaño y el tiempo; nunca el token, las cabeceras, la respuesta ni datos de la cuenta. Un error de la página dice que es de la página.
+
+- **Lista de empresas:** si falla o viene vacía, se pide tres veces y después se usa una lista fija, la del 24/12/2026 (`PANEL_FIJO` en `src/iol.ts`). El informe lo avisa. Si falta el precio de una empresa, muestra su último cierre, con la fecha.
+- **Tres años:** una empresa que falla se anota y se sigue. Con tres seguidas, sin conexión o si IOL pide bajar el ritmo, la descarga queda en pausa y «Seguir» retoma desde ahí.
+- **Historia larga:** es optativa. Lo que falla se anota y nunca impide entrenar, guardar ni descargar; después se puede volver a pedir solo lo que falta. Si falla la de alguna empresa, el plazo de 6 meses se entrena sin ella y el informe lo dice.
+
+Diez años de GGAL sin ajustar pesan casi 8 millones de caracteres, porque IOL repite algunos días operación por operación. Se admiten hasta 25 millones por consulta y en memoria queda una fila por rueda: la última del día que tenga todos los precios, igual que elige Python.
 
 ### El token de IOL
 

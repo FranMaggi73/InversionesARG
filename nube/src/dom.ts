@@ -57,8 +57,8 @@ export const banda = (tipo: "info" | "mal", ...hijos: Hijo[]) => h("div", { clas
 export const esperando = (que: string, filas = 3) => h("div", { role: "status", "aria-label": que }, ...Array.from({ length: filas }, () => h("div", { class: "hueco" })));
 
 /** Guarda un texto como archivo en el equipo, sin pasar por la red. */
-export function descargar(nombre: string, texto: string) {
-  const url = URL.createObjectURL(new Blob([texto], { type: "application/json" })), a = h("a", { href: url, download: nombre });
+export function descargar(nombre: string, partes: string[]) {
+  const url = URL.createObjectURL(new Blob(partes, { type: "application/json" })), a = h("a", { href: url, download: nombre });
   document.body.append(a);
   a.click();
   a.remove();

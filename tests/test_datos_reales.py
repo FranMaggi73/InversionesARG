@@ -8,11 +8,14 @@ import pandas as pd
 import pytest
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / 'nube' / 'python'))
+sys.path.append(str(Path(__file__).resolve().parents[1] / 'investigacion'))
 
 import datos_reales  # noqa: E402
+import precios_iol  # noqa: E402
 import puente  # noqa: E402
 from config import DataConfig  # noqa: E402
 from modules import data_fetcher  # noqa: E402
+from modules.feature_engineering import build_features  # noqa: E402
 
 TICKERS = DataConfig.EXCLUDED_TICKERS + [f'T{i:02d}' for i in range(16)]
 
@@ -48,9 +51,9 @@ def test_usa_la_serie_sin_ajustar_solo_si_falta_la_otra_y_excluye_igual_que_pred
             {'idVariable': 7, 'detalle': [{'fecha': f'{pd.Timestamp.now():%Y-%m-%d}', 'valor': 23.5}]}]})
 
     antes = data_fetcher.requests
-    empresas, historicos, macro, series, faltan, largas = datos_reales.obtener(d, bcra)
+    empresas, historicos, macro, series, avisos, largas = datos_reales.obtener(d, bcra)
     assert data_fetcher.requests is antes
-    assert [e['ticker'] for e in empresas] == TICKERS[4:] and faltan == ['T01'] and largas == {}
+    assert [e['ticker'] for e in empresas] == TICKERS[4:] and avisos == ['IOL no dio precios históricos de: T01'] and largas == {}
     assert len(historicos['T00']) == 500 and historicos['T00']['date'].is_monotonic_increasing
     assert macro['tasa_badlar'] == 23.5 and set(series) == {'tasa_badlar'} and 'cer' in macro['problemas']
     assert all(u.startswith('https://api.bcra.gob.ar/estadisticas/v4.0/monetarias') for u in pedidos)
@@ -72,3 +75,47 @@ def test_entrena_y_arma_un_informe_aunque_falle_el_banco_central():
     assert i['avisos'][0] == 'IOL no dio precios históricos de: T01'
     assert any('cer' in a for a in i['avisos'])
     assert 'sin-uso' not in json.dumps(i)
+
+
+def test_sin_precio_en_el_panel_usa_el_ultimo_cierre_y_lo_avisa():
+    d = bajado()
+    panel = json.loads(d['panel'])
+    for t in panel['titulos']:
+        del t['ultimoPrecio'], t['volumenNominal']  # así llega la lista fija
+    d['panel'] = json.dumps(panel)
+    del d['series']['T01/ajustada']
+    d['avisos'] = ['Se usó la lista fija.']
+    i = puente.entrenar_real(d, 1, lambda *a: None, sin_bcra)
+    ultima = json.loads(d['series']['T00/ajustada'])[0]
+    precios = {p['ticker']: p['precio'] for p in i['predicciones']}
+    assert len(precios) == 15 and 'T01' not in precios and all(p > 0 for p in precios.values())
+    assert precios['T00'] == pytest.approx(ultima['ultimoPrecio'], abs=1e-4)
+    dia = pd.Timestamp(ultima['fechaHora']).strftime('%d/%m/%Y')
+    assert i['avisos'][0] == 'Se usó la lista fija.'
+    assert i['avisos'][1].startswith('IOL no dio el precio del momento.') and f'T00 ({dia})' in i['avisos'][1]
+    assert i['avisos'][2] == 'Sin precio ni historia en IOL, quedaron afuera: T01'
+
+
+def test_un_panel_de_otro_tamano_se_sigue_rechazando():
+    d = bajado()
+    d['panel'] = json.dumps({'titulos': json.loads(d['panel'])['titulos'][:19]})
+    with pytest.raises(ValueError, match='Se esperaban 16 empresas'):
+        datos_reales.obtener(d, sin_bcra)
+
+
+def test_en_dias_repetidos_el_programa_y_el_estudio_eligen_la_misma_fila_que_la_pagina(tmp_path):
+    """El mismo archivo lo comprueba privado.test.ts con el código de la página."""
+    caso = json.loads((Path(__file__).resolve().parents[1] / 'nube' / 'pruebas' / 'repetidas.json').read_text(encoding='utf-8'))
+    viejas = [{'fechaHora': f'{f:%Y-%m-%d}T17:00:00', 'apertura': 40, 'maximo': 41, 'minimo': 39, 'ultimoPrecio': 40 + n % 2, 'volumenNominal': 1}
+              for n, f in enumerate(pd.bdate_range(end='2026-12-14', periods=300))][::-1]
+    d = bajado()
+    d['series']['T00/ajustada'] = json.dumps(caso['filas'] + viejas)
+    empresas, historicos, macro, series, _, _ = datos_reales.obtener(d, sin_bcra)
+    datos = build_features(empresas, {'T00': historicos['T00']}, macro, series)
+    assert {f'{f:%Y-%m-%d}': c for f, c in zip(datos['date'], datos['close']) if f >= pd.Timestamp('2026-12-15')} == caso['cierres_validos']
+
+    archivo = tmp_path / 'p.json'
+    archivo.write_text(json.dumps({'formato': 'precios-iol', 'version': 1, 'bajado_en': '2026-12-24', 'completo': True,
+                                   'series': [{'ticker': 'T00', 'ajuste': 'ajustada', 'filas': caso['filas'] + viejas}]}), encoding='utf-8')
+    t = precios_iol.leer(archivo)['T00', 'ajustada'].set_index('date')['close']
+    assert {f'{f:%Y-%m-%d}': c for f, c in t[t.index >= '2026-12-15'].items()} == caso['cierres_validos']

@@ -54,9 +54,16 @@ function bcra(url: URL) {
 
 let numero = 0;
 const token = () => `TOKEN${++numero}SECRETO${"aB3-".repeat(20)}`;
-type Iol = (ruta: string, token: string) => number | "corte" | object;
+/** Un número es un estado HTTP; un texto, el cuerpo tal cual con estado 200. */
+type Iol = (ruta: string, token: string) => number | "corte" | { texto: string } | object;
 const normal: Iol = (ruta) => ruta.includes("/merval/") ? PANEL : serie(ruta.split("/")[5]!);
 const larga = (ruta: string) => { const [desde, hasta] = ruta.split("/").slice(8, 10); return Date.parse(hasta!) - Date.parse(desde!) > 1200 * 86_400_000; };
+/** Como la sin ajustar de GGAL: con espacios y un día operación por operación hasta pasar los 8 MB. */
+function pesada(ticker: string) {
+  const filas = serie(ticker, 3500), dia = filas[1000]!, texto = JSON.stringify(filas, null, 4), una = JSON.stringify(dia, null, 4).length;
+  return { texto: JSON.stringify([...filas, ...Array.from({ length: Math.ceil((8_000_000 - texto.length) / una) }, (_, i) => ({ ...dia, fechaHora: `${dia.fechaHora.slice(0, 10)}T11:00:00.${i}` }))], null, 4), ruedas: filas.length };
+}
+const HTML = { texto: "<html>Mantenimiento</html>" };
 const conHistoria: Iol = (ruta, t) => !ruta.includes("/merval/") && larga(ruta) ? serie(ruta.split("/")[5]!, 3500) : normal(ruta, t);
 
 async function abrir(iol: Iol = normal, contexto: BrowserContextOptions = {}) {
@@ -82,6 +89,7 @@ async function abrir(iol: Iol = normal, contexto: BrowserContextOptions = {}) {
     aIol.push(`${pedido.method()} ${u.pathname}`);
     const x = iol(u.pathname, pedido.headers().authorization?.replace("Bearer ", "") ?? "");
     if (x === "corte") return r.abort();
+    if (typeof x === "object" && "texto" in x) return r.fulfill({ body: x.texto as string, contentType: "text/html", headers: permitir });
     return typeof x === "number" ? r.fulfill({ status: x, json: { message: "Authorization has been denied for this request." }, headers: permitir }) : r.fulfill({ json: x, headers: permitir });
   });
   await p.goto(BASE);
@@ -284,6 +292,99 @@ const pruebas: Record<string, () => Promise<void>> = {
     assert.deepEqual([x.completo, x.series.length], [true, 48]);
     assert.equal(new Set(x.series.map((s: any) => `${s.ticker}/${s.ajuste}/${s.desde}`)).size, 48);
     await sinRastro(sala, uid, a, b, d);
+    assert.deepEqual(problemas(consola), []);
+    await c.close();
+  },
+  async "historia larga sin ajustar: 8 MB entran, y las que fallan no frenan y se anotan"() {
+    const t = token(), b = token();
+    let mal = true;
+    const falla: Record<string, number | object> = { YPFD: HTML, PAMP: 404, ALUA: 500 };
+    const sala = await abrir((ruta, x) => {
+      const ticker = ruta.split("/")[5]!;
+      if (!ruta.endsWith("/sinAjustar")) return conHistoria(ruta, x);
+      return ticker === "GGAL" ? pesada(ticker) : (mal && falla[ticker]) || conHistoria(ruta, x);
+    }), { p, c, aIol, consola } = sala, uid = await ingresar(sala);
+    await p.getByRole("button", { name: "Ya tengo el token" }).click();
+    await p.getByLabel(/Bajar también la historia larga/).check();
+    await pegar(p, t);
+    await p.getByRole("heading", { name: "Entrenando" }).waitFor({ timeout: 90_000 });
+    await p.getByRole("button", { name: "Cancelar" }).click();
+    await p.getByText("Fallaron 2 consultas a IOL").waitFor();
+    await captura(p, "cuenta-historia-con-fallas");
+    await sinDesborde(p);
+    let [, x] = await precios(p);
+    const ggal = x.series.find((s: any) => s.ticker === "GGAL" && s.ajuste === "sinAjustar");
+    assert.deepEqual([ggal.filas.length, ggal.recibidas > 20_000, x.completo, x.series.length], [pesada("GGAL").ruedas, true, false, 16 + 32 - 3]);
+    assert.deepEqual(x.faltan.map((f: any) => [f.ticker, f.motivo]).sort(), [["ALUA", "IOL respondió con un error 500"], ["PAMP", "IOL no la tiene"], ["YPFD", "IOL respondió algo que no son precios"]]);
+    mal = false;
+    const antes = aIol.length;
+    await p.getByRole("button", { name: "Seguir con la historia larga" }).click();
+    await p.getByLabel("Token de acceso de IOL").fill(b);
+    await p.getByRole("button", { name: "Bajar la historia larga" }).click();
+    await p.getByText("Ya está la historia larga").waitFor({ timeout: 30_000 });
+    assert.equal(aIol.length - antes, 2, "pide solo las que fallaron");
+    [, x] = await precios(p);
+    assert.deepEqual([x.completo, x.series.length], [true, 47]);
+    await sinRastro(sala, uid, t, b);
+    assert.deepEqual(problemas(consola), []);
+    await c.close();
+  },
+  async "si IOL no da la lista de empresas, entrena con la fija y el último cierre, y lo dice"() {
+    const sala = await abrir((ruta, x) => ruta.includes("/merval/") ? { titulos: [] } : normal(ruta, x)), { p, c, consola } = sala, uid = await ingresar(sala), t = token();
+    await pegar(p, t);
+    await p.getByText("Este informe no está guardado").waitFor({ timeout: 170_000 });
+    const informe = await p.innerText("#informe");
+    assert.match(informe, /No se pudo leer la lista de empresas de IOL \(IOL la mandó vacía\)/);
+    assert.match(informe, /IOL no dio el precio del momento\. Se muestra el último cierre de: .*GGAL \(\d\d\/\d\d\/\d{4}\)/);
+    assert.match(informe, /Grupo Financiero Galicia/);
+    assert.equal(await p.locator("#mio-predicciones .pizarra tbody tr").count(), 16);
+    const [, x] = await precios(p);
+    assert.deepEqual([x.panel_fijo, x.panel.titulos.length], [true, 20]);
+    await captura(p, "cuenta-lista-fija");
+    await sinRastro(sala, uid, t);
+    assert.deepEqual(problemas(consola), []);
+    await c.close();
+  },
+  async "cada causa tiene su aviso, con el paso, el detalle para copiar y lo ya bajado a mano"() {
+    let responder: Iol = normal, n = 0;
+    const sala = await abrir((ruta, x) => (ruta.includes("/merval/") || ++n <= 2 ? normal(ruta, x) : responder(ruta, x)), { viewport: { width: 390, height: 844 } }), { p, c, consola } = sala, uid = await ingresar(sala), t = token();
+    responder = () => HTML;
+    await pegar(p, t);
+    const alerta = p.locator("#precios-reales [role=alert]");
+    const revisar = async (titulo: RegExp, donde: RegExp, detalle: RegExp) => {
+      await alerta.getByText(titulo).waitFor({ timeout: 30_000 });
+      assert.match(await alerta.innerText(), donde);
+      await alerta.getByRole("button", { name: "Copiar detalle" }).click();
+      await alerta.getByText("Copiado.").waitFor();
+      const copiado = await p.evaluate(() => (window as unknown as { copiado: string }).copiado);
+      assert.match(copiado, detalle);
+      assert.doesNotMatch(copiado, /SECRETO|Bearer|html|Mantenimiento/);
+      assert.equal((await precios(p, "Descargar lo que ya bajó"))[1].series.length, 2);
+      await sinDesborde(p);
+    };
+    await revisar(/no son precios/, /los tres años de TGNO4, sin ajustar \(estado HTTP 200\)/, /^InversionesARG · tres años TGNO4 sinAjustar .* · no-json · HTTP 200 · 26 caracteres · \d+ ms$/);
+    await captura(p, "cuenta-pausa-telefono");
+    responder = () => 500;
+    await p.getByRole("button", { name: "Seguir" }).click();
+    await revisar(/IOL respondió con un error/, /estado HTTP 500/, /· estado · HTTP 500 ·/);
+    // Un error nuestro, al guardar en memoria lo que llegó bien
+    responder = normal;
+    await p.evaluate(() => {
+      const w = window as unknown as { romper: boolean }, original = JSON.stringify;
+      w.romper = true;
+      JSON.stringify = ((x: any, ...r: []) => { if (w.romper && x?.[0]?.fechaHora) throw new RangeError("cuerpo SECRETO"); return original(x, ...r); }) as typeof JSON.stringify;
+    });
+    await p.getByRole("button", { name: "Seguir" }).click();
+    await revisar(/Falló esta página, no IOL/, /TGNO4/, /· interno · RangeError/);
+    await p.evaluate(() => { (window as unknown as { romper: boolean }).romper = false; });
+    responder = () => 401;
+    await p.getByRole("button", { name: "Seguir" }).click();
+    await alerta.or(p.locator("#precios-reales [role=status]")).getByText("El token venció").waitFor();
+    assert.equal((await precios(p, "Descargar lo que ya bajó"))[1].series.length, 2, "también sin token");
+    responder = normal;
+    await pegar(p, token());
+    await p.getByRole("heading", { name: "Entrenando" }).waitFor({ timeout: 40_000 });
+    await sinRastro(sala, uid, t);
     assert.deepEqual(problemas(consola), []);
     await c.close();
   },

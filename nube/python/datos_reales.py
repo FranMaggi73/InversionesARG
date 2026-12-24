@@ -53,16 +53,39 @@ class _Pedidos:
         return _respuesta(self.bajado.get(grupo, {}).get(f'{ticker}/{ajuste}'))
 
 
-def _validar(empresas, historicos, macro):
+def _completar_precios(empresas, historicos):
+    """
+    Si el panel no trae el precio, usa el último cierre de la serie y lo avisa. La que tampoco
+    tiene historia se saca: sin precio ni historia no hay nada para informar.
+    """
+    quedan, cierres, sin_datos = [], [], []
+    for e in empresas:
+        if e['precio'] <= 0:
+            if e['ticker'] not in historicos:
+                sin_datos.append(e['ticker'])
+                continue
+            ultima = historicos[e['ticker']].iloc[-1]
+            e = {**e, 'precio': float(ultima['close'])}
+            cierres.append(f"{e['ticker']} ({ultima['date']:%d/%m/%Y})")
+        quedan.append(e)
+    avisos = []
+    if cierres:
+        avisos.append(f"IOL no dio el precio del momento. Se muestra el último cierre de: {', '.join(cierres)}")
+    if sin_datos:
+        avisos.append(f"Sin precio ni historia en IOL, quedaron afuera: {', '.join(sin_datos)}")
+    return quedan, sin_datos, avisos
+
+
+def _validar(empresas, historicos, macro, sin_datos):
     try:
-        validate_all_data(empresas, historicos, macro)
+        validate_all_data(empresas, historicos, macro, sin_datos)
     except ValueError as e:
         errores = str(e).split('ADVERTENCIAS:')[0]
         raise ValueError('; '.join(re.findall(r'- (.+)', errores))) from None
 
 
 def obtener(bajado, pedir_publico):
-    """Devuelve (empresas, históricos, macro actual, series macro, empresas sin precios, historia larga)."""
+    """Devuelve (empresas, históricos, macro actual, series macro, avisos, historia larga)."""
     originales = data_fetcher.requests, data_fetcher.time
     entorno = {k: os.environ.get(k) for k in ('IOL_USERNAME', 'IOL_PASSWORD')}
     for r in REGISTROS:
@@ -75,7 +98,8 @@ def obtener(bajado, pedir_publico):
         # Lo mismo que hace predictor.py antes de entrenar
         empresas = [e for e in empresas if e['ticker'] not in DataConfig.EXCLUDED_TICKERS]
         historicos = {t: d for t, d in historicos.items() if t not in DataConfig.EXCLUDED_TICKERS}
-        _validar(empresas, historicos, macro)
+        empresas, sin_datos, avisos = _completar_precios(empresas, historicos)
+        _validar(empresas, historicos, macro, len(sin_datos))
         largas = filtrar_validas(data_fetcher.fetch_long_history(empresas))
     finally:
         for r in REGISTROS:
@@ -86,4 +110,7 @@ def obtener(bajado, pedir_publico):
                 del os.environ[k]
             else:
                 os.environ[k] = v
-    return empresas, historicos, macro, series, [e['ticker'] for e in empresas if e['ticker'] not in historicos], largas
+    sin_precios = [e['ticker'] for e in empresas if e['ticker'] not in historicos]
+    if sin_precios:
+        avisos.insert(0, f"IOL no dio precios históricos de: {', '.join(sin_precios)}")
+    return empresas, historicos, macro, series, bajado.get('avisos', []) + avisos, largas

@@ -1,0 +1,16 @@
+{
+  "sobre": "Días repetidos como los manda IOL, de la más nueva a la más vieja. Lo leen privado.test.ts y tests/test_datos_reales.py: la página y Python tienen que elegir la misma fila.",
+  "filas": [
+    { "fechaHora": "2026-12-18T18:00:03.873", "apertura": 10, "maximo": 13, "minimo": 9, "ultimoPrecio": 12, "volumenNominal": 900, "moneda": "peso_Argentino", "puntas": null },
+    { "fechaHora": "2026-12-18T18:00:03.71", "apertura": 10, "maximo": 13, "minimo": 9, "ultimoPrecio": 11, "volumenNominal": 800 },
+    { "fechaHora": "2026-12-18T11:00:05", "apertura": 10, "maximo": 10, "minimo": 10, "ultimoPrecio": 10, "volumenNominal": 5 },
+    { "fechaHora": "2026-12-17T17:00:00", "apertura": 20, "maximo": 0, "minimo": 0, "ultimoPrecio": 29, "volumenNominal": 700 },
+    { "fechaHora": "2026-12-17T16:59:58.433", "apertura": 20, "maximo": 22, "minimo": 19, "ultimoPrecio": 21, "volumenNominal": 600 },
+    { "fechaHora": "2026-12-17T03:00:00.57", "apertura": 20, "maximo": 20, "minimo": 20, "ultimoPrecio": 20, "volumenNominal": 0 },
+    { "fechaHora": "2026-12-16T17:00:00", "apertura": 0, "maximo": 0, "minimo": 0, "ultimoPrecio": 31, "volumenNominal": 0 },
+    { "fechaHora": "2026-12-16T11:00:00", "apertura": 0, "maximo": 0, "minimo": 0, "ultimoPrecio": 30, "volumenNominal": 0 },
+    { "fechaHora": "2026-12-15T00:00:00", "apertura": 40, "maximo": 41, "minimo": 39, "ultimoPrecio": 40.5, "volumenNominal": 100 }
+  ],
+  "horas": ["2026-12-15T00:00:00", "2026-12-16T17:00:00", "2026-12-17T16:59:58.433", "2026-12-18T18:00:03.873"],
+  "cierres_validos": { "2026-12-15": 40.5, "2026-12-17": 21, "2026-12-18": 12 }
+}

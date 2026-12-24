@@ -35,12 +35,18 @@ def leer(archivo):
     if d.get('formato') != 'precios-iol' or d.get('version') != 1:
         raise SystemExit('No es un archivo de «Descargar precios».')
     print(f"Bajado el {d['bajado_en'][:10]}{'' if d['completo'] else ' (INCOMPLETO: faltan series)'}")
+    if d.get('panel_fijo'):
+        print('IOL no dio la lista de empresas: son las del panel del 24/12/2026.')
+    for f in d.get('faltan', []):  # los archivos anteriores no lo traen
+        print(f"  Falta {f['ticker']} {f['ajuste']} desde {f['desde']}: {f['motivo']}")
     series = {}
     for s in d['series']:
         t = pd.DataFrame(s['filas'])[list(CAMPOS)].rename(columns=CAMPOS)
-        t['date'] = pd.to_datetime(t['date'], format='ISO8601').dt.tz_localize(None).dt.normalize()
-        t = t.fillna(0).sort_values('date').drop_duplicates('date', keep='last').reset_index(drop=True)
-        t = IOLDataFetcher._drop_corrupt_rows(s['ticker'], t)
+        t['hora'] = pd.to_datetime(t['date'], format='ISO8601').dt.tz_localize(None)
+        t['date'] = t['hora'].dt.normalize()
+        # Como el programa: primero se sacan las filas en cero y de las que quedan vale la última del día
+        t = IOLDataFetcher._drop_corrupt_rows(s['ticker'], t.fillna(0).sort_values('hora'))
+        t = t.drop_duplicates('date', keep='last').drop(columns='hora').reset_index(drop=True)
         clave = s['ticker'], s['ajuste']
         if len(t) and len(t) > len(series.get(clave, ())):
             series[clave] = t
