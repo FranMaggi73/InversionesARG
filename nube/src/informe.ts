@@ -39,7 +39,9 @@ export interface Titular { titulo: string; fuente: string; fecha: string; url: s
 export interface Noticias { ticker: string; cantidad: number; resumen: string | null; titulares: Titular[] }
 export interface Informe {
   version: 1 | 2; generado_en: string; datos_hasta: string; moneda: string; comision_por_lado_pct: number;
-  pdf: string | null; avisos: string[]; horizontes: Record<Clave, Horizonte>; predicciones: Prediccion[];
+  pdf: string | null; avisos: string[];
+  /** true si se buscaron divisiones de acciones sin ajustar. Los informes anteriores no lo traen. */
+  splits_revisados?: true; horizontes: Record<Clave, Horizonte>; predicciones: Prediccion[];
   /** null = informe de versión 1, que no traía estos datos. */
   ventas_en_corto: boolean | null; macro: Macro | null; noticias: Noticias[] | null;
 }
@@ -214,6 +216,7 @@ export function validar(v: unknown): Informe {
     version, generado_en: generado, datos_hasta: fecha(d, "datos_hasta", donde), moneda: texto(d, "moneda", donde, 60),
     comision_por_lado_pct: numero(d, "comision_por_lado_pct", donde), pdf: textoONulo(d, "pdf", donde),
     avisos: lista(d, "avisos", donde, 60, (x, a) => { exigir(typeof x === "string" && x.length <= 1000, a, "debe ser un texto de hasta 1000 caracteres"); return x; }),
+    ...(d.splits_revisados === true && { splits_revisados: true as const }),
     horizontes: Object.fromEntries(CLAVES.map((k) => [k, horizonte(campo(hs, k, "horizontes"), k, v2)])) as Record<Clave, Horizonte>,
     predicciones: lista(d, "predicciones", donde, 100, (x, a) => {
       const p = objeto(x, a), ticker = texto(p, "ticker", a, 20);
@@ -241,6 +244,12 @@ export function leer(contenido: string): Informe {
   }
   return validar(datos);
 }
+
+/**
+ * Informes hechos con la serie de IOL que no ajustaba el split de YPFD del 03/08/2026. Solo es seguro
+ * hasta el 24/12/2026, el día en que se comprobó: después IOL pudo haberla arreglado.
+ */
+export const ypfdSinCorregir = (i: Informe) => !i.splits_revisados && i.datos_hasta >= "2026-08-03" && Date.parse(i.generado_en) < Date.parse("2026-12-25T00:00:00-03:00") && i.predicciones.some((p) => p.ticker === "YPFD");
 
 /** Plazos que se pudieron medir. Los demás no se muestran en ningún lado. */
 export const plazosMedidos = (i: Informe) => CLAVES.filter((k) => i.horizontes[k].evaluable);

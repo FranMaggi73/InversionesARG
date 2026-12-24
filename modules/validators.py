@@ -16,13 +16,13 @@ class DataValidator:
         self.errors = []
         self.warnings = []
 
-    def validate_companies(self, companies: List[Dict], sin_datos: int = 0) -> bool:
-        """sin_datos: empresas del panel que ya se sacaron de la lista por no tener ni precio ni historia."""
+    def validate_companies(self, companies: List[Dict], excluidas: int = 0) -> bool:
+        """excluidas: empresas del panel que ya se sacaron de la lista por sus datos."""
         logger.info("Validando empresas...")
 
         # Ajustar expectativa si hay exclusiones configuradas
         from config import DataConfig
-        expected_count = 20 - len(DataConfig.EXCLUDED_TICKERS) - sin_datos
+        expected_count = 20 - len(DataConfig.EXCLUDED_TICKERS) - excluidas
         
         if len(companies) != expected_count:
             self.errors.append(
@@ -193,14 +193,14 @@ def validate_all_data(
     companies: List[Dict],
     historical_data: Dict[str, pd.DataFrame],
     macro_snapshot: Dict,
-    sin_datos: int = 0
+    excluidas: int = 0
 ) -> bool:
     logger.info("=" * 60)
     logger.info("VALIDACIÓN DE DATOS")
     logger.info("=" * 60)
 
     validator = DataValidator()
-    validator.validate_companies(companies, sin_datos)
+    validator.validate_companies(companies, excluidas)
     validator.validate_historical_data(historical_data)
     validator.validate_macro_snapshot(macro_snapshot)
 

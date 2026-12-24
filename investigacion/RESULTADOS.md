@@ -17,8 +17,8 @@ acciones van a andar mejor que otras, pero esa ventaja no paga las comisiones. E
   80 % de las veces, que es lo que promete; antes, el 75 %. En 2025-2026 bajó a 78 % y 74 %.
 - El informe muestra su historial: aciertos, error contra decir "no cambia" y cuántas veces el rango contuvo el resultado.
 
-**Lo que no se sabe:** si hay una ventaja chica que estas pruebas no detectan, cómo da con la serie de
-IOL (no se usó) y cuánto cambian los números las empresas que dejaron de cotizar. El rango no protege
+**Lo que no se sabe:** si hay una ventaja chica que estas pruebas no detectan y cuánto cambian los números las
+empresas que dejaron de cotizar. Con los precios de IOL [da lo mismo](#con-los-precios-de-iol-2020-2026). El rango no protege
 de un derrumbe: en 2025-2026 el precio terminó por debajo del mínimo 17 a 22 % de las veces, no el 10 %.
 
 ## Lo medido
@@ -90,6 +90,71 @@ Con 10 años de historia, como en la rama `plazos`, el programa original pudo me
 78 % contra 79 % de decir siempre "sube". El rango anterior contuvo 65 % [54; 76] y el nuevo 79 %
 [70; 87], pero el nuevo es mucho más ancho y su puntaje no es mejor (+9,9 [-94,7; 95,5]).
 
+### Con los precios de IOL (2020-2026)
+
+**La conclusión no cambia.** Se repitió la medición con la serie ajustada de IOL y con data912, en las mismas 16
+empresas y las mismas fechas: 28 trimestres, de 2020-01 a 2026-10. Ninguna fecha es nueva, así que
+esto no es una confirmación independiente. Promedios por fecha; intervalo del 95 % por bloques de dos plazos.
+
+| | IOL, 10 ruedas | data912, 10 ruedas | IOL - data912 | IOL, 21 ruedas | data912, 21 ruedas | IOL - data912 |
+|---|---|---|---|---|---|---|
+| Acertó si subía o bajaba (%) | 50,0 | 49,6 | 0,4 [-0,6; 1,5] | 53,0 | 52,7 | 0,3 [-2,4; 3,9] |
+| Decir siempre "sube" (%) | 56,1 | 56,1 | 0,0 | 58,9 | 58,9 | 0,0 |
+| Diferencia (puntos) | -6,1 [-11,5; -0,9] | -6,5 [-11,9; -1,4] | 0,4 [-0,6; 1,5] | -5,9 [-11,8; -0,6] | -6,2 [-12,9; -0,3] | 0,3 [-2,4; 3,8] |
+| Error medio (puntos) | 10,9 | 11,3 | -0,4 [-0,8; 0,0] | 17,5 | 17,6 | -0,1 [-0,7; 0,4] |
+| Error de decir siempre 0 % | 9,4 | 9,4 | 0,0 | 14,7 | 14,7 | 0,0 |
+| Retorno neto anual contra el panel (log) | -32 [-57; -8] | -32 [-57; -9] | | -32 [-55; -11] | -28 [-52; -8] | |
+| El rango nuevo contuvo (%) | 79,0 [75,7; 82,1] | 79,1 [75,7; 82,2] | -0,1 [-0,3; 0,1] | 77,9 [73,4; 82,3] | 77,8 [73,3; 82,2] | 0,0 [-0,3; 0,2] |
+| Terminó debajo / encima del rango (%) | 10,4 / 10,6 | 10,4 / 10,5 | | 10,9 / 11,2 | 10,9 / 11,3 | |
+| Informes con señal | 0 de 28 | 0 de 28 | | 0 de 28 | 0 de 28 | |
+
+**Lo que mueve los números es el período, no la fuente** (aunque los márgenes se superponen). Ventaja contra decir
+siempre "sube", en puntos:
+
+| | 10 ruedas | 21 ruedas |
+|---|---|---|
+| data912, 2010-2019 | -5,5 [-10,3; -0,8] | -3,2 [-9,7; 2,9] |
+| data912, 2020-2024 | -6,7 [-13,6; -0,1] | -7,5 [-14,0; -2,1] |
+| IOL, 2020-2024 | -7,7 [-14,5; -1,2] | -8,2 [-14,9; -2,3] |
+| IOL, 2025-2026 | -2,0 [-10,1; 5,4] | 0,0 [-12,7; 9,9] |
+
+- En 2025-2026 la diferencia se achica porque el mercado subió menos veces (46 % y 44 %), no porque el modelo
+  acierte más: acertó 44 % en los dos plazos. Con IOL el precio también terminó debajo del rango 17 % y 22 % de las veces.
+- Las diferencias entre fuentes son del tamaño de lo que se mueve el modelo por cualquier cambio mínimo: con las
+  ruedas de IOL que data912 no tiene (0,4 % de las filas), el acierto a 21 ruedas pasa de 53,0 a 51,2 %.
+- El 0,4 de menos error de IOL a 10 ruedas roza el margen, es una de muchas comparaciones y no se repite a 21.
+- Control: rehacer 2010-2024 con data912 dio las mismas cifras publicadas arriba.
+
+**Qué fuente sirve más.** Son casi la misma serie (los retornos a 10 y 21 ruedas tienen correlación de 0,999 y el
+signo difiere en menos del 0,5 % de los casos). Para investigar conviene data912: llega a 2006, tiene las 62 empresas
+y cualquiera puede repetirlo. IOL sirve para cubrir sus huecos. Ninguna se puede usar sin revisar.
+
+| | IOL ajustada | data912 |
+|---|---|---|
+| Splits | **No ajustó el de YPFD (10 a 1, 2026-08-03)**, aunque la serie se llame ajustada | Tampoco |
+| MIRG y COME (splits supuestos) | No vienen en el archivo: siguen sin confirmar | Corregidos por el salto |
+| Dividendos | 21 ajustes de 1 % o más en 10 empresas; 20 son de 2017-2018 y el otro, de TGNO4 en 2019, no se pudo explicar. Después no aparece ninguno | No los descuenta |
+| Ruedas que faltan | 3 (30/6, 7/7 y 14/7 de 2021); YPFD, en cero hasta el 4/7/2017 (129 filas que el programa descarta) | 2025-11-20, y 112 de SUPV |
+| Días malos | 3 fechas sin operaciones con el cierre anterior repetido | 2023-08-03 corrupto, 3 fechas con todos los cierres repetidos y saltos de un día (2020-11-12, 2023-01-19) |
+| Cierres | Difieren más de 0,5 % en 1 a 27 % de las ruedas según la empresa, sobre todo por los dividendos. El retorno diario difiere más de 1 punto en 2,8 % | |
+
+**Lo de YPFD afectaba al programa.** Solo avisaba del salto y entrenaba con una caída falsa de 90 %. En las dos
+corridas alcanzadas (2026-07 y 2026-10), el número de YPFD a 21 ruedas pasó de 1 a 34 % y de 5 a 11 % en promedio,
+y el error medio del panel subió 2,3 puntos, la mitad porque la caída falsa cuenta como resultado. La tabla de arriba usa la serie corregida.
+Desde entonces el programa corrige los splits confirmados y deja afuera a la empresa con un salto sin explicar (`modules/splits.py`).
+
+**6 meses (exploratorio, no prueba nada).** Con diez años recién se puede medir desde 2025-07, y hasta 2026-06 entran
+**1,9 períodos** sin superponerse. Acertó 60 % contra 57 % de "sube", con error de 28,8 contra 23,4 puntos de decir 0 %, y
+el rango contuvo 88 %; con data912, lo mismo. Con dos períodos no se puede calcular un margen: cualquier valor es compatible con el azar.
+
+**Sesgo.** Las 16 empresas son las del panel de hoy, es decir, las que llegaron bien. Frente a las 20 más operadas de
+cada momento rindieron 3 puntos anuales más [-2; 9] y subieron casi las mismas veces (0,2 y 0,5 puntos menos). Infla
+el retorno del panel y no favorece claramente al modelo. Las que dejaron de cotizar faltan en las dos fuentes, así que su efecto no se conoce.
+
+**Pendiente:** comparar la serie ajustada con la sin ajustar de IOL, que no vino en el archivo.
+
+**Idea para probar solo con datos futuros:** el orden entre empresas a 21 ruedas (IC 0,07 [0,02; 0,12] con IOL; 0,05 [0,00; 0,11] con data912). Es la misma pista chica de H2 a H6.
+
 ## Auditoría
 
 | Punto | Qué se encontró |
@@ -155,16 +220,17 @@ python $R/investigacion/senal_en_ruido.py 0/1 100
 
 ### Con los precios de IOL
 
-Todavía no se midió. En «Mi cuenta», después de bajar los precios, «Sumar la historia larga» y «Descargar
-precios» guardan un archivo en la computadora. Con ese archivo **fuera del repositorio**, en la misma carpeta:
+En «Mi cuenta», después de bajar los precios, «Sumar la historia larga» y «Descargar precios» guardan un
+archivo en la computadora. Con ese archivo **fuera del repositorio**, en la misma carpeta:
 
 ```bash
 export PYTHONPATH="$R;$R/investigacion"              # en Linux o Mac, con : en vez de ;
 python $R/investigacion/precios_iol.py precios-iol-2026-12-24.json 4   # 4 procesos
 ```
 
-Compara los cierres con data912 (diferencias, splits, dividendos y huecos) y repite las mediciones del
-programa original, los rangos y "sin señal" en los trimestres que la historia permita. No repite H1 a H6, que
-necesitan las 62 empresas. Las hipótesis y criterios son los mismos, y 2025-2026 cuenta como ya visto.
+Compara los cierres con data912, corrige los splits confirmados y repite las mediciones con las dos fuentes en
+las mismas empresas y fechas. No repite H1 a H6, que necesitan las 62 empresas. Para 6 meses:
+`DIAS=3650` en `programa_original.py` con `datos/iol.parquet`, fechas `2025-01-01 2026-07-01`, y después
+`comparar_fuentes.py 126`.
 
 La fuente puede corregir datos, así que los decimales pueden variar.

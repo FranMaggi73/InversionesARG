@@ -3,7 +3,7 @@ import { banda, boton, h, icono, plegable, selector, tabla, ubicar } from "./dom
 import { fiabilidadInforme, vistaHistorica } from "./fiabilidad.ts";
 import * as f from "./formato.ts";
 import { barras, lineas } from "./grafico.ts";
-import { CLAVES, lectura, nombrePlazo, plazosMedidos, SIN_PLAZOS, type Clave, type Horizonte, type Informe, type Lectura, type Prediccion } from "./informe.ts";
+import { CLAVES, lectura, nombrePlazo, plazosMedidos, SIN_PLAZOS, ypfdSinCorregir, type Clave, type Horizonte, type Informe, type Lectura, type Prediccion } from "./informe.ts";
 
 interface Opciones {
   /** En «Mi cuenta» los nombres llevan un prefijo: la demo sigue en la misma página. */
@@ -169,6 +169,7 @@ export function vistaReal(i: Informe): HTMLElement[] {
     h("p", {}, "Datos del Banco Central. Sus series sí entran en el entrenamiento."),
     i.macro?.variables.length ? datosEconomicos(i.macro.variables.map((v) => ({ nombre: nombreMacro(v.clave), texto: (NOMBRES_MACRO[v.clave]?.[1] ?? f.decimal)(v.valor), fecha: v.fecha })))
       : h("p", {}, "No se pudieron leer: el modelo se entrenó sin ellos.")));
-  return [portada, ...(dias > 7 ? [banda("info", h("p", {}, h("strong", {}, "Informe viejo. "), "Los precios tienen más de una semana."))] : []),
+  return [portada, ...(ypfdSinCorregir(i) ? [banda("mal", h("p", {}, h("strong", {}, "No uses lo que dice de YPFD. "), "IOL no había ajustado su división de acciones 10 a 1 del 03/08/2026 y este informe la tomó como una caída de 90 %. También altera los resultados del modelo. Entrená uno nuevo."))] : []),
+    ...(dias > 7 ? [banda("info", h("p", {}, h("strong", {}, "Informe viejo. "), "Los precios tienen más de una semana."))] : []),
     ...(avisos.length ? [banda("info", h("strong", {}, "Avisos del informe"), h("ul", {}, ...avisos.map((a) => h("li", {}, a))))] : []), fiabilidad, cuerpo, vistaHistorica("mio-")];
 }

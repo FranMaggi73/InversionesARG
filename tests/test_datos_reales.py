@@ -51,7 +51,7 @@ def test_usa_la_serie_sin_ajustar_solo_si_falta_la_otra_y_excluye_igual_que_pred
             {'idVariable': 7, 'detalle': [{'fecha': f'{pd.Timestamp.now():%Y-%m-%d}', 'valor': 23.5}]}]})
 
     antes = data_fetcher.requests
-    empresas, historicos, macro, series, avisos, largas = datos_reales.obtener(d, bcra)
+    empresas, historicos, macro, series, avisos, largas, _ = datos_reales.obtener(d, bcra)
     assert data_fetcher.requests is antes
     assert [e['ticker'] for e in empresas] == TICKERS[4:] and avisos == ['IOL no dio precios históricos de: T01'] and largas == {}
     assert len(historicos['T00']) == 500 and historicos['T00']['date'].is_monotonic_increasing
@@ -110,7 +110,7 @@ def test_en_dias_repetidos_el_programa_y_el_estudio_eligen_la_misma_fila_que_la_
               for n, f in enumerate(pd.bdate_range(end='2026-12-14', periods=300))][::-1]
     d = bajado()
     d['series']['T00/ajustada'] = json.dumps(caso['filas'] + viejas)
-    empresas, historicos, macro, series, _, _ = datos_reales.obtener(d, sin_bcra)
+    empresas, historicos, macro, series, *_ = datos_reales.obtener(d, sin_bcra)
     datos = build_features(empresas, {'T00': historicos['T00']}, macro, series)
     assert {f'{f:%Y-%m-%d}': c for f, c in zip(datos['date'], datos['close']) if f >= pd.Timestamp('2026-12-15')} == caso['cierres_validos']
 

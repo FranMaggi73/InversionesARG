@@ -6,7 +6,7 @@ import * as f from "../src/formato.ts";
 import { enteros, juicioDireccion, juicioRango, type Direccion } from "../src/fiabilidad.ts";
 import { separar } from "../src/grafico.ts";
 import { FECHAS, HISTORICO } from "../src/historico.ts";
-import { CLAVES, enlaceSeguro, HORIZONTES, InformeInvalido, lectura, leer, MAXIMO_BYTES, nombrePlazo, plazosMedidos, validar } from "../src/informe.ts";
+import { CLAVES, enlaceSeguro, HORIZONTES, InformeInvalido, lectura, leer, MAXIMO_BYTES, nombrePlazo, plazosMedidos, validar, ypfdSinCorregir } from "../src/informe.ts";
 
 const json = (ruta: string) => JSON.parse(readFileSync(new URL(ruta, import.meta.url), "utf8"));
 const ejemplo = () => json("../src/ejemplo/resultado.json").informe;
@@ -136,4 +136,11 @@ test("escala: incluye el cero y usa marcas redondas", () => {
 test("formato argentino", () => {
   assert.deepEqual([f.pct(-1.25), f.pct(0.01), f.pct(null), f.pesos(1234.5), f.dia("2026-01-14")], ["−1,3\u00a0%", "0,0\u00a0%", "sin dato", "$\u00a01.234,50", "14/01/2026"]);
   assert.equal(f.fechaHora("2026-01-15T02:30:00Z").replace(/\s/g, " "), "14/01/2026, 23:30");
+});
+
+test("avisa del split de YPFD solo en los informes que seguro lo tienen sin corregir", () => {
+  const con = (cambios: object, ticker = "YPFD") => { const d = ejemplo(); d.predicciones[0].ticker = ticker; return validar({ ...d, datos_hasta: "2026-12-23", generado_en: "2026-12-24T12:00:00-03:00", ...cambios }); };
+  assert.ok(ypfdSinCorregir(con({})));
+  for (const x of [con({ splits_revisados: true }), con({ datos_hasta: "2026-07-31" }), con({ generado_en: "2026-12-26T12:00:00-03:00" }), con({}, "GGAL")]) assert.ok(!ypfdSinCorregir(x));
+  assert.ok(!("splits_revisados" in con({})) && con({ splits_revisados: true }).splits_revisados);
 });

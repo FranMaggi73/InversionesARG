@@ -151,7 +151,7 @@ export class SesionIol {
     } catch (e) {
       this.#exigir();
       if (e instanceof DOMException && e.name === "TimeoutError") throw falla("demora");
-      // fetch() avisa con TypeError tanto un corte como una respuesta que el navegador no deja leer.
+      // El navegador avisa con TypeError tanto un corte como una respuesta que el navegador no deja leer.
       throw e instanceof TypeError || e instanceof DOMException ? falla("sin-red") : comoFalla(e, c);
     }
     this.#exigir();
