@@ -45,3 +45,15 @@ def test_consola_muestra_baseline_y_no_evaluable():
     t = '\n'.join(resumen_metricas(METRICAS))
     for esperado in ['siempre sube 55.0%', 'comprar y mantener +30.0%', 'nominales', 'NO EVALUABLE']:
         assert esperado in t
+
+
+def test_noticias_con_simbolos_o_etiquetas_se_ven_como_texto(tmp_path):
+    malo = 'Sube <b>YPF & "Vaca" <img src="x"/> </font> 3 < 5'
+    noticia = {'fuente': 'x<i>', 'fecha': '2026-01-14', 'titulo': malo, 'url': 'https://example.com'}
+    r = rg.ReportGenerator(str(tmp_path / 'x.pdf'))
+    r.add_news_section({'A': {'cantidad': 1, 'resumen': f'{malo}\notra línea', 'noticias': [noticia]}},
+                       [{'ticker': 'A', 'nombre': 'S&P <Hijos>'}], {})
+    planos = [f.getPlainText() for f in r.story if isinstance(f, rg.Paragraph)]
+    r.build()
+    assert sum(malo in t for t in planos) == 2
+    assert any('S&P <Hijos>' in t for t in planos)

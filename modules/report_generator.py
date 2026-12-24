@@ -395,13 +395,14 @@ class ReportGenerator:
                 color=colors.HexColor('#bdc3c7'), spaceAfter=4
             ))
             self.story.append(Paragraph(
-                f"<b>{ticker}</b> — {nombre} "
+                f"<b>{escape(ticker)}</b> — {escape(nombre)} "
                 f"<font size='8' color='#888888'>({cantidad} noticias encontradas)</font>",
                 self.styles['CustomSubheading']
             ))
 
+            # Los textos de los medios van escapados: Paragraph interpreta etiquetas
             # Resumen generado por Ollama (o fallback)
-            self.story.append(Paragraph(resumen, self.styles['NewsBody']))
+            self.story.append(Paragraph(escape(resumen).replace('\n', '<br/>'), self.styles['NewsBody']))
 
             # Titulares individuales si hay noticias
             if noticias:
@@ -411,7 +412,7 @@ class ReportGenerator:
                     fecha = noticia.get('fecha', '')
                     titulo = noticia.get('titulo', '')
                     self.story.append(Paragraph(
-                        f"<font size='8' color='#555555'>• [{fuente} — {fecha}] {titulo}</font>",
+                        f"<font size='8' color='#555555'>• [{escape(fuente)} — {escape(fecha)}] {escape(titulo)}</font>",
                         self.styles['Disclaimer']
                     ))
 
