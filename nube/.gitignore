@@ -12,3 +12,5 @@ public/motor/
 !motor.json
 !src/ejemplo/resultado.json
 !firestore.indexes.json
+# Precios de data912: se bajan al compilar
+src/copia/

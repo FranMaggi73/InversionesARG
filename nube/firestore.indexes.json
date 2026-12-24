@@ -1,4 +1,0 @@
-{
-  "indexes": [],
-  "fieldOverrides": [{ "collectionGroup": "informes", "fieldPath": "contenido", "indexes": [] }]
-}

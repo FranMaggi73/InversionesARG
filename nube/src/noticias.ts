@@ -1,12 +1,11 @@
 /**
  * Noticias, por medio de rss2json.com: los medios no permiten leer sus RSS desde otra
  * página, y ese servicio externo los convierte. Es la única función que lo usa y solo
- * acepta las direcciones públicas de esta lista: nunca datos del visitante ni de IOL.
+ * acepta las direcciones públicas de esta lista: nunca datos del visitante.
  */
 import EMPRESAS from "../../modules/empresas.json";
 import { boton, esperando, h, plegable } from "./dom.ts";
 import * as f from "./formato.ts";
-import { enlaceSeguro } from "./informe.ts";
 import { bajarJson } from "./red.ts";
 
 // Sin El Cronista: sus términos piden autorización para difundir contenido.
@@ -17,6 +16,16 @@ export const FEEDS = Object.freeze({
 export type Fuente = keyof typeof FEEDS;
 const MAXIMO_POR_FUENTE = 10, UNA_HORA = 3_600_000, CLAVE = "noticias";
 export interface Nota { titulo: string; fuente: string; fecha: string; url: string; empresas: string[] }
+
+/** Solo http y https: nunca javascript:, data: ni direcciones relativas. */
+export function enlaceSeguro(v: string): string | null {
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : null;
+  } catch {
+    return null;
+  }
+}
 
 export function direccion(fuente: Fuente): string {
   if (!Object.hasOwn(FEEDS, fuente)) throw new Error("fuente no permitida");
@@ -102,6 +111,6 @@ export function vistaNoticias(): HTMLElement {
   };
   pedir();
   return h("section", { id: "noticias", "aria-labelledby": "t-noticias" }, h("h2", { id: "t-noticias" }, "Noticias"),
-    h("p", { class: "nota" }, "Son reales y van como contexto: no influyen en las estimaciones."), zona,
+    h("p", { class: "nota" }, "De diarios argentinos. No cambian ninguna cuenta de esta página."), zona,
     plegable("De dónde salen", h("p", {}, "Son los RSS de Ámbito y La Nación. Llegan por un servicio externo, rss2json.com, que ve tu dirección IP como cualquier página que visitás. Se piden una vez y se guardan una hora en tu navegador.")));
 }
