@@ -14,6 +14,7 @@ import { HISTORICO } from "./historico.ts";
 import { seccionIdeas } from "./ideas.ts";
 import { vistaNoticias } from "./noticias.ts";
 import { seccionRiesgo } from "./riesgo.ts";
+import { copiaVieja, pedirUltimos, ultimosGuardados, type Ultimos } from "./ultimos.ts";
 
 // ---------- Tema ----------
 const oscuro = () => (document.documentElement.dataset.tema ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "oscuro" : "claro")) === "oscuro";
@@ -47,6 +48,7 @@ const DEMORA_MS = 400, INICIAL = "GGAL";
 function armar(copia: Copia) {
   const disponibles = EMPRESAS.filter((e) => copia.series[e.ticker]), cuantiles = new Map<number, Cuantiles>(HISTORICO.map((m) => [m.ruedas, calibrar(copia.series, m.ruedas, sumarDias(copia.hasta, 1))]));
   let ticker = copia.series[INICIAL] ? INICIAL : disponibles[0]!.ticker, monto = f.MONTO_INICIAL, medicion = HISTORICO[1], precios: Precios = alInstante(copia, ticker);
+  let ultimos: Ultimos | null = ultimosGuardados(copia), motivo: string | undefined;
   let corte = new AbortController(), reloj: ReturnType<typeof setTimeout> | undefined;
   /** Lo que ya se pidió en esta visita, para no insistirle a data912. */
   const pedidos = new Map<string, Precios>();
@@ -60,14 +62,24 @@ function armar(copia: Copia) {
   const estado = h("p", { class: "nota estado", role: "status" });
   const secciones = [seccionRiesgo(formulario, estado), seccionCaida(), seccionEsperar(), seccionIdeas()];
 
+  const contexto = (): Contexto => ({ empresa: empresa(ticker), monto, medicion, cuantiles: cuantiles.get(medicion.ruedas)!, precios, copia, ultimos, ...(motivo && { motivo }) });
   function pintar() {
-    const c: Contexto = { empresa: empresa(ticker), monto, medicion, cuantiles: cuantiles.get(medicion.ruedas)!, precios, copia };
+    const c = contexto();
     for (const s of secciones) s.pintar(c);
+  }
+  /** Una vez por visita, y solo si la copia ya tiene un día: el último precio de todas. */
+  function traerUltimos() {
+    if (ultimos || !copiaVieja(copia)) return;
+    void pedirUltimos(copia).then((r) => {
+      if ("motivo" in r) motivo = r.motivo;
+      else { ultimos = r; motivo = undefined; }
+      secciones[2]!.pintar(contexto());
+    });
   }
   function decirEstado(buscando: boolean) {
     const al = f.dia(precios.serie.fechas.at(-1)!), dias = f.diasDesde(precios.serie.fechas.at(-1)!), nombre = empresa(ticker).nombre;
     estado.replaceChildren(`Precios de ${nombre} al ${al}, de data912.com, que no es una fuente oficial.`,
-      ...(buscando ? [" Buscando si hay más nuevos…"] : precios.motivo ? [h("strong", {}, ` No pudimos traer los más nuevos: data912 ${precios.motivo}. Esta es la copia que guarda la página. `), boton("Probar de nuevo", () => { pedidos.delete(ticker); traer(0); }, "enlace")] : []),
+      ...(buscando ? [" Buscando si hay más nuevos…"] : precios.motivo ? [h("strong", {}, ` No pudimos traer los más nuevos: data912 ${precios.motivo}. Esta es la copia que guarda la página. `), boton("Probar de nuevo", () => { pedidos.delete(ticker); traer(0); traerUltimos(); }, "enlace")] : []),
       !buscando && dias > 7 ? ` Ojo: tienen ${dias} días.` : "");
   }
   /** Muestra ya lo que hay y, si hace falta, pide solo la empresa elegida. */
@@ -104,6 +116,7 @@ function armar(copia: Copia) {
 
   $("principal").replaceChildren(...secciones.slice(0, 3).map((s) => s.nodo), seccionAdivinar(), secciones[3]!.nodo);
   traer(0);
+  traerUltimos();
 }
 
 function empezar() {

@@ -24,6 +24,8 @@ export const mes = (iso: string) => `${nombreMes(Number(iso.slice(5, 7)))} de ${
 /** "2026-01-14" → "14/01/2026", sin pasar por zonas horarias. */
 export const dia = (iso: string) => iso.split("-").reverse().join("/");
 export const fechaHora = (iso: string) => fFecha.format(Date.parse(iso));
+/** "24/12/2026 a las 17:59", en hora argentina. */
+export const momento = (hora: number) => fFecha.format(hora).replace(", ", " a las ");
 
 /** Tiempo entre dos fechas, como se dice hablando: "3 años y 5 meses". */
 export function lapso(desde: string, hasta: string): string {
@@ -32,8 +34,10 @@ export function lapso(desde: string, hasta: string): string {
   if (meses < 1) { const d = Math.round((Date.parse(hasta) - Date.parse(desde)) / 86_400_000); return `${d} ${d === 1 ? "día" : "días"}`; }
   return [anios && `${anios} ${anios === 1 ? "año" : "años"}`, resto && `${resto} ${resto === 1 ? "mes" : "meses"}`].filter(Boolean).join(" y ");
 }
+/** El día de hoy en la Argentina, AAAA-MM-DD. */
+export const hoyAca = (ahora = Date.now()) => fDia.format(ahora);
 /** Días de calendario (hora argentina) entre una fecha AAAA-MM-DD y ahora. */
-export const diasDesde = (iso: string, ahora = Date.now()) => Math.max(0, Math.round((Date.parse(fDia.format(ahora)) - Date.parse(iso)) / 86_400_000));
+export const diasDesde = (iso: string, ahora = Date.now()) => Math.max(0, Math.round((Date.parse(hoyAca(ahora)) - Date.parse(iso)) / 86_400_000));
 
 export const MONTO_INICIAL = 100_000, MONTO_MAXIMO = 1_000_000_000, MONTO_MINIMO = 100;
 /** Lee "100.000", "$ 100000" o "100000,50". null si no hay un número. */

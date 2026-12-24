@@ -1,12 +1,14 @@
-/** De dónde sale cada precio: la copia que viene con la página y, si ya pasó un día, data912 para la empresa elegida. */
+/** De dónde sale cada precio: la copia que viene con la página y, si ya pasó un día, data912 para la empresa elegida. El último precio de las demás está en ultimos.ts. */
 import { BCRA, CER, DOLAR } from "./bcra.ts";
 import { decodificar, fechasDe, type Codigo } from "./codigo.ts";
 import { lugar, sumarDias } from "./cuentas.ts";
+import { hoyAca } from "./formato.ts";
 import { aSerie, direccion, interpretar, MAXIMO, revisar } from "./data912.ts";
 import { bajarJson } from "./red.ts";
 import type { Serie, Series } from "./splits.ts";
 
-const UN_DIA = 86_400_000;
+export const UN_DIA = 86_400_000;
+export interface Banco { cer: Serie; dolar: Serie }
 export interface Copia { bajada: number; series: Series; cer: Serie; dolar: Serie; hasta: string }
 /** `alDia` es falso si hubo que quedarse con la copia; `motivo` dice por qué. */
 export interface Precios { serie: Serie; cer: Serie; dolar: Serie; alDia: boolean; motivo?: string }
@@ -39,18 +41,35 @@ export function interpretarBcra(v: any, id: number, base: Serie): Serie {
   return { fechas: [...base.fechas, ...nuevas.map((x: any) => x.fecha)], cierres: [...base.cierres, ...nuevas.map((x: any) => x.valor)] };
 }
 
-interface Guardado { hora: number; copia: number; precio: Serie; cer: Serie; dolar: Serie }
+/** Lo que se está pidiendo o ya llegó en esta visita: la lista y la empresa elegida lo comparten. */
+const enCurso = new WeakMap<Copia, { dia: string; pedido: Promise<Banco> }>();
+/** Inflación y dólar hasta hoy, un pedido por serie. Si una falla queda la de la copia, y se puede volver a pedir. */
+export function bajarBanco(c: Copia): Promise<Banco> {
+  const dia = hoyAca(), previo = enCurso.get(c);
+  if (previo?.dia === dia) return previo.pedido;
+  const una = (id: number, base: Serie) => bajarJson(`${BCRA}/${id}?desde=${sumarDias(c.hasta, 1)}&hasta=${dia}&limit=3000`, MAXIMO).then((v) => interpretarBcra(v, id, base)).catch(() => { enCurso.delete(c); return base; });
+  const pedido = Promise.all([una(CER, c.cer), una(DOLAR, c.dolar)]).then(([cer, dolar]) => ({ cer, dolar }));
+  enCurso.set(c, { dia, pedido });
+  return pedido;
+}
+
+/** Lo guardado con la lista también le sirve a la empresa elegida. */
+export function compartirBanco(c: Copia, b: Banco) { if (!enCurso.has(c)) enCurso.set(c, { dia: hoyAca(), pedido: Promise.resolve(b) }); }
+
+interface Guardado extends Banco { hora: number; copia: number; precio: Serie }
 const clave = (t: string) => `precios:${t}`;
-const cola = (s: Serie, desde: string): Serie => { const i = lugar(s.fechas, desde); return { fechas: s.fechas.slice(i), cierres: s.cierres.slice(i) }; };
+export const cola = (s: Serie, desde: string): Serie => { const i = lugar(s.fechas, desde); return { fechas: s.fechas.slice(i), cierres: s.cierres.slice(i) }; };
+/** Suma a la copia una cola guardada en el navegador, si está sana. */
+function juntar(c: Copia, base: Serie, x: Serie): Serie {
+  if (x.fechas.length !== x.cierres.length || !x.cierres.every((n) => n > 0) || x.fechas.some((f) => typeof f !== "string" || f <= c.hasta)) throw new Error("guardado roto");
+  return { fechas: [...base.fechas, ...x.fechas], cierres: [...base.cierres, ...x.cierres] };
+}
+export const banco = (c: Copia, g: Banco): Banco => ({ cer: juntar(c, c.cer, g.cer), dolar: juntar(c, c.dolar, g.dolar) });
 function guardado(t: string, c: Copia): Precios | null {
   try {
     const g: Guardado = JSON.parse(localStorage.getItem(clave(t)) ?? "null"), edad = Date.now() - g.hora;
     if (!(edad >= 0 && edad < UN_DIA) || g.copia !== c.bajada) return null;
-    const juntar = (base: Serie, x: Serie) => {
-      if (x.fechas.length !== x.cierres.length || !x.cierres.every((n) => n > 0) || x.fechas.some((f) => typeof f !== "string" || f <= c.hasta)) throw new Error();
-      return { fechas: [...base.fechas, ...x.fechas], cierres: [...base.cierres, ...x.cierres] };
-    };
-    return { serie: juntar(c.series[t]!, g.precio), cer: juntar(c.cer, g.cer), dolar: juntar(c.dolar, g.dolar), alDia: true };
+    return { serie: juntar(c, c.series[t]!, g.precio), ...banco(c, g), alDia: true };
   } catch {
     return null;
   }
@@ -63,20 +82,23 @@ export function alInstante(c: Copia, t: string): Precios & { falta: boolean } {
   return { ...(g ?? { ...deLaCopia(c, t), alDia: fresca }), falta: !g && !fresca };
 }
 
+/** Por qué no sirvió un pedido a data912, para completar «data912 …». */
+export function motivoDe(e: unknown): string {
+  const m = e instanceof Error ? e.message : "";
+  return e instanceof DOMException && e.name === "TimeoutError" ? "tardó demasiado" : /^HTTP|fetch|network|load/i.test(m) ? "no contestó" : e instanceof SyntaxError ? "contestó algo que no se entiende" : m || "no contestó";
+}
+
 /** Pide a data912 solo esta empresa. Nunca falla: si algo no sirve, devuelve la copia y el motivo. */
 export async function pedir(c: Copia, t: string, cortar: AbortSignal): Promise<Precios> {
   try {
-    const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
-    const nueva = revisar(t, aSerie(interpretar(await bajarJson(direccion(t), MAXIMO, cortar), hoy)), c.series);
+    const nueva = revisar(t, aSerie(interpretar(await bajarJson(direccion(t), MAXIMO, cortar), hoyAca())), c.series);
     const serie = sumarCola(c.series[t]!, nueva);
     // Sin inflación o dólar nuevos, la comparación llega hasta donde llega la copia
-    const banco = (id: number, base: Serie) => bajarJson(`${BCRA}/${id}?desde=${sumarDias(c.hasta, 1)}&hasta=${hoy}&limit=3000`, MAXIMO, cortar).then((v) => interpretarBcra(v, id, base)).catch(() => base);
-    const [cer, dolar] = serie.fechas.at(-1)! > c.hasta ? await Promise.all([banco(CER, c.cer), banco(DOLAR, c.dolar)]) : [c.cer, c.dolar];
+    const { cer, dolar } = serie.fechas.at(-1)! > c.hasta ? await bajarBanco(c) : c;
     const desde = sumarDias(c.hasta, 1);
     try { localStorage.setItem(clave(t), JSON.stringify({ hora: Date.now(), copia: c.bajada, precio: cola(serie, desde), cer: cola(cer, desde), dolar: cola(dolar, desde) } satisfies Guardado)); } catch { /* sin almacenamiento se vuelve a pedir */ }
     return { serie, cer, dolar, alDia: true };
   } catch (e) {
-    const m = e instanceof Error ? e.message : "";
-    return { ...deLaCopia(c, t), alDia: false, motivo: e instanceof DOMException && e.name === "TimeoutError" ? "tardó demasiado" : /^HTTP|fetch|network|load/i.test(m) ? "no contestó" : e instanceof SyntaxError ? "contestó algo que no se entiende" : m || "no contestó" };
+    return { ...deLaCopia(c, t), alDia: false, motivo: motivoDe(e) };
   }
 }

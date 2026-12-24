@@ -13,9 +13,10 @@ export const CONFIRMADOS: readonly Split[] = [
   { ticker: "BYMA", fecha: "2025-05-26", proporcion: 2, fuente: "https://www.byma.com.ar/newsroom/byma-anuncia-pago-en-acciones" },
   { ticker: "COME", fecha: "2025-08-13", proporcion: 2.2443, fuente: "https://scp.com.ar/pdf/HR%20-%20AGO%20-%20Dividendos%20en%20Efectivo%20y%20en%20Acciones..pdf" },
 ];
-const SALTO = Math.log(1.5), MINIMO_OTRAS = 3;
+export const SALTO = Math.log(1.5);
+const MINIMO_OTRAS = 3;
 
-const mediana = (v: number[]) => {
+export const mediana = (v: number[]) => {
   const o = [...v].sort((a, b) => a - b), m = o.length >> 1;
   return o.length % 2 ? o[m]! : (o[m - 1]! + o[m]!) / 2;
 };

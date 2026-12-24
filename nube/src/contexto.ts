@@ -3,7 +3,9 @@ import type { Copia, Precios } from "./copia.ts";
 import type { Cuantiles } from "./cuentas.ts";
 import type { Empresa } from "./empresas.ts";
 import type { Medicion } from "./historico.ts";
+import type { Ultimos } from "./ultimos.ts";
 
 export const FUENTE = "https://data912.com";
-export interface Contexto { empresa: Empresa; monto: number; medicion: Medicion; cuantiles: Cuantiles; precios: Precios; copia: Copia }
+/** `ultimos` es null mientras no haya precios más nuevos que la copia; si falló, `motivo` dice por qué. */
+export interface Contexto { empresa: Empresa; monto: number; medicion: Medicion; cuantiles: Cuantiles; precios: Precios; copia: Copia; ultimos: Ultimos | null; motivo?: string }
 export interface Seccion { nodo: HTMLElement; pintar: (c: Contexto) => void }

@@ -134,6 +134,94 @@ test("si falla solo el Banco Central, los precios igual se actualizan", async ()
   assert.deepEqual([p.alDia, p.serie.fechas.at(-1), p.cer.fechas.at(-1)], [true, "2026-12-23", "2026-12-18"]);
 });
 
+// ---------- El último precio de todas ----------
+const { conUltimo, pedirUltimos, revisarUltimos, ultimosGuardados } = await import("../src/ultimos.ts");
+const { CONFIRMADOS } = await import("../src/splits.ts");
+const { hoyAca } = await import("../src/formato.ts");
+const ultimo = (c: Copia, t: string) => c.series[t]!.cierres.at(-1)!;
+const vivo = (c: Copia, cambios: Record<string, unknown> = {}) => Object.keys(c.series).map((symbol) => ({ symbol, v: 0, c: symbol in cambios ? cambios[symbol] : ultimo(c, symbol) * 1.02 }));
+const plano = { fechas: ["2006-01-01"], cierres: [1] };
+
+test("precio faltante, cero, negativo, en texto o repetido: esa empresa sigue con la copia", () => {
+  const c = copiaDe(30);
+  for (const malo of [undefined, null, 0, -5, "5605", NaN, Infinity]) {
+    const r = revisarUltimos(vivo(c, { GGAL: malo }), c, plano, HOY);
+    assert.deepEqual(r.afuera, { GGAL: "sin precio" }, String(malo));
+    assert.deepEqual(Object.keys(r.precios).sort(), ["ALUA", "BBAR", "CEPU", "YPFD"]);
+    assert.ok(Math.abs(r.precios.ALUA! / ultimo(c, "ALUA") - 1.02) < 1e-9);
+  }
+  assert.deepEqual(revisarUltimos(vivo(c).filter((x) => x.symbol !== "GGAL"), c, plano, HOY).afuera, { GGAL: "sin precio" });
+  assert.deepEqual(revisarUltimos([...vivo(c), { symbol: "GGAL", c: 1 }], c, plano, HOY).afuera, { GGAL: "sin precio" });
+  assert.deepEqual(revisarUltimos(vivo(c), c, plano, HOY).afuera, {}, "volumen en cero antes de abrir: el precio es el último que hubo");
+});
+
+test("un salto propio no se adivina; uno de todo el mercado es inflación o una caída general", () => {
+  const c = copiaDe(30);
+  for (const k of [0.1, 0.5, 2, 10]) assert.deepEqual(revisarUltimos(vivo(c, { GGAL: ultimo(c, "GGAL") * k }), c, plano, HOY).afuera, { GGAL: "salto" }, `por ${k}`);
+  const todas = (k: number) => vivo(c, Object.fromEntries(Object.keys(c.series).map((t) => [t, ultimo(c, t) * k])));
+  for (const k of [0.5, 2]) assert.deepEqual(revisarUltimos(todas(k), c, plano, HOY).afuera, {});
+  for (const k of [0.01, 10]) assert.throws(() => revisarUltimos(todas(k), c, plano, HOY), /no se parecen/);
+  for (const v of [null, {}, "x", { error: 1 }]) assert.throws(() => revisarUltimos(v, c, plano, HOY), /desconocida/);
+  assert.throws(() => revisarUltimos([], c, plano, HOY), /muy pocos/);
+});
+
+test("un split confirmado después de la copia se corrige; antes de su fecha o con dos explicaciones, no", () => {
+  const base = copiaDe(30), split = CONFIRMADOS.find((s) => s.ticker === "YPFD")!;
+  // La misma copia, pero terminada antes del split
+  const n = base.series.YPFD!.fechas.findIndex((d) => d >= split.fecha), series = Object.fromEntries(Object.entries(base.series).map(([t, s]) => [t, { fechas: s.fechas.slice(0, n), cierres: s.cierres.slice(0, n) }]));
+  const c: Copia = { ...base, series, hasta: series.YPFD!.fechas.at(-1)! }, v = (k: number) => vivo(c, { YPFD: ultimo(c, "YPFD") * k });
+  const r = revisarUltimos(v(0.102), c, plano, HOY);
+  assert.deepEqual(r.afuera, {});
+  assert.ok(Math.abs(r.precios.YPFD! / ultimo(c, "YPFD") - 1.02) < 1e-9, "en la escala de la copia");
+  assert.deepEqual(revisarUltimos(v(0.102), c, plano, c.hasta).afuera, { YPFD: "salto" }, "todavía no había pasado");
+  assert.ok(Math.abs(revisarUltimos(v(1.02), c, plano, HOY).precios.YPFD! / ultimo(c, "YPFD") - 1.02) < 1e-9, "el día del split, antes de abrir");
+  assert.deepEqual(revisarUltimos(v(0.4), c, plano, HOY).afuera, { YPFD: "salto" });
+  // Un 2 a 1 con una baja de 30 %: puede ser cualquiera de las dos cosas
+  const byma: Copia = { ...c, series: { ...series, BYMA: series.YPFD! }, hasta: "2025-05-20" };
+  assert.deepEqual(revisarUltimos(vivo(byma, { BYMA: ultimo(byma, "BYMA") * 0.72 }), byma, plano, HOY).afuera, { BYMA: "salto" });
+});
+
+const conBanco = (lista: () => Response | Promise<Response>, dia = hoyAca()) => red((u) => (u.includes("data912") ? lista() : Response.json({ results: [{ idVariable: u.includes("/30?") ? 30 : 4, detalle: [{ fecha: dia, valor: u.includes("/30?") ? 410 : 1020 }] }] })));
+
+test("la lista se pide una vez, comparte el Banco Central con la empresa elegida y dura una hora", async () => {
+  const c = copiaDe(30);
+  conBanco(() => Response.json(vivo(c)));
+  const u = await pedirUltimos(c);
+  assert.ok("precios" in u);
+  assert.deepEqual([u.dia, u.cer.cierres.at(-1), u.dolar.cierres.at(-1)], [hoyAca(), 410, 1020]);
+  assert.deepEqual(ultimosGuardados(c), u);
+  conBanco(() => Response.json(filas(precios(4, 303))));
+  const elegida = await pedir(c, "GGAL", nunca);
+  assert.deepEqual([elegida.alDia, elegida.cer.cierres.at(-1)], [true, 410]);
+  assert.deepEqual(pedidos.map((x) => x.split("?")[0]!.split("/").at(-1)).sort(), ["30", "4", "GGAL", "arg_stocks"], "un pedido por serie");
+  assert.equal(ultimosGuardados(copiaDe(31)), null, "no se mezcla con otra copia");
+  const sano = guardado.ultimos!;
+  for (const roto of ["{", "null", sano.replace(/"hora":\d+/, `"hora":${Date.now() - 3_600_001}`), sano.replace(/"GGAL":[\d.]+/, '"GGAL":"9"'), sano.replace(/"GGAL":[\d.]+/, '"OTRA":9')]) { guardado.ultimos = roto; assert.equal(ultimosGuardados(c), null); }
+});
+
+test("lista caída, lenta o rara, o sin inflación reciente: no se usa nada y se dice por qué", async () => {
+  const casos: [(c: Copia) => void, RegExp][] = [
+    [() => conBanco(() => new Response("", { status: 503 })), /^data912 no contestó$/], [() => conBanco(() => { throw new DOMException("x", "TimeoutError"); }), /^data912 tardó demasiado$/],
+    [() => conBanco(() => new Response("<html>")), /no se entiende/], [() => conBanco(() => Response.json([])), /muy pocos/], [() => conBanco(() => new Response(" ".repeat(200_001))), /demasiado grande/],
+    [(c) => red((u) => (u.includes("bcra") ? new Response("", { status: 500 }) : Response.json(vivo(c)))), /^el Banco Central/], [() => conBanco(() => Response.json([]), sumarDias(hoyAca(), -30)), /^el Banco Central/],
+  ];
+  for (const [preparar, motivo] of casos) {
+    // Una copia de hace meses, para que el Banco Central viejo se note
+    const c = copiaDe(30 * 24), viejo: Copia = { ...c, hasta: "2026-10-01", series: c.series, cer: { fechas: ["2026-10-01"], cierres: [400] }, dolar: { fechas: ["2026-10-01"], cierres: [1000] } };
+    preparar(viejo);
+    const u = await pedirUltimos(viejo);
+    assert.ok("motivo" in u && motivo.test(u.motivo), JSON.stringify(u).slice(0, 200));
+  }
+  assert.deepEqual(guardado, {}, "una falla no se guarda");
+});
+
+test("el último precio reemplaza al del mismo día y no toca la serie", () => {
+  const s = { fechas: ["2026-12-22", "2026-12-23"], cierres: [10, 20] };
+  assert.deepEqual(conUltimo(s, "2026-12-24", 30), { fechas: [...s.fechas, "2026-12-24"], cierres: [10, 20, 30] });
+  assert.deepEqual(conUltimo(s, "2026-12-23", 30).cierres, [10, 30]);
+  assert.deepEqual(s.cierres, [10, 20]);
+});
+
 test("una copia rota no se usa", () => {
   for (const v of [null, {}, { version: 2 }, { version: 1, bajada: "x", dias: [] }, { version: 1, bajada: "2026-01-01", inicio: "2026-01-01", dias: [0, 1], cer: [1], dolar: [1], precios: {} }]) assert.throws(() => leerCopia(v));
   assert.equal(aSerie(filas(precios(1))).cierres.length, 300);

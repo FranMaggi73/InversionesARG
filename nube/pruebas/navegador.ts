@@ -27,13 +27,20 @@ const RSS = { status: "ok", items: [{ title: "<img src=x onerror=\"window.pwned=
   { title: "Peligrosa", link: "javascript:window.pwned=1", pubDate: "2026-01-15 12:00:00" }, ...Array.from({ length: 5 }, (_, i) => ({ title: `Nota ${i}`, link: `https://example.com/${i}`, pubDate: `2026-01-15 0${i}:00:00`, description: "" }))] };
 
 type Data912 = "bien" | "caido" | "lento" | "roto" | "salto";
-interface Opciones extends BrowserContextOptions { data912?: Data912; sinRed?: boolean; /** Horas de la copia. */ horas?: number; cambiar?: (c: any) => void; hash?: string }
+/** `raro`: YPF no viene, Edenor en cero, Aluar en texto y Galicia dividida por diez. */
+type Vivo = "bien" | "caido" | "lento" | "roto" | "raro";
+interface Opciones extends BrowserContextOptions { data912?: Data912; /** La lista de últimos precios; si no se dice, igual que la historia. */ vivo?: Vivo; sinRed?: boolean; /** Horas de la copia. */ horas?: number; cambiar?: (c: any) => void; hash?: string }
 /** Tres ruedas más que la copia, en precios de la fuente. */
 function respuesta(t: string, modo: Data912) {
   const s = series[t]!, u = s.cierres.at(-1)!, nuevas = [1, 2, 3].map((i) => ({ date: sumarDias(HASTA, i), c: u * (modo === "salto" ? 0.2 : 1 + i / 100) }));
   return [...s.fechas.map((date, i) => ({ date, c: s.cierres[i]! })), ...nuevas].map((x) => ({ ...x, o: x.c, h: x.c, l: x.c, v: 1 }));
 }
-async function abrir({ data912 = "bien", sinRed, horas = 1, cambiar, hash = "", ...contexto }: Opciones = {}) {
+/** Todas subieron 4 % desde la copia. */
+const lista = (modo: Vivo) => Object.entries(series).filter(([t]) => modo !== "raro" || t !== "YPFD").map(([symbol, s]) => {
+  const c = s.cierres.at(-1)! * 1.04;
+  return { symbol, v: 0, pct_change: 0, c: modo !== "raro" ? c : symbol === "EDN" ? 0 : symbol === "ALUA" ? String(c) : symbol === "GGAL" ? c / 10 : c };
+});
+async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : data912, sinRed, horas = 1, cambiar, hash = "", ...contexto }: Opciones = {}) {
   const c = await navegador.newContext({ locale: "es-AR", viewport: { width: 1280, height: 900 }, ...contexto }), p = await c.newPage(), errores: string[] = [], pedidos: string[] = [];
   p.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") errores.push(m.text()); });
   p.on("pageerror", (e) => errores.push(String(e)));
@@ -52,10 +59,12 @@ async function abrir({ data912 = "bien", sinRed, horas = 1, cambiar, hash = "", 
       const id = Number(/monetarias\/(\d+)/.exec(u)?.[1]);
       return r.fulfill({ json: id ? { results: [{ idVariable: id, detalle: [1, 2, 3].map((i) => ({ fecha: sumarDias(HASTA, i), valor: (id === 30 ? cer : dolar).cierres.at(-1)! })) }] } : BCRA, headers: permitir });
     }
-    if (!u.startsWith("https://data912.com/historical/stocks/")) return r.abort();
-    if (data912 === "caido") return r.fulfill({ status: 503, body: "", headers: permitir });
-    if (data912 === "lento") return; // no contesta nunca
-    if (data912 === "roto") return r.fulfill({ body: "<html>mantenimiento</html>", headers: permitir });
+    const esLista = u === "https://data912.com/live/arg_stocks", modo = esLista ? vivo : data912;
+    if (!esLista && !u.startsWith("https://data912.com/historical/stocks/")) return r.abort();
+    if (modo === "caido") return r.fulfill({ status: 503, body: "", headers: permitir });
+    if (modo === "lento") return; // no contesta nunca
+    if (modo === "roto") return r.fulfill({ body: "<html>mantenimiento</html>", headers: permitir });
+    if (esLista) return r.fulfill({ json: lista(vivo), headers: permitir });
     return r.fulfill({ json: respuesta(u.split("/").at(-1)!, data912), headers: permitir });
   });
   await p.goto(URL_BASE + hash);
@@ -179,7 +188,7 @@ const pruebas: Record<string, () => Promise<void>> = {
     await c.close();
   },
   async "copia vieja: pide solo la empresa elegida, una vez, y la guarda un día"() {
-    const { c, p, pedidos, errores } = await abrir({ horas: 24 * 20 }), a912 = () => pedidos.filter((u) => u.includes("data912")).map((u) => u.split("/").at(-1));
+    const { c, p, pedidos, errores } = await abrir({ horas: 24 * 20 }), a912 = () => pedidos.filter((u) => u.includes("data912.com/historical")).map((u) => u.split("/").at(-1));
     const nueva = f.dia(sumarDias(HASTA, 3));
     await p.getByText(`Precios de Galicia al ${nueva}`).waitFor();
     assert.deepEqual(a912(), ["GGAL"]);
@@ -194,6 +203,54 @@ const pruebas: Record<string, () => Promise<void>> = {
     assert.deepEqual([a912(), errores], [["GGAL", "YPFD"], []]);
     await c.close();
   },
+  async "al entrar con copia vieja, la lista entera usa el último precio, con un pedido por hora"() {
+    for (const [nombre, width, height] of [["computadora", 1280, 900], ["telefono", 390, 844]] as const) {
+      const { c, p, pedidos, errores } = await abrir({ horas: 24 * 20, viewport: { width, height } }), vivos = () => pedidos.filter((u) => u.includes("/live/")).length, series30 = () => pedidos.filter((u) => /monetarias\/\d/.test(u)).length;
+      await p.locator("#esperar .nota", { hasText: "último precio que informaba data912" }).first().waitFor();
+      await p.getByText(`Precios de Galicia al ${f.dia(sumarDias(HASTA, 3))}`).waitFor();
+      const desde = `${await p.inputValue("#desde-anio")}-${await p.inputValue("#desde-mes")}-01`, hoy = sumarDias(HASTA, 4), nota = await texto(p, "#esperar > .nota");
+      assert.ok(nota.includes(`el ${f.dia(hoy)} a las 12:00, que puede ser de ese día o del último día de bolsa.`), nota);
+      assert.doesNotMatch(nota, /Las otras empresas|Con un precio anterior|No pudimos/);
+      const valores = Object.fromEntries(await p.locator("#esperar .todas li").evaluateAll((l) => l.map((x) => [x.querySelector(".quien")!.textContent, x.querySelector("b")!.textContent])));
+      for (const { ticker, nombre: quien } of EMPRESAS) {
+        const e = esperar(series[ticker]!, cer, dolar, desde, HASTA);
+        if (e && series[ticker]!.fechas[0]!.slice(0, 7) <= desde.slice(0, 7)) assert.equal(n(valores[quien] ?? "falta"), n(f.plata(100_000 * 1.04 * e.accion / e.inflacion)), quien);
+      }
+      assert.ok((await texto(p, "#esperar .bajada")).includes(`serían ${n(valores.Galicia!)}`), "la elegida dice lo mismo arriba y en la lista");
+      await sinDesborde(p);
+      await captura(p, `${nombre}-lista-al-dia`);
+      await p.selectOption("#empresa", "YPFD");
+      await p.getByText(`Precios de YPF al ${f.dia(sumarDias(HASTA, 3))}`).waitFor();
+      assert.deepEqual([vivos(), series30()], [1, 2]);
+      await p.reload();
+      await p.locator("#esperar > .nota", { hasText: "último precio" }).waitFor();
+      await p.selectOption("#empresa", "PAMP");
+      await p.getByText(`Precios de Pampa Energía al ${f.dia(sumarDias(HASTA, 3))}`).waitFor();
+      assert.deepEqual([vivos(), series30(), errores], [1, 2, []]);
+      await c.close();
+    }
+  },
+  async "la lista trae precios raros: esas empresas siguen con el anterior y se avisa"() {
+    const { c, p } = await abrir({ horas: 24 * 20, vivo: "raro", viewport: { width: 390, height: 844 } });
+    await p.getByText(`Precios de Galicia al ${f.dia(sumarDias(HASTA, 3))}`).waitFor();
+    await p.locator("#esperar > .nota", { hasText: "Con un precio anterior" }).waitFor();
+    const nota = await texto(p, "#esperar > .nota");
+    for (const [t, dia] of [["YPFD", HASTA], ["EDN", HASTA], ["ALUA", HASTA], ["GGAL", sumarDias(HASTA, 3)]] as const) assert.ok(nota.includes(`${EMPRESAS.find((e) => e.ticker === t)!.nombre} (${f.dia(dia)})`), `${t}: ${nota}`);
+    assert.match(nota, /el nuevo no llegó bien.*no sabemos por qué/);
+    await sinDesborde(p);
+    await captura(p, "telefono-lista-rara");
+    await c.close();
+  },
+  async "si solo falla la lista, queda la copia con su fecha; lento, la página se usa igual"() {
+    await Promise.all((["caido", "roto", "lento"] as const).map(async (vivo) => {
+      const { c, p } = await abrir({ horas: 24 * 20, vivo });
+      await p.getByText(`Precios de Galicia al ${f.dia(sumarDias(HASTA, 3))}`).waitFor();
+      assert.match(await texto(p, "#esperar > .nota"), new RegExp(`Las otras empresas, con precios al ${f.dia(HASTA)}`));
+      const dice = { caido: "data912 no contestó", roto: "data912 contestó algo que no se entiende", lento: "data912 tardó demasiado" }[vivo];
+      await p.locator("#esperar > .nota", { hasText: `No pudimos traer los últimos precios de todas: ${dice}.` }).waitFor({ timeout: 15_000 });
+      await c.close();
+    }));
+  },
   async "data912 caído, roto o con un salto raro: queda la copia, con su fecha y el motivo"() {
     await Promise.all((["caido", "roto", "salto"] as const).map(async (data912) => {
       const { c, p, pedidos } = await abrir({ data912, horas: 30 }), estado = p.locator("#riesgo .estado");
@@ -203,7 +260,7 @@ const pruebas: Record<string, () => Promise<void>> = {
       if (data912 === "caido") await captura(p, "computadora-data912-caido", false);
       await p.getByRole("button", { name: "Probar de nuevo" }).first().click();
       await p.waitForTimeout(300);
-      assert.equal(pedidos.filter((u) => u.includes("data912")).length, 2, "solo insiste si se lo piden");
+      for (const [que, veces] of [["historical", 2], ["live", data912 === "salto" ? 1 : 2]] as const) assert.equal(pedidos.filter((u) => u.includes(`data912.com/${que}`)).length, veces, `${que}: solo insiste si se lo piden`);
       await c.close();
     }));
   },
@@ -212,7 +269,7 @@ const pruebas: Record<string, () => Promise<void>> = {
     assert.match(await texto(p, "#riesgo .estado"), /Buscando si hay más nuevos/);
     await p.fill("#monto", "200000");
     assert.match(await texto(p, "#riesgo .respuesta"), /\$ 200\.000/);
-    await p.getByText("tardó demasiado").waitFor({ timeout: 15_000 });
+    await p.locator("#riesgo .estado", { hasText: "tardó demasiado" }).waitFor({ timeout: 15_000 });
     await c.close();
   },
   async "sin internet: precios de la copia, y lo demás se explica"() {
