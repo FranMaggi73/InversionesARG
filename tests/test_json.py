@@ -46,7 +46,7 @@ def test_forma_del_json(tmp_path):
     assert d['datos_hasta'] == '2024-12-30' and d['pdf'] == 'informe.pdf'
     assert 'cer' in d['avisos'][0] and all(isinstance(a, str) for a in d['avisos'])
 
-    assert {h: v['ruedas'] for h, v in d['horizontes'].items()} == {'2w': 14, '1m': 30, '6m': 180}
+    assert {h: v['ruedas'] for h, v in d['horizontes'].items()} == {'2w': 10, '1m': 21, '6m': 126}
     for h in d['horizontes'].values():
         assert set(h) == {'ruedas', 'evaluable', 'motivo', 'periodo_prueba', 'n_periodos', 'modelo',
                           'comprar_y_mantener', 'siempre_sube_accuracy_pct',

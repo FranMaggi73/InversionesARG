@@ -70,6 +70,6 @@ def test_serie_macro_faltante_no_se_rellena_con_ceros():
 
 def test_target_y_fecha_de_fin():
     d = armar_dataset(precios_sinteticos(n_tickers=1))
-    assert d['target_2w'].iloc[10] == pytest.approx(d['close'].iloc[24] / d['close'].iloc[10] - 1)
-    assert d['target_fin_2w'].iloc[10] == d['date'].iloc[24]
-    assert d['target_2w'].tail(14).isna().all()
+    assert d['target_2w'].iloc[10] == pytest.approx(d['close'].iloc[20] / d['close'].iloc[10] - 1)
+    assert d['target_fin_2w'].iloc[10] == d['date'].iloc[20]
+    assert d['target_2w'].tail(10).isna().all()

@@ -42,10 +42,11 @@ class DataConfig:
     # Total: 16 empresas con datos 100% confiables
     EXCLUDED_TICKERS = ['BMA', 'ECOG', 'COME', 'BYMA']
 
+    # Ruedas de bolsa, no días corridos: una semana tiene 5 y un año, unas 252
     HORIZONS = {
-        '2w': 14,
-        '1m': 30,
-        '6m': 180
+        '2w': 10,
+        '1m': 21,
+        '6m': 126
     }
 
     SECTORES = {

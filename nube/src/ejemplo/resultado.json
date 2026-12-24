@@ -14,71 +14,71 @@
   ],
   "horizontes": {
    "2w": {
-    "ruedas": 14,
+    "ruedas": 10,
     "evaluable": true,
     "motivo": null,
     "periodo_prueba": {
-     "desde": "2024-11-11",
-     "hasta": "2025-12-25"
+     "desde": "2024-11-13",
+     "hasta": "2025-12-31"
     },
-    "n_periodos": 21,
+    "n_periodos": 30,
     "modelo": {
-     "retorno_pct": 0.2185,
-     "accuracy_pct": 48.6395,
-     "sharpe": 0.1146,
-     "max_drawdown_pct": -17.6589
+     "retorno_pct": 3.5217,
+     "accuracy_pct": 48.522,
+     "sharpe": 0.2445,
+     "max_drawdown_pct": -15.0433
     },
     "comprar_y_mantener": {
-     "retorno_pct": 9.3799,
-     "accuracy_pct": 51.4456,
-     "sharpe": 0.4455,
-     "max_drawdown_pct": -17.3021
+     "retorno_pct": 9.4764,
+     "accuracy_pct": 51.3091,
+     "sharpe": 0.4636,
+     "max_drawdown_pct": -16.6628
     },
-    "siempre_sube_accuracy_pct": 51.4456,
-    "error_medio_pp": 6.3175,
+    "siempre_sube_accuracy_pct": 51.3091,
+    "error_medio_pp": 4.9695,
     "ventaja": {
-     "pp": -2.8061,
-     "ic95_min_pp": -10.5463,
-     "ic95_max_pp": 3.6565,
+     "pp": -2.7872,
+     "ic95_min_pp": -10.473,
+     "ic95_max_pp": 3.5494,
      "demostrable": false,
      "veredicto": "sin ventaja demostrable sobre \"siempre sube\""
     }
    },
    "1m": {
-    "ruedas": 30,
+    "ruedas": 21,
     "evaluable": true,
     "motivo": null,
     "periodo_prueba": {
-     "desde": "2024-10-28",
-     "hasta": "2025-12-03"
+     "desde": "2024-11-05",
+     "hasta": "2025-12-16"
     },
-    "n_periodos": 10,
+    "n_periodos": 14,
     "modelo": {
-     "retorno_pct": 11.4858,
-     "accuracy_pct": 53.342,
-     "sharpe": 0.6004,
-     "max_drawdown_pct": -11.812
+     "retorno_pct": 13.2006,
+     "accuracy_pct": 53.6942,
+     "sharpe": 0.7409,
+     "max_drawdown_pct": -12.6074
     },
     "comprar_y_mantener": {
-     "retorno_pct": 9.2655,
-     "accuracy_pct": 56.1632,
-     "sharpe": 0.4411,
-     "max_drawdown_pct": -16.9419
+     "retorno_pct": 11.9973,
+     "accuracy_pct": 53.7801,
+     "sharpe": 0.6739,
+     "max_drawdown_pct": -13.0335
     },
-    "siempre_sube_accuracy_pct": 56.1632,
-    "error_medio_pp": 8.9546,
+    "siempre_sube_accuracy_pct": 53.7801,
+    "error_medio_pp": 7.358,
     "ventaja": {
-     "pp": -2.8212,
-     "ic95_min_pp": -9.4618,
-     "ic95_max_pp": 3.9941,
+     "pp": -0.0859,
+     "ic95_min_pp": -1.2887,
+     "ic95_max_pp": 1.2887,
      "demostrable": false,
      "veredicto": "sin ventaja demostrable sobre \"siempre sube\""
     }
    },
    "6m": {
-    "ruedas": 180,
+    "ruedas": 126,
     "evaluable": false,
-    "motivo": "solo entran 1 períodos de 180 ruedas sin solaparse en el test (mínimo 6)",
+    "motivo": "solo entran 1 períodos de 126 ruedas sin solaparse en el test (mínimo 6)",
     "periodo_prueba": null,
     "n_periodos": null,
     "modelo": {
@@ -104,17 +104,17 @@
     "nombre": "Energía Ejemplo",
     "precio": 4100.0,
     "2w": {
-     "retorno_pct": 1.0685,
+     "retorno_pct": 0.8433,
      "rango_pct": {
-      "pesimista": -8.4485,
-      "optimista": 11.7452
+      "pesimista": -6.9344,
+      "optimista": 8.5277
      }
     },
     "1m": {
-     "retorno_pct": 1.8068,
+     "retorno_pct": 2.0923,
      "rango_pct": {
-      "pesimista": -13.8373,
-      "optimista": 14.3622
+      "pesimista": -10.178,
+      "optimista": 12.9836
      }
     },
     "6m": {
@@ -127,17 +127,17 @@
     "nombre": "Banco Ejemplo",
     "precio": 7300.0,
     "2w": {
-     "retorno_pct": 1.0685,
+     "retorno_pct": 0.8433,
      "rango_pct": {
-      "pesimista": -8.4485,
-      "optimista": 11.7452
+      "pesimista": -6.9344,
+      "optimista": 8.5277
      }
     },
     "1m": {
-     "retorno_pct": -1.1836,
+     "retorno_pct": 0.626,
      "rango_pct": {
-      "pesimista": -16.8276,
-      "optimista": 11.3719
+      "pesimista": -11.6443,
+      "optimista": 11.5173
      }
     },
     "6m": {
@@ -150,17 +150,17 @@
     "nombre": "Aceros Ejemplo",
     "precio": 900.0,
     "2w": {
-     "retorno_pct": 0.9119,
+     "retorno_pct": 0.8433,
      "rango_pct": {
-      "pesimista": -8.6051,
-      "optimista": 11.5886
+      "pesimista": -6.9344,
+      "optimista": 8.5277
      }
     },
     "1m": {
-     "retorno_pct": 2.255,
+     "retorno_pct": 1.5431,
      "rango_pct": {
-      "pesimista": -13.3891,
-      "optimista": 14.8104
+      "pesimista": -10.7272,
+      "optimista": 12.4344
      }
     },
     "6m": {
@@ -173,17 +173,17 @@
     "nombre": "Gas Ejemplo",
     "precio": 5600.0,
     "2w": {
-     "retorno_pct": 1.0685,
+     "retorno_pct": 0.8433,
      "rango_pct": {
-      "pesimista": -8.4485,
-      "optimista": 11.7452
+      "pesimista": -6.9344,
+      "optimista": 8.5277
      }
     },
     "1m": {
-     "retorno_pct": 0.3901,
+     "retorno_pct": 1.5949,
      "rango_pct": {
-      "pesimista": -15.254,
-      "optimista": 12.9455
+      "pesimista": -10.6754,
+      "optimista": 12.4862
      }
     },
     "6m": {
@@ -196,17 +196,17 @@
     "nombre": "Telefonía Ejemplo",
     "precio": 2500.0,
     "2w": {
-     "retorno_pct": 1.0685,
+     "retorno_pct": 0.8433,
      "rango_pct": {
-      "pesimista": -8.4485,
-      "optimista": 11.7452
+      "pesimista": -6.9344,
+      "optimista": 8.5277
      }
     },
     "1m": {
-     "retorno_pct": 0.2344,
+     "retorno_pct": 1.4432,
      "rango_pct": {
-      "pesimista": -15.4097,
-      "optimista": 12.7898
+      "pesimista": -10.8271,
+      "optimista": 12.3345
      }
     },
     "6m": {
@@ -219,17 +219,17 @@
     "nombre": "Agro Ejemplo",
     "precio": 1300.0,
     "2w": {
-     "retorno_pct": 1.0685,
+     "retorno_pct": 0.8433,
      "rango_pct": {
-      "pesimista": -8.4485,
-      "optimista": 11.7452
+      "pesimista": -6.9344,
+      "optimista": 8.5277
      }
     },
     "1m": {
-     "retorno_pct": 2.6513,
+     "retorno_pct": 2.246,
      "rango_pct": {
-      "pesimista": -12.9927,
-      "optimista": 15.2068
+      "pesimista": -10.0243,
+      "optimista": 13.1373
      }
     },
     "6m": {
@@ -242,17 +242,17 @@
     "nombre": "Eléctrica Ejemplo",
     "precio": 2000.0,
     "2w": {
-     "retorno_pct": 1.0685,
+     "retorno_pct": 0.8433,
      "rango_pct": {
-      "pesimista": -8.4485,
-      "optimista": 11.7452
+      "pesimista": -6.9344,
+      "optimista": 8.5277
      }
     },
     "1m": {
-     "retorno_pct": 1.8105,
+     "retorno_pct": 1.8264,
      "rango_pct": {
-      "pesimista": -13.8335,
-      "optimista": 14.366
+      "pesimista": -10.4439,
+      "optimista": 12.7177
      }
     },
     "6m": {
@@ -265,17 +265,17 @@
     "nombre": "Puertos Ejemplo",
     "precio": 640.0,
     "2w": {
-     "retorno_pct": 1.0685,
+     "retorno_pct": 0.8433,
      "rango_pct": {
-      "pesimista": -8.4485,
-      "optimista": 11.7452
+      "pesimista": -6.9344,
+      "optimista": 8.5277
      }
     },
     "1m": {
-     "retorno_pct": 3.8399,
+     "retorno_pct": 2.4578,
      "rango_pct": {
-      "pesimista": -11.8042,
-      "optimista": 16.3953
+      "pesimista": -9.8125,
+      "optimista": 13.3491
      }
     },
     "6m": {
@@ -359,14 +359,14 @@
  },
  "metodo_viejo": {
   "2w": {
-   "aciertos_pct": 54.347826086956516,
-   "error_medio_pp": 6.095822758902167,
-   "sharpe": 2.422524204788919
+   "aciertos_pct": 53.69932432432433,
+   "error_medio_pp": 5.170454237205994,
+   "sharpe": 2.038734437311651
   },
   "1m": {
-   "aciertos_pct": 63.35069444444444,
-   "error_medio_pp": 8.213509088232556,
-   "sharpe": 6.313669480419337
+   "aciertos_pct": 59.63648834019204,
+   "error_medio_pp": 7.028146643571861,
+   "sharpe": 4.689398162610253
   }
  }
 }

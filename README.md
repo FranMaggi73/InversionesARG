@@ -26,10 +26,10 @@ La demo calcula las dos formas de medir sobre los mismos precios inventados al a
 
 | Plazo | Antes | Después | Decir siempre «sube» |
 |---|---|---|---|
-| 2 semanas | 61,4 % | 54,5 % | 53,6 % |
-| 1 mes | 68,2 % | 51,4 % | 56,7 % |
+| 2 semanas | 57,6 % | 53,9 % | 53,2 % |
+| 1 mes | 65,2 % | 52,7 % | 55,9 % |
 
-La serie que muestra la página (semilla 2026) se eligió antes de ver resultados y su «antes» es el más bajo de las 20.
+La serie que muestra la página (semilla 2026) se eligió antes de ver resultados.
 
 **Todavía no hay un resultado con precios reales de esta versión corregida.** Nada de esto es asesoramiento financiero.
 

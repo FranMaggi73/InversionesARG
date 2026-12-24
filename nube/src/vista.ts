@@ -2,10 +2,9 @@
 import { aviso, h, insignia, tabla } from "./dom.ts";
 import { escala, type Escala } from "./escala.ts";
 import * as f from "./formato.ts";
-import { CLAVES, lectura, type Clave, type Horizonte, type Informe, type Prediccion } from "./informe.ts";
+import { CLAVES, lectura, nombrePlazo, type Clave, type Horizonte, type Informe, type Prediccion } from "./informe.ts";
 
 const enMoneda = (i: Informe) => (i.moneda === "ARS nominal" ? "pesos" : i.moneda);
-const PLAZO: Record<Clave, string> = { "2w": "2 semanas", "1m": "1 mes", "6m": "6 meses" };
 // En «Mi cuenta» los identificadores llevan un prefijo: la demo sigue en la misma página.
 let prefijo = "";
 const seccion = (id: string, titulo: string, ...hijos: Parameters<typeof h>[2][]) =>
@@ -26,7 +25,7 @@ function procedencia(i: Informe) {
     h("p", {}, insignia("bien", "Precios reales"), " Generado el ", h("strong", {}, f.fechaHora(i.generado_en)), ", con precios de IOL hasta el ", h("strong", {}, f.dia(i.datos_hasta)), ` (${f.haceDias(dias)}).`),
     dias > 7 && aviso("alerta", h("strong", {}, "Informe viejo. "), "Los precios tienen más de una semana."),
     i.avisos.length > 0 && aviso("alerta", h("strong", {}, "Avisos del informe"),
-      h("ul", {}, ...i.avisos.map((a) => h("li", {}, a.replace(/^(2w|1m|6m):/, (_, k: Clave) => `${PLAZO[k]}:`).replace(/^Dato macro (\w+):/, (_, v: string) => `${nombreMacro(v)}:`))))));
+      h("ul", {}, ...i.avisos.map((a) => h("li", {}, a.replace(/^(2w|1m|6m):/, (_, k: Clave) => `${nombrePlazo(i.horizontes[k])}:`).replace(/^Dato macro (\w+):/, (_, v: string) => `${nombreMacro(v)}:`))))));
 }
 
 const MACRO: Record<string, [string, (v: number) => string]> = {
@@ -54,10 +53,10 @@ function evaluacion(i: Informe) {
     h("p", {}, "Se probó el modelo en fechas que no vio al entrenarse y se lo comparó con lo más simple: comprar todas las acciones y no tocarlas."),
     h("div", { class: "grilla" }, ...CLAVES.map((k) => {
       const l = lectura(i.horizontes[k]);
-      return h("article", { class: "tarjeta" }, h("h3", {}, PLAZO[k], h("small", {}, `${i.horizontes[k].ruedas} ruedas de bolsa`)), insignia(l.tipo, l.titulo), h("p", {}, l.detalle));
+      return h("article", { class: "tarjeta" }, h("h3", {}, nombrePlazo(i.horizontes[k]), h("small", {}, `${i.horizontes[k].ruedas} ruedas de bolsa`)), insignia(l.tipo, l.titulo), h("p", {}, l.detalle));
     })),
     medidos.length > 0 && graficoRetornos(i, medidos),
-    ...CLAVES.filter((k) => i.horizontes[k].evaluable).map((k) => detalle(PLAZO[k], i.horizontes[k])));
+    ...CLAVES.filter((k) => i.horizontes[k].evaluable).map((k) => detalle(nombrePlazo(i.horizontes[k]), i.horizontes[k])));
 }
 
 function graficoRetornos(i: Informe, claves: Clave[]) {
@@ -71,7 +70,7 @@ function graficoRetornos(i: Informe, claves: Clave[]) {
   return h("figure", { class: "tarjeta" },
     h("figcaption", {}, h("strong", {}, "Retorno total en el período de prueba"), h("small", {}, `Después de comisiones, en ${enMoneda(i)}. No es una promesa de lo que va a pasar.`)),
     h("p", { class: "leyenda", "aria-hidden": "true" }, h("span", { class: "muestra modelo" }), "Modelo", h("span", { class: "muestra mantener" }), "Comprar y mantener"),
-    ...pares.map(([k, modelo, mantener]) => h("div", { class: "par" }, h("div", { class: "rotulo" }, PLAZO[k]),
+    ...pares.map(([k, modelo, mantener]) => h("div", { class: "par" }, h("div", { class: "rotulo" }, nombrePlazo(i.horizontes[k])),
       h("div", {}, barra("modelo", "Modelo", modelo), barra("mantener", "Comprar y mantener", mantener)))));
 }
 
@@ -101,7 +100,7 @@ function predicciones(i: Informe) {
   const opciones = CLAVES.map((k, n) => {
     const radio = h("input", { type: "radio", name: `${prefijo}plazo`, value: k, ...(n ? {} : { checked: "" }) });
     radio.addEventListener("change", () => elegir(k));
-    return h("label", {}, radio, h("span", {}, PLAZO[k]));
+    return h("label", {}, radio, h("span", {}, nombrePlazo(i.horizontes[k])));
   });
   elegir("2w");
   return seccion("predicciones", "Predicciones por empresa",
@@ -113,12 +112,12 @@ function tablaHorizonte(i: Informe, k: Clave): HTMLElement[] {
   const l = lectura(i.horizontes[k]);
   const estado = h("p", { class: "estado" }, insignia(l.tipo, l.titulo), ` ${l.detalle}`);
   if (!i.predicciones.length) return [aviso("info", "El informe no trae predicciones.")];
-  if (i.predicciones.every((p) => p[k].retorno_pct === null)) return [estado, aviso("info", `Este informe no tiene estimaciones a ${PLAZO[k]}.`)];
+  if (i.predicciones.every((p) => p[k].retorno_pct === null)) return [estado, aviso("info", `Este informe no tiene estimaciones a ${nombrePlazo(i.horizontes[k])}.`)];
   const orden = [...i.predicciones].sort((a, b) => (b[k].retorno_pct ?? -Infinity) - (a[k].retorno_pct ?? -Infinity));
   const e = escala(orden.flatMap((p) => [p[k].retorno_pct ?? 0, p[k].rango_pct?.pesimista ?? 0, p[k].rango_pct?.optimista ?? 0]));
   const eje = h("div", { class: "eje", "aria-hidden": "true" }, h("div", { class: "pista" },
     ...e.ticks.map((t) => ubicar(h("span", {}, f.entero(t).replace("-", "−")), { left: `${e.pos(t)}%` }))), h("small", {}, "Cambio estimado, en %"));
-  const t = tabla(`Estimación a ${PLAZO[k]}, de mayor a menor`, ["Empresa", "Precio", "Estimación", "Rango", "Gráfico"], orden.map((p) => fila(p, k, e, l.tipo !== "bien")), "predicciones");
+  const t = tabla(`Estimación a ${nombrePlazo(i.horizontes[k])}, de mayor a menor`, ["Empresa", "Precio", "Estimación", "Rango", "Gráfico"], orden.map((p) => fila(p, k, e, l.tipo !== "bien")), "predicciones");
   const valores = orden.flatMap((p) => p[k].retorno_pct ?? []);
   const iguales = valores.length > 1 && valores[0]! - valores.at(-1)! < 1;
   return [estado, h("div", { class: "tarjeta" }, t, eje),

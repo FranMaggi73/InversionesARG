@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { escala } from "../src/escala.ts";
 import * as f from "../src/formato.ts";
-import { enlaceSeguro, InformeInvalido, lectura, leer, MAXIMO_BYTES, validar } from "../src/informe.ts";
+import { CLAVES, enlaceSeguro, HORIZONTES, InformeInvalido, lectura, leer, MAXIMO_BYTES, nombrePlazo, validar } from "../src/informe.ts";
 
 const json = (ruta: string) => JSON.parse(readFileSync(new URL(ruta, import.meta.url), "utf8"));
 const ejemplo = () => json("../src/ejemplo/resultado.json").informe;
@@ -19,6 +19,19 @@ test("acepta la versión 1, sin inventar lo que no traía", () => {
   for (const p of d.predicciones) for (const k of ["2w", "1m", "6m"]) delete p[k].rango_pct;
   const i = validar(d);
   assert.deepEqual([i.macro, i.noticias, i.ventas_en_corto, i.predicciones[0]!["2w"].rango_pct, i.horizontes["2w"].ventaja], [null, null, null, null, null]);
+});
+
+test("los plazos son los de config.py y los informes viejos muestran el que midieron", () => {
+  const config = readFileSync(new URL("../../config.py", import.meta.url), "utf8");
+  for (const k of CLAVES) assert.match(config, new RegExp(`'${k}': ${HORIZONTES[k]}\\b`));
+  const nombres = (d: any) => Object.values(validar(d).horizontes).map(nombrePlazo);
+  assert.deepEqual(nombres(ejemplo()), ["2 semanas", "1 mes", "6 meses"]);
+  const viejo = ejemplo();
+  viejo.horizontes["2w"].ruedas = 14; viejo.horizontes["1m"].ruedas = 30; viejo.horizontes["6m"].ruedas = 180;
+  assert.deepEqual(validar(viejo), viejo);
+  assert.deepEqual(nombres(viejo), ["3 semanas", "6 semanas", "9 meses"]);
+  viejo.horizontes["2w"].ruedas = 30;
+  invalido(viejo, /ruedas: debe ser 10/);
 });
 
 test("rechaza informes mal formados y explica por qué", () => {

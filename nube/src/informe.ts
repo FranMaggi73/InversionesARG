@@ -1,7 +1,11 @@
 /** Contrato de outputs/ultimo_informe.json (modules/json_exporter.py), versiones 1 y 2. */
 export type Clave = "2w" | "1m" | "6m";
-export const HORIZONTES: Record<Clave, number> = { "2w": 14, "1m": 30, "6m": 180 };
+/** Ruedas de cada plazo en config.py. Los informes viejos usaban 14, 30 y 180: se abren con el nombre de lo que midieron. */
+export const HORIZONTES: Record<Clave, number> = { "2w": 10, "1m": 21, "6m": 126 };
+const ANTERIORES: Record<Clave, number> = { "2w": 14, "1m": 30, "6m": 180 };
+const NOMBRES: Record<number, string> = { 10: "2 semanas", 21: "1 mes", 126: "6 meses", 14: "3 semanas", 30: "6 semanas", 180: "9 meses" };
 export const CLAVES = Object.keys(HORIZONTES) as Clave[];
+export const nombrePlazo = (z: Horizonte) => NOMBRES[z.ruedas]!;
 export const MAXIMO_BYTES = 300_000;
 
 export interface Metricas { retorno_pct: number | null; accuracy_pct: number | null; sharpe: number | null; max_drawdown_pct: number | null }
@@ -84,14 +88,15 @@ const metricas = (v: unknown, donde: string): Metricas => {
 
 function horizonte(v: unknown, clave: Clave, v2: boolean): Horizonte {
   const donde = `horizontes.${clave}`, d = objeto(v, donde);
-  exigir(campo(d, "ruedas", donde) === HORIZONTES[clave], `${donde}.ruedas`, `debe ser ${HORIZONTES[clave]}`);
+  const ruedas = numero(d, "ruedas", donde);
+  exigir(ruedas === HORIZONTES[clave] || ruedas === ANTERIORES[clave], `${donde}.ruedas`, `debe ser ${HORIZONTES[clave]}`);
   const periodo = campo(d, "periodo_prueba", donde) === null ? null : objeto(d.periodo_prueba, `${donde}.periodo_prueba`);
   const n = numeroONulo(d, "n_periodos", donde);
   exigir(n === null || (Number.isInteger(n) && n >= 0), `${donde}.n_periodos`, "debe ser un entero o null");
   const vd = v2 && campo(d, "ventaja", donde) !== null ? objeto(d.ventaja, `${donde}.ventaja`) : null;
   const dv = `${donde}.ventaja`;
   return {
-    ruedas: HORIZONTES[clave], evaluable: booleano(d, "evaluable", donde), motivo: textoONulo(d, "motivo", donde, 500),
+    ruedas, evaluable: booleano(d, "evaluable", donde), motivo: textoONulo(d, "motivo", donde, 500),
     periodo_prueba: periodo && { desde: fecha(periodo, "desde", `${donde}.periodo_prueba`), hasta: fecha(periodo, "hasta", `${donde}.periodo_prueba`) },
     n_periodos: n,
     modelo: metricas(campo(d, "modelo", donde), `${donde}.modelo`),

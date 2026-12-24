@@ -20,7 +20,7 @@ def bloques_de(dataset, horizon, h, **kw):
     return datos, dividir_por_fecha(datos['date'], datos[f'target_fin_{horizon}'], h, **args)
 
 
-@pytest.mark.parametrize('horizon,h', [('2w', 14), ('1m', 30), ('6m', 180)])
+@pytest.mark.parametrize('horizon,h', [('2w', 10), ('1m', 21), ('6m', 126)])
 def test_ninguna_etiqueta_de_train_llega_al_test(dataset, horizon, h):
     ruedas = np.sort(dataset['date'].unique())
     datos, bloques = bloques_de(dataset, horizon, h)
@@ -34,7 +34,7 @@ def test_ninguna_etiqueta_de_train_llega_al_test(dataset, horizon, h):
 
 
 def test_todos_los_tickers_se_cortan_en_las_mismas_fechas(dataset):
-    datos, bloques = bloques_de(dataset, '2w', 14)
+    datos, bloques = bloques_de(dataset, '2w', 10)
     for b in bloques:
         train, test = datos[b.train], datos[b.test]
         assert set(train['ticker']) == set(test['ticker']) == set(datos['ticker'])
@@ -47,7 +47,7 @@ def test_todos_los_tickers_se_cortan_en_las_mismas_fechas(dataset):
 
 
 def test_bloques_de_test_consecutivos_y_sin_repetir(dataset):
-    datos, bloques = bloques_de(dataset, '2w', 14)
+    datos, bloques = bloques_de(dataset, '2w', 10)
     veces = np.sum([b.test for b in bloques], axis=0)
     assert veces.max() == 1
     cubierto = datos.loc[veces == 1, 'date']
@@ -56,7 +56,7 @@ def test_bloques_de_test_consecutivos_y_sin_repetir(dataset):
 
 def test_historia_corta_no_es_evaluable(dataset):
     with pytest.raises(NoEvaluable):
-        bloques_de(dataset, '6m', 180, min_fechas_train=252)
+        bloques_de(dataset, '6m', 126, min_fechas_train=252)
 
 
 def test_seis_meses_con_tres_anios_no_es_evaluable():
