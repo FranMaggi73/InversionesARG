@@ -28,21 +28,21 @@ export async function entrar() {
 }
 export const salir = () => signOut(auth);
 
-export const autorizado = async (uid: string) => (await getDoc(doc(db, "autorizados", uid))).exists();
-
-export async function listar(uid: string): Promise<Guardado[]> {
-  const r = await getDocs(query(informes(uid), orderBy("generado_en", "desc"), limit(MAXIMO_LISTA)));
-  return r.docs.map((d) => ({ id: d.id, contenido: String(d.get("contenido")) }));
-}
-
-export const idDe = (i: Informe) => String(Date.parse(i.generado_en));
-
 const ESPERA_MS = 25_000;
 /** La versión liviana de Firestore espera para siempre si la red no contesta. */
 const conLimite = <T>(p: Promise<T>) => new Promise<T>((bien, mal) => {
   const r = setTimeout(() => mal(Object.assign(new Error("sin respuesta"), { code: "sin-respuesta" })), ESPERA_MS);
   p.then(bien, mal).finally(() => clearTimeout(r));
 });
+
+export const autorizado = async (uid: string) => (await conLimite(getDoc(doc(db, "autorizados", uid)))).exists();
+
+export async function listar(uid: string): Promise<Guardado[]> {
+  const r = await conLimite(getDocs(query(informes(uid), orderBy("generado_en", "desc"), limit(MAXIMO_LISTA))));
+  return r.docs.map((d) => ({ id: d.id, contenido: String(d.get("contenido")) }));
+}
+
+export const idDe = (i: Informe) => String(Date.parse(i.generado_en));
 
 /** Termina bien solo si el informe se pudo volver a leer de la base, igual al que se mandó. */
 export async function guardar(uid: string, i: Informe) {
@@ -67,4 +67,4 @@ export async function guardar(uid: string, i: Informe) {
   if (leido !== contenido) throw falla ?? Object.assign(new Error("lo leído no coincide"), { code: "sin-confirmar" });
 }
 
-export const borrar = (uid: string, id: string) => deleteDoc(doc(informes(uid), id));
+export const borrar = (uid: string, id: string) => conLimite(deleteDoc(doc(informes(uid), id)));

@@ -159,10 +159,15 @@ function pantallaCuenta(uid: string, esta: number) {
 
   /** Queda fija arriba del informe: ahí están el estado, el botón y lo que haya fallado. */
   const cabecera = h("div", { class: "cabecera-informe" });
+  let dibujado = "";
   function pintarCabecera() {
     const i = abierto;
     if (!i) return;
     const listo = guardado(i), este = intento?.id === fb.idDe(i) ? intento : null, propio = entrenados.includes(i);
+    // Redibujar lo mismo haría que un lector de pantalla repita el aviso.
+    const estado = JSON.stringify([fb.idDe(i), listo, este, propio, ocupado]);
+    if (estado === dibujado) return;
+    dibujado = estado;
     const guardar = boton(este?.estado === "guardando" ? "Guardando…" : este?.estado === "error" ? "Reintentar" : "Guardar informe", () => void guardarAbierto(i));
     guardar.disabled = ocupado;
     cabecera.className = `cabecera-informe ${listo ? "guardado" : "sin-guardar"}`;
