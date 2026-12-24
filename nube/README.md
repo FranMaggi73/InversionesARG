@@ -29,8 +29,8 @@ Sin internet funciona todo menos economía, noticias y el entrenamiento, que nec
 
 - `src/trabajador.ts` corre Pyodide en un Web Worker y carga los módulos del repositorio sin cambios. `python/puente.py` los llama igual que `predictor.py`, salvo la red, la GPU y el PDF.
 - Descarga unos 36 MB, recién al tocar el botón: 28 MB de paquetes desde jsDelivr y el resto desde el mismo sitio. Las versiones están fijas en `motor.json` y un paquete con otra suma SHA-256 se rechaza.
-- En una PC de escritorio con Edge: modo rápido, unos 40 s; completo, 102 s.
-- `python/metodo_viejo.py` es la forma equivocada de medir, solo para «Antes / Después». Un test comprueba que ningún módulo real la use.
+- En una PC de escritorio con Edge: modo rápido, unos 20 s; completo, 66 s, con los archivos servidos desde la misma computadora.
+- `python/metodo_viejo.py` es la forma equivocada de medir, solo para la comparación «Antes sacaba mejor nota». Un test comprueba que ningún módulo real la use.
 
 ## Mi cuenta
 
@@ -50,7 +50,7 @@ Ese token también permite operar, así que se trata como una contraseña:
 
 ### Cómo conseguir el token
 
-En Windows, abrir PowerShell (no el Símbolo del sistema), pegar el bloque que trae la página en «Cómo conseguir el token» y tocar Enter. Pide usuario y contraseña de IOL ahí mismo; la contraseña no se ve mientras se escribe. Al terminar muestra «Listo: token copiado», o por qué no pudo. En IOL no hace falta activar nada: el acceso a las API ya viene habilitado.
+En Windows, abrir PowerShell (no el Símbolo del sistema), pegar el bloque que trae la página en «Pedile un token a IOL» y tocar Enter. Pide usuario y contraseña de IOL ahí mismo; la contraseña no se ve mientras se escribe. Al terminar muestra «Listo: token copiado», o por qué no pudo. En IOL no hace falta activar nada: el acceso a las API ya viene habilitado.
 
 El comando usa `curl.exe`, que viene con Windows, porque IOL a veces bloquea los pedidos de `Invoke-RestMethod` con un error 403.
 
@@ -61,7 +61,9 @@ El comando usa `curl.exe`, que viene con Windows, porque IOL a veces bloquea los
 - Los textos externos se insertan como texto y los enlaces solo pueden ser http o https.
 - En el navegador quedan el tema elegido, las noticias por una hora y, si se ingresó, la sesión de Google hasta tocar «Salir».
 
-La CSP de `firebase.json` permite solo esto. Pyodide necesita `wasm-unsafe-eval`; no hizo falta `unsafe-eval`.
+Las tipografías se sirven desde el mismo sitio: Saira y Asap, de Omnibus-Type, con licencia libre OFL (`public/fuentes`).
+
+La CSP de `firebase.json` permite, además del propio sitio, solo esto. Pyodide necesita `wasm-unsafe-eval`; no hizo falta `unsafe-eval`.
 
 | Origen | Para qué |
 |---|---|
@@ -95,7 +97,7 @@ PYTHON=ruta/python npm run test:paridad # terminal contra navegador; ver pruebas
 
 `test:reglas` y `test:cuenta` necesitan Java 25 (`JAVA_HOME` o `PATH`) y bajan firebase-tools 16.0.1 la primera vez. Usan un proyecto ficticio que existe solo en la computadora.
 
-La prueba de paridad exige que las columnas y un modelo sin sorteo den lo mismo en los dos lados. En la corrida completa acepta hasta 2 puntos en aciertos y predicciones y 3 en retorno, porque XGBoost sortea filas y columnas con la biblioteca de cada sistema.
+La prueba de paridad corre todo dos veces. Sin sorteo, las columnas, las predicciones y las métricas tienen que ser iguales en los dos lados. Con sorteo acepta hasta 2 puntos en aciertos y predicciones y 3 en retorno, porque XGBoost elige filas y columnas con la biblioteca de cada sistema. Para la forma vieja de medir acepta 4 puntos de aciertos: es lo que varía en una misma computadora al cambiar la semilla.
 
 ## Publicar en Firebase (plan gratuito Spark)
 

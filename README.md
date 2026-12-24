@@ -4,11 +4,11 @@ Predictor de acciones argentinas que muestra también cuándo no hay que creerle
 
 **Demo en línea:** <https://inversiones-arg-73.web.app>. También se puede [abrir en tu computadora](nube/README.md).
 
-![Portada de la demo, con el botón para entrenar el modelo](nube/capturas/escritorio.png)
+![Portada de la demo: el modelo rindió 3,5 % y comprar y esperar, 9,5 %](nube/capturas/escritorio.png)
 
-| Predicciones con su rango de error | «Antes / Después» en el teléfono |
+| Predicciones con su rango de error | La portada en el teléfono |
 |---|---|
-| ![Tabla de predicciones de empresas inventadas](nube/capturas/predicciones.png) | <img src="nube/capturas/telefono.png" alt="Resultados medidos con fechas nuevas" width="260"> |
+| ![Tabla de predicciones de empresas inventadas](nube/capturas/predicciones.png) | <img src="nube/capturas/telefono.png" alt="Portada de la demo en un teléfono" width="260"> |
 
 *En las capturas, los precios, las empresas y las predicciones son inventados.*
 
