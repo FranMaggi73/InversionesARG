@@ -13,9 +13,10 @@
     "build": "npm run preparar && tsc --noEmit && vite build",
     "ver": "vite preview --open",
     "demo": "npm run build && npm run ver",
-    "test": "node --test pruebas/unidad.test.ts pruebas/externos.test.ts pruebas/privado.test.ts",
+    "test": "node --test pruebas/unidad.test.ts pruebas/externos.test.ts pruebas/privado.test.ts pruebas/comando.test.ts",
     "test:paridad": "node pruebas/paridad.mjs",
     "test:navegador": "node pruebas/navegador.ts",
+    "test:comando": "node --test pruebas/comando.test.ts",
     "test:reglas": "node scripts/con-emuladores.mjs firestore pruebas/reglas.ts",
     "test:cuenta": "node scripts/con-emuladores.mjs auth,firestore pruebas/navegador-cuenta.ts"
   },

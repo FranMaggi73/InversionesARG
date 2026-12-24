@@ -7,13 +7,23 @@ import { Descarga, FallaIol, revisarToken, SesionIol, type Motivo } from "./iol.
 const AVISO_MS = 120_000;
 /**
  * Pide la contraseña sin mostrarla, copia solo el token de acceso y no guarda nada.
+ * Usa curl.exe porque Cloudflare, delante de IOL, a veces bloquea a Invoke-RestMethod (403).
+ * La contraseña le llega por la entrada: como argumento quedaría a la vista de otros programas.
  * Va en un bloque: suelto, Read-Host tomaría como respuesta la línea siguiente del pegado.
  */
-export const COMANDO = `& {
+export const COMANDO = String.raw`& {
   $u = Read-Host 'Usuario de IOL'
   $c = Read-Host 'Contraseña de IOL' -AsSecureString
-  $d = @{ grant_type = 'password'; username = $u; password = [Net.NetworkCredential]::new('', $c).Password }
-  (Invoke-RestMethod https://api.invertironline.com/token -Method Post -Body $d).access_token | Set-Clipboard
+  $p = [Net.NetworkCredential]::new('', $c).Password
+  $b = 'grant_type=password&username=' + [uri]::EscapeDataString($u) + '&password=' + [uri]::EscapeDataString($p)
+  $r = @($b | curl.exe -s -d '@-' -w '\n%{http_code}' https://api.invertironline.com/token)
+  $e = $r[-1]; $t = $null
+  if ($e -eq '200') { $t = ($r[0..($r.Count - 2)] -join '' | ConvertFrom-Json).access_token }
+  if ($t) { $t | Set-Clipboard; 'Listo: token copiado.' }
+  elseif ($e -eq '401') { 'No se pudo: usuario o contraseña incorrectos.' }
+  elseif ($e -eq '403') { 'IOL bloqueó el pedido. Esperá un minuto y repetí.' }
+  elseif ($e -eq '000') { 'No hay conexión con IOL. Revisá internet y repetí.' }
+  else { "No se pudo. IOL respondió $e." }
 }`;
 
 const FALLAS: Record<Motivo, [string, string]> = {
@@ -71,8 +81,9 @@ export function panelReales(alInforme: (i: Informe) => void) {
       h("div", { class: "acciones" }, boton("Bajar precios y entrenar", usar), elegir, descartar),
       h("details", {}, h("summary", {}, "Cómo conseguir el token"),
         h("ol", {},
-          h("li", {}, "Activá las API en tu cuenta de IOL, si todavía no lo hiciste."),
-          h("li", {}, "En Windows, abrí PowerShell, pegá este bloque y tocá Enter. Te pide usuario y contraseña ahí, no en esta página, y deja el token copiado."),
+          h("li", {}, "En Windows, abrí PowerShell (no el Símbolo del sistema), pegá este bloque y tocá Enter."),
+          h("li", {}, "Escribí ahí tu usuario y tu contraseña de IOL. La contraseña no se ve mientras la escribís."),
+          h("li", {}, "Esperá a que diga «Listo: token copiado». Si no pudo, te dice por qué."),
           h("li", {}, "Volvé acá, pegalo y tocá el botón. Dura 15 minutos."),
           h("li", {}, "Después copiá cualquier otra cosa, para sacarlo del portapapeles. Si usás el historial (Windows + V), borralo también de ahí.")),
         h("pre", { tabindex: "0", "aria-label": "Comando de PowerShell" }, h("code", {}, COMANDO)),

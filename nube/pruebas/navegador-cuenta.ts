@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { COMANDO } from "./comando.ts";
 import { chromium, type BrowserContextOptions, type Page } from "playwright-core";
 import { build, preview } from "vite";
 
@@ -61,6 +62,8 @@ async function abrir(iol: Iol = normal, contexto: BrowserContextOptions = {}) {
   await c.addInitScript(() => {
     const w = window as unknown as { enviado: string[] }, original = Worker.prototype.postMessage;
     w.enviado = [];
+    // Copiar no toca el portapapeles de quien corre la prueba.
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t: string) => { (window as unknown as { copiado: string }).copiado = t; } } });
     Worker.prototype.postMessage = function (this: Worker, m: unknown) { w.enviado.push(JSON.stringify(m)); return original.call(this, m); } as typeof original;
   });
   const p = await c.newPage(), consola: string[] = [], ajeno: string[] = [], aIol: string[] = [];
@@ -133,6 +136,10 @@ const pruebas: Record<string, () => Promise<void>> = {
     const sala = await abrir(), { p, c, consola, aIol } = sala, uid = await ingresar(sala), t = token();
     await p.getByText("Cómo conseguir el token").click();
     await captura(p, "cuenta-escritorio");
+    await p.getByRole("button", { name: "Copiar comando" }).click();
+    await p.getByText("Copiado.", { exact: true }).waitFor();
+    assert.equal(await p.evaluate(() => (window as unknown as { copiado: string }).copiado), COMANDO, "el botón copia el texto que se prueba en PowerShell");
+    assert.equal(await p.locator("#precios-reales pre").textContent(), COMANDO);
     await pegar(p, t);
     await p.getByText(/Precios de \d+ de 16 empresas/).waitFor();
     await captura(p, "cuenta-bajando");

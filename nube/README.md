@@ -36,7 +36,7 @@ Sin internet funciona todo menos economía, noticias y el entrenamiento, que nec
 
 Se ingresa con Google y hace falta estar en la lista de autorizados. Firebase se descarga recién al abrir la sección. Desde ahí se puede:
 
-- **Entrenar con precios reales.** Se pega un token de acceso de InvertirOnline (IOL), la página baja tres años de precios de las mismas empresas que `predictor.py` y entrena. La sección trae un comando de PowerShell para conseguir el token sin escribir la contraseña en la página. `python/datos_reales.py` lee las respuestas con el código de `modules/data_fetcher.py`, y las series del Banco Central se piden en el momento.
+- **Entrenar con precios reales.** Se pega un token de acceso de InvertirOnline (IOL), la página baja tres años de precios de las mismas empresas que `predictor.py` y entrena. `python/datos_reales.py` lee las respuestas con el código de `modules/data_fetcher.py`, y las series del Banco Central se piden en el momento.
 - **Guardar informes** en Firestore, y listarlos, abrirlos o borrarlos. Cada uno ocupa hasta 300 KB. Las demás cuentas no los ven, pero quien administra el proyecto de Firebase sí puede verlos en la consola.
 
 ### El token de IOL
@@ -47,6 +47,12 @@ Ese token también permite operar, así que se trata como una contraseña:
 - Se borra al terminar la descarga, al vencer (15 minutos como mucho), al salir, al cerrar la página y con «Olvidar token». Si vence a mitad de camino, lo bajado se conserva y se sigue con otro.
 - `src/iol.ts` solo puede hacer dos consultas GET de cotizaciones. La política de contenido (CSP) además impide que la página llame a cualquier otra ruta de IOL.
 - Si se pega la respuesta completa, una contraseña o un token de renovación reconocible, se rechaza sin enviarlo. Un token de renovación opaco no se puede distinguir: IOL lo rechazaría.
+
+### Cómo conseguir el token
+
+En Windows, abrir PowerShell (no el Símbolo del sistema), pegar el bloque que trae la página en «Cómo conseguir el token» y tocar Enter. Pide usuario y contraseña de IOL ahí mismo; la contraseña no se ve mientras se escribe. Al terminar muestra «Listo: token copiado», o por qué no pudo. En IOL no hace falta activar nada: el acceso a las API ya viene habilitado.
+
+El comando usa `curl.exe`, que viene con Windows, porque IOL a veces bloquea los pedidos de `Invoke-RestMethod` con un error 403.
 
 ## Seguridad
 
@@ -80,6 +86,7 @@ Los medios no permiten leer sus RSS desde otra página, así que se usa [rss2jso
 
 ```
 npm test                                # formato, contrato del informe, noticias, BCRA, seguridad
+npm run test:comando                    # comando del token, en Windows PowerShell 5.1
 npm run test:reglas                     # reglas de Firestore, en el emulador
 npm run test:cuenta                     # «Mi cuenta» en Edge, con emuladores e IOL simulado
 npm run build && npm run test:navegador # Edge real; CANAL=chrome para Chrome, CAPTURAS=carpeta para guardar imágenes
