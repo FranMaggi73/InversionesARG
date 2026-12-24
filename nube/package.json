@@ -7,14 +7,15 @@
     "node": ">=24.12.0"
   },
   "scripts": {
-    "copia": "node scripts/copia.ts",
+    "copia": "node scripts/copia.ts && node scripts/bonos.ts",
     "balances": "node scripts/balances.ts",
     "dev": "npm run copia && vite",
     "build": "npm run copia && tsc --noEmit && vite build",
     "ver": "vite preview --open",
     "demo": "npm run build && npm run ver",
-    "test": "npm run copia && node --test pruebas/balances.test.ts pruebas/cuentas.test.ts pruebas/datos.test.ts pruebas/externos.test.ts pruebas/paridad.test.ts pruebas/publicado.test.ts pruebas/textos.test.ts",
-    "test:navegador": "node pruebas/navegador.ts"
+    "test": "npm run copia && node --test pruebas/balances.test.ts pruebas/bonos.test.ts pruebas/cuentas.test.ts pruebas/datos.test.ts pruebas/externos.test.ts pruebas/paridad.test.ts pruebas/publicado.test.ts pruebas/textos.test.ts",
+    "test:navegador": "node pruebas/navegador.ts",
+    "test:bonos": "node pruebas/bonos-navegador.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.12",

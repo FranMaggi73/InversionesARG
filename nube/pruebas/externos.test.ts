@@ -54,7 +54,7 @@ test("la política de seguridad solo permite lo necesario", () => {
   const { hosting, emulators } = JSON.parse(leer("../firebase.json")), cabecera = (k: string): string => hosting.headers[0].headers.find((x: { key: string }) => x.key === k).value, csp = cabecera("Content-Security-Policy");
   assert.deepEqual(Object.fromEntries(csp.split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1)])), {
     "default-src": ["'none'"], "script-src": ["'self'"], "style-src": ["'self'"], "font-src": ["'self'"], "img-src": ["'self'", "data:"],
-    "connect-src": ["'self'", "https://data912.com/historical/stocks/", "https://data912.com/live/arg_stocks", "https://api.bcra.gob.ar/estadisticas/v4.0/", "https://api.rss2json.com/v1/api.json"],
+    "connect-src": ["'self'", "https://data912.com/historical/stocks/", "https://data912.com/live/arg_stocks", "https://data912.com/live/arg_bonds", "https://api.bcra.gob.ar/estadisticas/v4.0/", "https://api.rss2json.com/v1/api.json"],
     "base-uri": ["'none'"], "form-action": ["'none'"], "frame-ancestors": ["'none'"],
   });
   assert.equal(cabecera("Cross-Origin-Opener-Policy"), "same-origin");

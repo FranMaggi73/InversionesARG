@@ -123,6 +123,20 @@ Para tener en cuenta:
 - **Cresud e IRSA cierran en junio:** su 2024 termina en junio de 2024.
 - **Aluar, Metrogas, Transener, Ternium y Transportadora de Gas del Norte** no están en estos datos, y la página lo dice. La matriz de Ternium sí presenta informes, pero es otra empresa.
 
+## Bonos
+
+El apartado está en `src/bonos/`: qué paga cada bono en dólares del Estado, cuándo, y cuánto se podía perder en el medio. Son diez: AL29, AL30, AL35, AE38 y AL41, con ley argentina, y GD29, GD30, GD35, GD38 y GD41, con ley de Nueva York.
+
+- **Condiciones** (`condiciones.ts`). Las de ley argentina, del [anexo IV del Decreto 676/2020](https://www.argentina.gob.ar/normativa/341150_dec676-4_pdf/archivo). Las de ley de Nueva York, del [prospecto](https://www.argentina.gob.ar/normativa/341150_dec676-1_pdf/archivo), páginas S-64 a S-69. El anexo III de la Ley 27.556 trae otras fechas, de marzo y septiembre: es la versión anterior. Los pagos de enero de 2026 dan lo mismo que [publicó iProfesional](https://www.iprofesional.com/finanzas/445465-cuanto-pagaran-de-renta-y-amortizacion-los-bonos-argentinos-el-proximo-9-de-enero).
+- **Precios.** Son cada 100 dólares de capital original, aunque el bono ya haya devuelto una parte, e incluyen los intereses corridos. El ticker solo está en pesos, con D en dólares y con C en dólares en el exterior, que no se usa.
+- **Dólar.** El del AL30: su precio en pesos sobre su precio en dólares. Es el bono más negociado de los diez.
+- **Peor caída.** El peor par de días para comprar y vender, en dólares y sumando los pagos cobrados en el medio. La historia de data912 empieza en septiembre de 2021 y estos bonos, en septiembre de 2020.
+- **Copia.** `scripts/bonos.ts` hace 21 pedidos, con pausas de más de un segundo entre los de data912, si la copia tiene más de 12 horas. La página pide una sola vez `data912.com/live/arg_bonds` si la copia tiene más de un día, y lo guarda una hora.
+- **Días de pago.** La lista no trae fecha. Entre el 5 y el 13 de enero y de julio no se sabe si un precio ya descontó el pago: se usa la copia, y la página lo explica. Conviene volver a publicar después del 13 de enero y del 13 de julio.
+- **No se muestra** el rendimiento anual (TIR), porque parece una ganancia segura.
+
+Pruebas: `pruebas/bonos.test.ts` y, en el navegador, `npm run test:bonos`.
+
 ## Vista previa del enlace
 
 Las etiquetas están en `index.html` y la imagen es `public/compartir.png`. No llevan cifras, para que no envejezcan. Si cambia el diseño, se vuelve a dibujar con `node scripts/imagen.ts`.
@@ -138,7 +152,7 @@ Las etiquetas están en `index.html` y la imagen es `public/compartir.png`. No l
 
 ## Seguridad
 
-- La CSP de `firebase.json` permite, además del propio sitio, solo estas direcciones: `data912.com/historical/stocks/`, `data912.com/live/arg_stocks`, `api.bcra.gob.ar/estadisticas/v4.0/` y `api.rss2json.com/v1/api.json`.
+- La CSP de `firebase.json` permite, además del propio sitio, solo estas direcciones: `data912.com/historical/stocks/`, `data912.com/live/arg_stocks`, `data912.com/live/arg_bonds`, `api.bcra.gob.ar/estadisticas/v4.0/` y `api.rss2json.com/v1/api.json`.
 - `firestore.rules` niega todo. La página ya no usa la base; lo que había quedó guardado y se ve desde la consola de Firebase.
 - Los textos externos se insertan como texto y los enlaces solo pueden ser http o https.
 - En el navegador quedan el tema elegido, las noticias y la lista de últimos precios por una hora, y la historia de cada empresa elegida por un día.

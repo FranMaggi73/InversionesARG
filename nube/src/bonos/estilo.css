@@ -1,0 +1,39 @@
+/* Bonos. Lo liso es la devolución de lo prestado; lo rayado, los intereses. */
+.bonos-elegir { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem 1.75rem; margin: 1.1rem 0 1.9rem; font-family: Saira, system-ui, sans-serif; }
+#bonos-cual { width: 25rem; }
+.bonos-respuesta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1.5rem 4rem; margin-top: 1.4rem; }
+.bonos-respuesta .barras { margin-top: 0; }
+.bonos-ficha { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .8rem 3.5rem; padding-top: 1rem; border-top: 1px solid var(--linea); }
+.bonos-ficha dt { color: var(--tenue); font-size: 1rem; }
+.bonos-ficha dd { font-family: Saira, system-ui, sans-serif; font-weight: 700; font-stretch: 80%; font-size: 1.35rem; }
+.bonos-referencia { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin-top: 1.75rem; font-weight: 600; }
+.bonos-referencia span { display: flex; align-items: center; gap: .6rem; }
+.bonos-referencia i { flex: none; width: 1.6rem; height: 1.1rem; }
+.bonos-capital { background: var(--accion); }
+.bonos-interes { background: var(--rayado); box-shadow: inset 0 0 0 1.5px var(--tinta); }
+.bonos-anios { display: grid; gap: .55rem; margin-top: 1.1rem; }
+.bonos-anios li { display: grid; grid-template-columns: 3.2rem 1fr 7.5rem; align-items: center; gap: .8rem; font-variant-numeric: tabular-nums; }
+.bonos-anios b { font-family: Saira, system-ui, sans-serif; font-weight: 700; font-stretch: 75%; font-size: 1.35rem; text-align: right; white-space: nowrap; }
+.bonos-pista { display: flex; height: 1.5rem; background: var(--hundido); }
+.bonos-pista i { display: block; flex: none; height: 100%; }
+.bonos-anios + .nota { margin-top: .8rem; }
+.bonos-pares { margin-top: 2rem; }
+.bonos-pares h3 + p { margin-top: .5rem; }
+.bonos-hechos { display: grid; gap: 1.4rem; margin-top: 2rem; max-width: 52rem; }
+.bonos-hechos li { display: grid; grid-template-columns: 14rem 1fr; gap: .3rem 2rem; padding-top: .8rem; border-top: 3px solid var(--tinta); }
+.bonos .detalles table { max-width: 40rem; }
+
+@media (max-width: 60rem) { .bonos-respuesta { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 44rem) {
+  .bonos-elegir { gap: .7rem .9rem; margin: .8rem 0 1.2rem; }
+  .bonos-elegir .campo:nth-child(2) { flex-basis: 100%; }
+  #bonos-cual { width: 100%; font-size: 1.25rem; }
+  .bonos-respuesta { gap: 1.1rem; margin-top: 1rem; }
+  .bonos-ficha { gap: .6rem 1.75rem; }
+  .bonos-ficha dd { font-size: 1.15rem; }
+  .bonos-anios li { grid-template-columns: 2.6rem 1fr 5.6rem; gap: .5rem; }
+  .bonos-anios b { font-size: 1.15rem; }
+  .bonos-hechos li { grid-template-columns: minmax(0, 1fr); }
+}
+@media (forced-colors: active) { .bonos-pista i, .bonos-referencia i { forced-color-adjust: none; } }
+@media (max-width: 24rem) { #bonos-cual { font-size: 1.05rem; } .bonos table { font-family: Saira, system-ui, sans-serif; font-stretch: 75%; font-size: 1rem; } .bonos :is(th, td) { padding-left: .3rem; } }
