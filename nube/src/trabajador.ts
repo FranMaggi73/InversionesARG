@@ -6,7 +6,7 @@ import type { Mensaje, Pedido } from "./mensajes.ts";
 // Los mismos archivos que usa predictor.py, más el puente y los datos de ejemplo.
 const FUENTES = {
   ...import.meta.glob<string>([
-    "../../config.py", "../../modules/{__init__,data_fetcher,feature_engineering,json_exporter,metrics,model_trainer,outlier_handler,validators,walk_forward}.py",
+    "../../config.py", "../../modules/{__init__,data_fetcher,feature_engineering,json_exporter,metrics,model_trainer,outlier_handler,splits,validators,walk_forward}.py",
   ], { query: "?raw", import: "default", eager: true }),
   ...import.meta.glob<string>("../python/*.py", { query: "?raw", import: "default", eager: true }),
 };

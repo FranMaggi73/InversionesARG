@@ -84,9 +84,9 @@ def entrenar_demo_json(intentos: int, avisar) -> str:
 
 def entrenar_real(bajado: dict, intentos: int, avisar, pedir_publico) -> dict:
     """Entrena con los precios que la página bajó de IOL. Devuelve el informe."""
-    empresas, historicos, macro_actual, series, sin_precios, largas = datos_reales.obtener(bajado, pedir_publico)
+    empresas, historicos, macro_actual, series, sin_precios, largas, splits = datos_reales.obtener(bajado, pedir_publico)
     dataset, _, predicciones, metricas = _entrenar(empresas, historicos, macro_actual, series, intentos, avisar, largas)
-    informe = armar_informe(empresas, predicciones, metricas, macro_actual, dataset['date'].max(), None)
+    informe = armar_informe(empresas, predicciones, metricas, macro_actual, dataset['date'].max(), None, avisos_splits=splits)
     if sin_precios:
         informe['avisos'].insert(0, f"IOL no dio precios históricos de: {', '.join(sin_precios)}")
     return informe

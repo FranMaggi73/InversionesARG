@@ -138,9 +138,10 @@ y cualquiera puede repetirlo. IOL sirve para cubrir sus huecos. Ninguna se puede
 | Días malos | 3 fechas sin operaciones con el cierre anterior repetido | 2023-08-03 corrupto, 3 fechas con todos los cierres repetidos y saltos de un día (2020-11-12, 2023-01-19) |
 | Cierres | Difieren más de 0,5 % en 1 a 27 % de las ruedas según la empresa, sobre todo por los dividendos. El retorno diario difiere más de 1 punto en 2,8 % | |
 
-**Lo de YPFD afecta al programa de hoy.** Solo avisa del salto y entrena con una caída falsa de 90 %. En las dos
+**Lo de YPFD afectaba al programa.** Solo avisaba del salto y entrenaba con una caída falsa de 90 %. En las dos
 corridas alcanzadas (2026-07 y 2026-10), el número de YPFD a 21 ruedas pasó de 1 a 34 % y de 5 a 11 % en promedio,
-y el error medio del panel subió 2,3 puntos, la mitad porque la caída falsa cuenta como resultado. La tabla de arriba usa la serie corregida. El programa no se tocó.
+y el error medio del panel subió 2,3 puntos, la mitad porque la caída falsa cuenta como resultado. La tabla de arriba usa la serie corregida.
+Desde entonces el programa corrige los splits confirmados y deja afuera a la empresa con un salto sin explicar (`modules/splits.py`).
 
 **6 meses (exploratorio, no prueba nada).** Con diez años recién se puede medir desde 2025-07, y hasta 2026-06 entran
 **1,9 períodos** sin superponerse. Acertó 60 % contra 57 % de "sube", con error de 28,8 contra 23,4 puntos de decir 0 %, y

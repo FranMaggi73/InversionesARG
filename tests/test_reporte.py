@@ -89,3 +89,13 @@ def test_noticias_con_simbolos_o_etiquetas_se_ven_como_texto(tmp_path):
     r.build()
     assert sum(malo in t for t in planos) == 2
     assert any('S&P <Hijos>' in t for t in planos)
+
+
+def test_pdf_avisa_de_las_divisiones_de_acciones(tmp_path):
+    r = rg.ReportGenerator(str(tmp_path / 'x.pdf'))
+    r.add_split_alert([])
+    assert not r.story
+    r.add_split_alert(['YPFD: se corrigió <10 a 1>'])
+    t = textos(r.story)
+    r.build()
+    assert 'Divisiones de acciones' in t and 'YPFD: se corrigió' in t

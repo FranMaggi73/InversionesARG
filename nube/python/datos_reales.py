@@ -15,11 +15,12 @@ from urllib.parse import urlencode
 
 from config import DataConfig
 from modules import data_fetcher
+from modules.splits import corregir_historia_larga, corregir_splits
 from modules.validators import filtrar_validas, validate_all_data
 
 PANEL = '/api/v2/Cotizaciones/acciones/merval/argentina'
 # Sus avisos son para la terminal; acá lo que falta se cuenta en el informe o en el error
-REGISTROS = [logging.getLogger(f'modules.{m}') for m in ('data_fetcher', 'validators')]
+REGISTROS = [logging.getLogger(f'modules.{m}') for m in ('data_fetcher', 'validators', 'splits')]
 SERIE = re.compile(r'/api/v2/bCBA/Titulos/([A-Z0-9]+)/Cotizacion/seriehistorica/([\d-]+)/([\d-]+)/(ajustada|sinAjustar)')
 
 
@@ -53,16 +54,16 @@ class _Pedidos:
         return _respuesta(self.bajado.get(grupo, {}).get(f'{ticker}/{ajuste}'))
 
 
-def _validar(empresas, historicos, macro):
+def _validar(empresas, historicos, macro, excluidas):
     try:
-        validate_all_data(empresas, historicos, macro)
+        validate_all_data(empresas, historicos, macro, excluidas)
     except ValueError as e:
         errores = str(e).split('ADVERTENCIAS:')[0]
         raise ValueError('; '.join(re.findall(r'- (.+)', errores))) from None
 
 
 def obtener(bajado, pedir_publico):
-    """Devuelve (empresas, históricos, macro actual, series macro, empresas sin precios, historia larga)."""
+    """Devuelve (empresas, históricos, macro actual, series macro, empresas sin precios, historia larga, avisos de splits)."""
     originales = data_fetcher.requests, data_fetcher.time
     entorno = {k: os.environ.get(k) for k in ('IOL_USERNAME', 'IOL_PASSWORD')}
     for r in REGISTROS:
@@ -75,8 +76,10 @@ def obtener(bajado, pedir_publico):
         # Lo mismo que hace predictor.py antes de entrenar
         empresas = [e for e in empresas if e['ticker'] not in DataConfig.EXCLUDED_TICKERS]
         historicos = {t: d for t, d in historicos.items() if t not in DataConfig.EXCLUDED_TICKERS}
-        _validar(empresas, historicos, macro)
-        largas = filtrar_validas(data_fetcher.fetch_long_history(empresas))
+        historicos, excluidas, splits = corregir_splits(historicos)
+        empresas = [e for e in empresas if e['ticker'] not in excluidas]
+        _validar(empresas, historicos, macro, len(excluidas))
+        largas = corregir_historia_larga(filtrar_validas(data_fetcher.fetch_long_history(empresas)), splits)
     finally:
         for r in REGISTROS:
             r.disabled = False
@@ -86,4 +89,4 @@ def obtener(bajado, pedir_publico):
                 del os.environ[k]
             else:
                 os.environ[k] = v
-    return empresas, historicos, macro, series, [e['ticker'] for e in empresas if e['ticker'] not in historicos], largas
+    return empresas, historicos, macro, series, [e['ticker'] for e in empresas if e['ticker'] not in historicos], largas, splits

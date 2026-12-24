@@ -39,7 +39,7 @@ La serie que muestra la página (semilla 2026) se eligió antes de ver resultado
 ## Cómo funciona
 
 1. Baja precios de InvertirOnline y series del Banco Central (BCRA).
-2. Calcula indicadores técnicos y agrega cada dato económico recién desde el día en que se publicó.
+2. Corrige las divisiones de acciones confirmadas que la fuente no ajustó y deja afuera a la empresa con un salto sin explicar (`modules/splits.py`). Calcula indicadores técnicos y agrega cada dato económico recién desde el día en que se publicó.
 3. Busca la configuración de un modelo XGBoost con Optuna, sin mirar el período de prueba.
 4. Mide el modelo en fechas nuevas y recién después predice.
 5. Escribe un PDF y `outputs/ultimo_informe.json`. Las noticias van como contexto: no entran en el modelo.

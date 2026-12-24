@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from modules.data_fetcher import IOLDataFetcher
+from modules.splits import CONFIRMADOS
 from modules.validators import filtrar_validas
 
 AQUI = pathlib.Path(__file__).resolve().parent
@@ -24,7 +25,7 @@ OHLC = ['open', 'high', 'low', 'close']
 CAMPOS = {'fechaHora': 'date', 'apertura': 'open', 'maximo': 'high', 'minimo': 'low',
           'ultimoPrecio': 'close', 'volumenNominal': 'volume'}
 SALTO = np.log(1.4)  # un cociente que cambia 40 % o más de un día al otro es un split, no un dividendo
-SPLITS = {('YPFD', '2026-08-03'): 10}  # confirmado en prensa y en BYMA (ver RESULTADOS.md)
+SPLITS = {(s.ticker, s.fecha): s.proporcion for s in CONFIRMADOS}
 
 
 def leer(archivo):
