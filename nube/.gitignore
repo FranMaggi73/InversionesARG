@@ -11,3 +11,6 @@ dist/
 !src/balances.json
 # Precios de data912: se bajan al compilar
 src/copia/
+# Los precios de los CEDEARs también; el dólar de la bolsa de años pasados no cambia y se guarda
+!src/cedears/dolar.json
+src/cedears/copia/
