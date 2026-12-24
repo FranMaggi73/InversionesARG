@@ -1,9 +1,10 @@
 /** Los bonos juntos: cuánto promete cada uno y cuándo, cuánto rinde al precio de hoy y qué pasa si el Estado no paga. */
-import { BONO, celda, enPct, extremos, laQue, nombres, parte, redondo, SIN_DATO, type Analisis } from "../analisis.ts";
+import { BONO, celda, enPct, extremos, laQue, mayuscula, nombres, parte, redondo, SIN_DATO, type Analisis } from "../analisis.ts";
+import { sumarDias } from "../cuentas.ts";
 import * as f from "../formato.ts";
 import { BONOS, type Bono, type Momento } from "./condiciones.ts";
 import { cuenta, dolares, recupera, rendimiento } from "./cuentas.ts";
-import { deLaCopia, REFERENCIA, type Copia, type Precios } from "./datos.ts";
+import { deLaCopia, REFERENCIA, sinComprobar, type Copia, type Precios } from "./datos.ts";
 
 const enDolares = (v: number) => ({ texto: dolares(v), valor: v < 20 ? Number(v.toFixed(2)) : v < 1e6 ? Math.round(v) : Math.round(v / 1e5) * 1e5, decimales: v < 20 ? 2 : 0 });
 /** Los que empezaron a tener precios más tarde que esto no comparten la historia de los demás. */
@@ -31,7 +32,7 @@ export function analizar(copia: Copia, precios: Precios | null, monto: number, m
     const vuelven = filas.filter((y) => y.vuelve), v = vuelven.length ? [...vuelven].sort((a, b) => (a.vuelve! < b.vuelve! ? -1 : 1)) : [], antes = v.filter((y) => y.vuelve === v[0]?.vuelve), despues = v.filter((y) => y.vuelve === v.at(-1)?.vuelve), nunca = n - v.length;
     conclusiones.push(`¿Y si no pagan? Recién juntás los dólares que pusiste después de varios pagos: ${!v.length ? "a estos precios, ni cobrando todo" : antes.length === v.length ? `en ${f.mes(v[0]!.vuelve!)}` : `en ${f.mes(v[0]!.vuelve!)} con ${nombres(tickers(antes))}, y en ${f.mes(v.at(-1)!.vuelve!)} con ${nombres(tickers(despues))}`}.${v.length && nunca ? ` ${nunca === 1 ? "Con 1" : `Con ${nunca}`} no los juntás ni cobrando todo.` : ""} Si el Estado deja de pagar antes y no paga más, perdés una parte. En 2020 dejó de pagar y cambió los bonos por otros.`);
     const caidas = filas.flatMap((y) => (y.caida === null ? [] : [{ ...y, caida: y.caida }]));
-    if (caidas.length) { const e = extremos(caidas, (y) => y.caida, (y) => f.pct(y.caida * 100)), que = f.pct(e.mas[0]!.caida * 100); conclusiones.push(redondo(e.mas[0]!.caida) ? `Vender antes puede doler. ${e.iguales && caidas.length > 1 ? `En el peor momento todos bajaron ${que}` : `${laQue(tickers(e.mas), BONO, "más bajó", "más bajaron")}: ${que} en el peor momento`} desde ${f.mes(desde)}, medido en dólares y contando lo cobrado.` : `Desde ${f.mes(desde)}, ${parte(0, caidas.length, BONO, "bajó", "bajaron")}. Eso no quiere decir que no puedan bajar.`); }
+    if (caidas.length) { const e = extremos(caidas, (y) => y.caida, (y) => f.pct(y.caida * 100)), que = f.pct(e.mas[0]!.caida * 100); const cuando = p.dia > sumarDias(copia.hasta, 7) ? `entre ${f.mes(desde)} y ${f.mes(copia.hasta)}` : `desde ${f.mes(desde)}`; conclusiones.push(redondo(e.mas[0]!.caida) ? `Vender antes puede doler. ${e.iguales && caidas.length > 1 ? `En el peor momento todos bajaron ${que}` : `${laQue(tickers(e.mas), BONO, "más bajó", "más bajaron")}: ${que} en el peor momento`} ${cuando}, medido en dólares y contando lo cobrado.` : `${mayuscula(cuando)}, ${parte(0, caidas.length, BONO, "bajó", "bajaron")}. Eso no quiere decir que no puedan bajar.`); }
   } else conclusiones.push("No tenemos precios de bonos a los que les queden pagos.");
   return {
     id: "bonos", titulo: "Los bonos, todos juntos", dia: p.dia, conclusiones, aparte,
@@ -41,10 +42,11 @@ export function analizar(copia: Copia, precios: Precios | null, monto: number, m
     columnas: [["Bono", "Bono"], ["Último pago", "Último pago"], ["Próximo pago", "Próximo pago"], ["Cobrás ese día", "Cobrás ese día (US$)"], ["Cobrás en total", "Cobrás en total (US$)"], ["Rinde por año, si pagan", "Rinde por año, si pagan todo (%)"], ["Juntás lo que pusiste", "Juntás lo que pusiste"], ["Peor caída, en dólares", "Peor caída, en dólares (%)"]].map(([titulo, planilla]) => ({ titulo: titulo!, planilla: planilla! })),
     filas: filas.map(({ b, c, primero, rinde, vuelve, caida }) => [celda(`${b.ticker} (ley ${b.ley})`), celda(f.dia(c.pagos.at(-1)!.fecha)), celda(f.dia(primero.fecha)), enDolares(primero.interes + primero.capital), enDolares(c.total), enPct(rinde / 100), vuelve ? celda(f.dia(vuelve)) : celda("ni cobrando todo"), caida === null ? SIN_DATO : enPct(caida)]),
     limites: [
+      ...(uno && sinComprobar(uno.b, copia.hasta, p.dia) ? [sinComprobar(uno.b, copia.hasta, p.dia)] : []),
       "Todo es una promesa: vale si el Estado paga todo y en fecha, y ya incumplió varias veces.",
       "«Rinde por año» es la tasa anual, en dólares, que sale de comparar lo que cuesta el bono hoy con cada pago en su fecha (se la llama TIR). Cambia todos los días con el precio, y si vendés antes, no es lo que ganás.",
       "«Juntás lo que pusiste» es el pago con el que los cobros suman los dólares que ponés hoy, sin contar inflación.",
-      "La peor caída es el peor par de días para comprar y vender, en dólares y sumando los pagos cobrados. Falta el primer año de estos bonos, porque no tenemos esos precios.",
+      "La peor caída es el peor par de días para comprar y vender, en dólares y sumando los pagos cobrados. Falta el primer año de estos bonos, porque no tenemos esos precios. Llega hasta la última fecha de la copia: la de cada bono, en la página, puede ser más nueva.",
       `Los pesos se pasan a dólares con el dólar de la bolsa (MEP) que sale del ${REFERENCIA}.`, "No cuenta comisiones ni impuestos.",
     ],
     fuentes: ["Precios: data912.com, el proyecto gratuito de una persona. No es una fuente oficial y puede tener errores.", "Pagos: las condiciones que publicó el Estado en el Decreto 676/2020."],

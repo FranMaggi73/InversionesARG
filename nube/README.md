@@ -21,7 +21,6 @@ Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con 
 | `src/instrumentos.ts` | La lista del menú. Un apartado aparece solo cuando existe `src/<id>/index.ts` con `crear(): HTMLElement`, y se baja recién al abrirlo |
 | `src/rutas.ts` | Qué abre cada dirección: `#bonos` y `#bonos-caida` abren Bonos; lo demás (`#esperar`, `#adivinar`, o un enlace viejo como `#letras`) abre Acciones |
 | `src/acciones/` | Lo que antes era toda la página. Se abre por defecto |
-
 | `src/bonos/`, `src/cedears/` | Ver [Bonos](#bonos) y [CEDEARs](#cedears) |
 | `src/listas.ts` | La lista de bonos de data912 (`arg_bonds`): un solo pedido por hora en cada visita |
 | `scripts/copias.ts` | Arma las copias de todos, una por vez. Si falla una, avisa y siguen las demás; si esa no tenía copia anterior, el apartado no aparece en el menú |
@@ -101,6 +100,22 @@ Ya no hace falta hacerlo seguido: alcanza con **cada tres meses**, y cuando se a
 
 Las tres primeras columnas salen de recortar la copia del 23/12/2026 (`node scripts/envejecer.ts`); la última, de los precios desde 2006. Con una copia vieja también es más fácil que un split sin confirmar pase por una baja común: para tapar un 2 a 1, la acción tendría que haberle ganado al resto por más de 33 %, y eso pasó en el 1 % de los casos a un mes y en el 9 % a seis.
 
+### Si nadie la vuelve a publicar
+
+La página tiene que seguir diciendo la verdad sola. Se prueba con `npm run test:futuro`, que abre la misma compilación con el reloj 6 meses, 1 año y 2 años adelante, con data912 andando y caída.
+
+| La copia tiene | Con data912 andando | Con data912 caída |
+|---|---|---|
+| Más de 7 días | Precios nuevos | La copia. Arriba dice de qué día es, y que «hoy» es ese día |
+| Más de 30 días | Además, el CEDEAR y el bono elegidos bajan su historia (75 y 31 KB comprimidos, una vez por día): sin eso, la peor caída se saltearía ese tramo. La acción elegida ya lo hacía | Igual |
+| Más de 6 meses | La lista de acciones y el análisis de Acciones y de CEDEARs quedan en la fecha de la copia, y lo dicen. El elegido de cada apartado y los bonos siguen al día | Igual |
+
+- **Por qué seis meses.** La lista trae un precio suelto por empresa, sin ajustar. Para no confundir una división con una caída se rechaza el que se aleja demasiado del resto, y con el tiempo eso les pasa también a precios buenos. En las 41 acciones, con su propia historia: 12 % a los seis meses, 27 % al año y 48 % a los dos años. En los CEDEARs, 8, 18 y 27 %. En los bonos, ninguno: por eso siguen.
+- **Una división o un cambio de proporción nuevo** no se muestra como caída. Si data912 corrige la historia, sigue todo al día. Si no la corrige, esa empresa queda en la copia y se dice, hasta que alguien la agregue a la tabla. Una caída de verdad de más de 33 % en un día, que el resto no tuvo, se trata igual.
+- **El dólar de los CEDEARs y de los bonos** se compara con el de la copia. El límite se agranda con los años y, en los CEDEARs, con la inflación.
+- **Los bonos** descuentan solos los pagos cuya fecha ya pasó. La página no puede comprobar que el Estado los haya hecho, y lo aclara.
+- **Lo que se queda quieto:** los balances, las cifras de «¿se puede adivinar?», la cantidad de acciones por CEDEAR y qué empresas están.
+
 ## El plazo fijo
 
 Es la serie 1190 del Banco Central, «Tasa de interés de depósitos a plazo fijo en pesos de personas humanas»: diaria, en % nominal anual (TNA), desde el 04/01/2010. La cuenta está en `plazoFijo` (`src/cuentas.ts`): cada 30 días renueva todo a la tasa de ese día, y cada renovación paga TNA × 30 / 365.
@@ -174,8 +189,8 @@ El apartado está en `src/bonos/`: qué paga cada bono en dólares del Estado, c
 - **Precios.** Son cada 100 dólares de capital original, aunque el bono ya haya devuelto una parte, e incluyen los intereses corridos. El ticker solo está en pesos, con D en dólares y con C en dólares en el exterior, que no se usa.
 - **Dólar.** El del AL30: su precio en pesos sobre su precio en dólares. Es el bono más negociado de los diez.
 - **Peor caída.** El peor par de días para comprar y vender, en dólares y sumando los pagos cobrados en el medio. La historia de data912 empieza en septiembre de 2021 y estos bonos, en septiembre de 2020.
-- **Copia.** `scripts/bonos.ts` hace 21 pedidos, con pausas de más de un segundo entre los de data912, si la copia tiene más de 12 horas. La página pide una sola vez `data912.com/live/arg_bonds` si la copia tiene más de un día, y lo guarda una hora.
-- **Días de pago.** La lista no trae fecha. Entre el 5 y el 13 de enero y de julio no se sabe si un precio ya descontó el pago: se usa la copia, y la página lo explica. Conviene volver a publicar después del 13 de enero y del 13 de julio.
+- **Copia.** `scripts/bonos.ts` hace 21 pedidos, con pausas de más de un segundo entre los de data912, si la copia tiene más de 12 horas. La página pide una sola vez `data912.com/live/arg_bonds` si la copia tiene más de un día, y lo guarda una hora. Con más de 30 días, también la historia en dólares del bono elegido.
+- **Días de pago.** La lista no trae fecha. Entre el 5 y el 13 de enero y de julio no se sabe si un precio ya descontó el pago: se usa la copia o, si ya se bajó la historia, su último precio con fecha, y la página lo explica. Conviene volver a publicar después del 13 de enero y del 13 de julio.
 - **El rendimiento anual** (TIR efectiva, en `cuentas.ts`) está solo en el análisis general, para poder comparar bonos de distinta duración. Va siempre con «si pagan todo», y al lado, qué pasó cuando el Estado no pagó. En la ficha de cada bono no se muestra, porque parece una ganancia segura.
 
 Pruebas: `pruebas/bonos.test.ts` y, en el navegador, `npm run test:bonos`.
@@ -186,7 +201,7 @@ Las etiquetas están en `index.html` y la imagen es `public/compartir.png`. No l
 
 ## CEDEARs
 
-Está en `src/cedears/` y sus datos los arma `scripts/cedears.ts`, al compilar (24 pedidos a data912, uno por segundo; nada si la copia tiene menos de 12 horas). Con una copia de más de un día, la página pide una vez `data912.com/live/arg_cedears` (unos 130 KB sin comprimir) y la guarda una hora.
+Está en `src/cedears/` y sus datos los arma `scripts/cedears.ts`, al compilar (24 pedidos a data912, uno por segundo; nada si la copia tiene menos de 12 horas). Con una copia de más de un día, la página pide una vez `data912.com/live/arg_cedears` (unos 130 KB sin comprimir) y la guarda una hora. Con más de 30 días, también la historia del CEDEAR elegido: ver [Si nadie la vuelve a publicar](#si-nadie-la-vuelve-a-publicar).
 
 - **Cuáles.** De los que tienen al menos tres años de precios, los 20 que más plata movieron entre el 24/12/2025 y el 23/12/2026. Se midieron los 135 con más operaciones y los 50 con más plata del 24/12/2026. SPY, QQQ y EWZ son fondos. NVDA, MU y otros muy negociados quedan afuera: data912 tiene sus precios desde noviembre de 2025.
 - **Desde 2015.** Antes, a varios les faltan semanas enteras.
@@ -210,7 +225,7 @@ npx vite pruebas -c pruebas/cedears.vite.ts --open /cedears.html           # ver
 
 ## Seguridad
 
-- La CSP de `firebase.json` permite, además del propio sitio, solo estas direcciones: `data912.com/historical/stocks/`, `data912.com/live/arg_stocks`, `data912.com/live/arg_bonds`, `data912.com/live/arg_cedears`, `api.bcra.gob.ar/estadisticas/v4.0/` y `api.rss2json.com/v1/api.json`.
+- La CSP de `firebase.json` permite, además del propio sitio, solo estas direcciones: `data912.com/historical/stocks/`, `data912.com/historical/cedears/`, `data912.com/historical/bonds/`, `data912.com/live/arg_stocks`, `data912.com/live/arg_bonds`, `data912.com/live/arg_cedears`, `api.bcra.gob.ar/estadisticas/v4.0/` y `api.rss2json.com/v1/api.json`.
 - `firestore.rules` niega todo. La página ya no usa la base; lo que había quedó guardado y se ve desde la consola de Firebase.
 - Los textos externos se insertan como texto y los enlaces solo pueden ser http o https.
 - En el navegador quedan el tema elegido, las noticias y la lista de últimos precios por una hora, y la historia de cada empresa elegida por un día.
@@ -225,6 +240,7 @@ Las tipografías se sirven desde el mismo sitio: Saira y Asap, de Omnibus-Type, 
 npm test                                # balances, cuentas, datos, paridad con Python, cifras publicadas y textos
 npm run build && npm run test:navegador # Acciones y el menú, en Edge real; CANAL=chrome para Chrome, CAPTURAS=carpeta para guardar imágenes
 npm run build && npm run test:analisis  # copiar, análisis general y descargas en los tres; REALES=1 usa las copias de verdad
+npm run build && npm run test:futuro    # la misma página 6 meses, 1 año y 2 años después, con precios nuevos y sin ellos
 ```
 
 - Los casos de `../tests/casos_splits.json` y `../tests/casos_rango.json` los corren las dos implementaciones: `pruebas/paridad.test.ts` y `../tests/test_pagina.py`.

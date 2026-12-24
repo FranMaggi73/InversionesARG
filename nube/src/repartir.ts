@@ -76,7 +76,8 @@ export function seccionRepartir(): Seccion {
     const tarde = todas.map((t, i) => ({ t, desde: series[i]!.fechas[0]! })).filter((x) => x.desde === compra && compra.slice(0, 7) > c.desde);
     const orden = todas.map((t, i) => ({ nombre: empresa(t).nombre, hoy: filas[i + 1]!.hoy })).sort((a, b) => b.hoy - a.hoy), mejor = orden[0]!, peor = orden.at(-1)!;
     titular.replaceChildren(pregunta, ` ${respuesta(sola, varias)}`);
-    cuerpo.replaceChildren(
+    const viejo = f.avisoViejo(hasta);
+    cuerpo.replaceChildren(...(viejo ? [h("p", { class: "aviso" }, viejo)] : []),
       h("p", { class: "bajada" }, `Eso, contra poner todo en ${c.empresa.nombre}. La cuenta divide tus ${f.monto(c.monto)} en partes iguales entre ${quienes} en ${f.mes(compra)}, y después no toca nada. `,
         tarde.length ? `Empieza ahí porque no tenemos precios anteriores de ${nombres.format(tarde.map((x) => empresa(x.t).nombre))}.` : h("a", { href: "#esperar" }, "Podés cambiar la fecha más arriba.")),
       h("div", { class: "pares" },

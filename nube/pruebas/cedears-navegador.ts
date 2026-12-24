@@ -102,7 +102,7 @@ const pruebas: Record<string, () => Promise<void>> = {
       const d = peorCaida(s.cierres.map((v, i) => v / valorAl(copia.dolar, s.fechas[i]!)!))!;
       assert.ok((await texto(p, "#cedears-caida .aviso")).includes(limpio(f.pct(-d.cambio * 100))), ticker);
       const que = await texto(p, "#cedears-que-es");
-      assert.ok(que.includes(proporcion === 1 ? "equivale a" : `Hacen falta ${proporcion} CEDEARs`) && que.includes(plata(s.cierres.at(-1)!)) && que.includes("no es una empresa") === !!fondo, ticker);
+      assert.ok(que.includes(proporcion === 1 ? "equivale a" : `Hacían falta ${proporcion} CEDEARs`) && que.includes(plata(s.cierres.at(-1)!)) && que.includes("no es una empresa") === !!fondo, ticker);
       assert.doesNotMatch(await texto(p, "main"), /null|undefined|NaN|Infinity/);
     }
     assert.deepEqual(errores, []);

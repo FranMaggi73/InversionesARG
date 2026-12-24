@@ -62,7 +62,7 @@ async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : d
   await c.route(/assets\/mas-.*\.json/, (r) => (hayMas() ? r.fulfill({ json: { ...otras, bajada: copia.bajada } }) : r.abort()));
   if (!process.env.COPIA) {
     await c.route(/assets\/cedears-.*\.json/, (r) => r.fulfill({ json: { ...CEDEARS_FIJOS, bajada: new Date(ahora - 3_600_000).toISOString() } }));
-    await c.route(/assets\/precios-bonos-.*\.json/, (r) => r.fulfill({ json: copiaBonos() }));
+    await c.route(/assets\/precios-bonos-.*\.json/, (r) => r.fulfill({ json: copiaBonos(undefined, "2026-12-23") }));
   }
   await c.route((u) => u.origin !== new URL(URL_BASE).origin, async (r) => {
     const u = r.request().url();
@@ -381,7 +381,7 @@ const pruebas: Record<string, () => Promise<void>> = {
       await p.getByText(`Precios de Galicia al ${f.dia(sumarDias(HASTA, 3))}`).waitFor();
       assert.match(await texto(p, "#esperar > .nota"), new RegExp(`Las otras empresas, con precios al ${f.dia(HASTA)}`));
       const dice = { caido: "data912 no contestó", roto: "data912 contestó algo que no se entiende", lento: "data912 tardó demasiado" }[vivo];
-      await p.locator("#esperar > .nota", { hasText: `No pudimos traer los últimos precios de todas: ${dice}.` }).waitFor({ timeout: 15_000 });
+      await p.locator("#esperar > .nota", { hasText: `No usamos los últimos precios de todas: ${dice}.` }).waitFor({ timeout: 15_000 });
       await c.close();
     }));
   },

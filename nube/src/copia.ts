@@ -2,12 +2,23 @@
 import { BCRA, CER, DOLAR, TASA } from "./bcra.ts";
 import { decodificar, fechasDe, type Codigo } from "./codigo.ts";
 import { lugar, sumarDias } from "./cuentas.ts";
-import { hoyAca } from "./formato.ts";
+import { diasDesde, hoyAca } from "./formato.ts";
 import { aSerie, direccion, interpretar, MAXIMO, revisar } from "./data912.ts";
 import { bajarJson } from "./red.ts";
 import type { Serie, Series } from "./splits.ts";
 
 export const UN_DIA = 86_400_000;
+/** Con una copia de más días que estos, de lo elegido se baja la historia: con menos, el tramo que falta es corto. */
+const PIDE_HISTORIA = 30;
+export const faltaHistoria = (hasta: string) => diasDesde(hasta) > PIDE_HISTORIA;
+/**
+ * Hasta cuántos días después de la copia alcanza con el último precio de cada una. Un precio suelto que se alejó de los demás puede
+ * ser una división o un cambio de verdad. A seis meses se confunde 1 de cada 10; a dos años, casi la mitad (README).
+ */
+const COMPARABLES = 183;
+export const muyVieja = (hasta: string) => diasDesde(hasta) > COMPARABLES;
+/** Los años que pasaron, uno como mínimo: los límites de lo que puede cambiar el dólar crecen con el tiempo. */
+export const aniosDesde = (hasta: string, hoy: string) => Math.max(1, (Date.parse(hoy) - Date.parse(hasta)) / (365.25 * UN_DIA));
 export interface Banco { cer: Serie; dolar: Serie; /** Plazo fijo de personas, % nominal anual. */ tasa: Serie }
 /**
  * `series` empieza con las 16 principales; `sumarMas` le agrega las otras. `mas` dice cuáles hay para pedir.

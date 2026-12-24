@@ -1,5 +1,5 @@
 /** 3. ¿Y si hubiera comprado y esperado? Contra la inflación, un plazo fijo y el dólar oficial, para todas las empresas. */
-import { comienzos, esperar, perdidas, plazoFijo } from "./cuentas.ts";
+import { comienzos, esperar, perdidas, plazoFijo, sumarDias } from "./cuentas.ts";
 import type { Contexto, Seccion } from "./contexto.ts";
 import { barra, boton, h, icono, plegable, ubicar } from "./dom.ts";
 import { empresa } from "./empresas.ts";
@@ -86,7 +86,8 @@ export function seccionEsperar(alElegir: (mes: string) => void): Seccion {
 
     titular.replaceChildren(h("span", { class: "pregunta" }, "¿Y si hubiera comprado y esperado?"), ` ${veredicto(c.empresa.nombre, x.accion / x.inflacion, plazo && plazo / x.inflacion)}`);
     const p = perdidas(serie, cer, hasta);
-    cuerpo.replaceChildren(
+    const viejo = f.avisoViejo(x.hasta);
+    cuerpo.replaceChildren(...(viejo ? [h("p", { class: "aviso" }, viejo)] : []),
       h("p", { class: "guia" }, "De mayor a menor. Lo que quedó debajo de la inflación, perdió contra ella."),
       barras([{ clase: "accion", rotulo: `${c.empresa.nombre}: hoy tendrías`, valor: c.monto * x.accion }, { clase: "inflacion", rotulo: "Inflación: para comprar lo mismo que entonces, hoy hacen falta", valor: c.monto * x.inflacion },
         ...(plazo ? [{ clase: "plazo", rotulo: "Plazo fijo renovado cada 30 días: hoy tendrías", valor: c.monto * plazo }] : []),
@@ -102,12 +103,14 @@ export function seccionEsperar(alElegir: (mes: string) => void): Seccion {
     sumar.hidden = !otrasMas;
     sumar.replaceChildren(`Sumar las otras ${otrasMas} empresas`);
     // Las demás salen de la copia, con el último precio si llegó y se pudo comprobar
+    // Si la copia quedó muy atrás, la elegida también se mira hasta ese día: así todas tienen las mismas fechas
+    const juntasHasta = u || c.copia.hasta >= sumarDias(x.hasta, -7) ? null : c.copia.hasta;
     const otras = Object.entries(c.copia.series).flatMap(([t, s]) => {
-      const propia = t === c.empresa.ticker, p = u?.precios[t], y = s.fechas[0]!.slice(0, 7) > desde.slice(0, 7) ? null : propia ? x : u && p ? esperar(conUltimo(s, u.dia, p), cer, dolar, desde, u.dia) : esperar(s, c.copia.cer, c.copia.dolar, desde, c.copia.hasta);
+      const propia = t === c.empresa.ticker, p = u?.precios[t], y = s.fechas[0]!.slice(0, 7) > desde.slice(0, 7) ? null : propia && !juntasHasta ? x : u && p ? esperar(conUltimo(s, u.dia, p), cer, dolar, desde, u.dia) : esperar(s, c.copia.cer, c.copia.dolar, desde, c.copia.hasta);
       return y ? [{ ticker: t, valor: c.monto * y.accion / y.inflacion }] : [];
     }).sort((a, b) => a.valor - b.valor), perdieron = otras.filter((o) => o.valor < c.monto).length, faltan = Object.keys(c.copia.series).length - otras.length;
-    cuantas.replaceChildren(`De ${otras.length} empresas, ${perdieron === 0 ? "ninguna perdió" : perdieron === 1 ? "1 perdió" : `${perdieron} perdieron`} contra la inflación. Ver cada una`);
-    lista.replaceChildren(h("p", {}, `Así quedaría el poder de compra de ${f.monto(c.monto)} puestos en cada una en ${f.mes(desde)}. La línea marca ${f.monto(c.monto)}: a la izquierda, se perdió.`), todas(otras, c.monto, c.empresa.ticker));
+    cuantas.replaceChildren(`De ${otras.length} empresas, ${perdieron === 0 ? "ninguna perdió" : perdieron === 1 ? "1 perdió" : `${perdieron} perdieron`} contra la inflación${juntasHasta ? ` hasta ${f.mes(juntasHasta)}` : ""}. Ver cada una`);
+    lista.replaceChildren(h("p", {}, `Así quedaría el poder de compra de ${f.monto(c.monto)} puestos en cada una en ${f.mes(desde)}${juntasHasta ? `, al ${f.dia(juntasHasta)}` : ""}. La línea marca ${f.monto(c.monto)}: a la izquierda, se perdió.`), todas(otras, c.monto, c.empresa.ticker));
     const consulta = u && consultado(u);
     const quedan = (que: string, porque: string) => {
       const t = otras.filter((o) => u?.afuera[o.ticker] === que).map((o) => `${empresa(o.ticker).nombre} (${f.dia(o.ticker === c.empresa.ticker ? x.hasta : c.copia.hasta)})`);
@@ -115,7 +118,7 @@ export function seccionEsperar(alElegir: (mes: string) => void): Seccion {
     };
     nota.replaceChildren(`Comprando el ${f.dia(x.desde)} y mirando ${propio ? consulta : `el ${f.dia(x.hasta)}`}.`,
       u ? `${propio ? "" : ` Las otras empresas, con ${consulta}.`}${quedan("sin precio", "el nuevo no llegó bien")}${quedan("salto", "el nuevo cambió mucho más que el de las demás y no sabemos por qué")}`
-        : `${c.copia.hasta < hasta && otras.length > 1 ? ` Las otras empresas, con precios al ${f.dia(c.copia.hasta)}.` : ""}${c.motivo ? ` No pudimos traer los últimos precios de todas: ${c.motivo}.` : ""}`,
+        : `${c.copia.hasta < hasta && otras.length > 1 ? ` Las otras empresas, con precios al ${f.dia(c.copia.hasta)}.` : ""}${c.motivo ? ` No usamos los últimos precios de todas: ${c.motivo}.` : ""}`,
       faltan ? ` ${faltan === 1 ? "Falta 1 empresa que todavía no estaba" : `Faltan ${faltan} empresas que todavía no estaban`} en la bolsa.` : "");
   }
   return { nodo, pintar };

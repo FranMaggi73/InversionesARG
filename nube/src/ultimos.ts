@@ -2,7 +2,7 @@
  * El último precio de todas las empresas, en un solo pedido a data912. La respuesta no trae fecha: puede ser
  * de hoy o de la última rueda, así que solo se afirma cuándo se consultó.
  */
-import { banco, bajarBanco, cola, compartirBanco, motivoDe, UN_DIA, type Banco, type Copia } from "./copia.ts";
+import { banco, bajarBanco, cola, compartirBanco, motivoDe, muyVieja, UN_DIA, type Banco, type Copia } from "./copia.ts";
 import { lugar, sumarDias, valorAl } from "./cuentas.ts";
 import { EMPRESAS } from "./empresas.ts";
 import { hoyAca } from "./formato.ts";
@@ -69,6 +69,7 @@ export function ultimosGuardados(c: Copia): Ultimos | null {
 
 /** Un solo pedido, más las tres series del Banco Central. Nunca falla: devuelve quién no contestó bien y por qué. */
 export async function pedirUltimos(c: Copia): Promise<Ultimos | { motivo: string }> {
+  if (muyVieja(c.hasta)) return { motivo: "pasaron más de seis meses y ya no se distingue una división de acciones de un cambio de precio" };
   const hora = Date.now(), dia = hoyAca(hora);
   const [lista, b] = await Promise.all([bajarJson(VIVO, 200_000).catch((e: unknown) => ({ falla: motivoDe(e) })), bajarBanco(c)]);
   if (lista && typeof lista === "object" && "falla" in lista) return { motivo: `data912 ${lista.falla}` };

@@ -52,7 +52,7 @@ export function seccionCaida(): Seccion {
     const bloque = (rotulo: string, k: Caida, que: string) => h("div", { class: "medida" }, h("h3", {}, rotulo), h("b", {}, `−${f.plata(-c.monto * k.cambio)}`), h("p", {}, `Una baja de ${f.pct(-k.cambio * 100)}. ${que}`),
       h("p", { class: "vuelta" }, k.vuelta === null ? "Todavía no se recuperó." : `Tardó ${f.lapso(fechas[k.pico]!, fechas[k.vuelta]!)} en volver.`));
     cuerpo.replaceChildren(
-      h("p", { class: "bajada" }, `Es la peor caída de ${c.empresa.nombre} desde ${f.mes(fechas[0]!)}. Le tocó a quien compró en ${f.mes(fechas[x.pico]!)}, justo antes de que empezara a bajar.`),
+      h("p", { class: "bajada" }, `Es la peor caída de ${c.empresa.nombre} desde ${f.mes(fechas[0]!)}${f.esViejo(fechas.at(-1)!) ? ` hasta ${f.mes(fechas.at(-1)!)}, el último precio que tenemos` : ""}. Le tocó a quien compró en ${f.mes(fechas[x.pico]!)}, justo antes de que empezara a bajar.`),
       dibujo(fechas, cierres, x, c.monto),
       h("div", { class: "pares" }, bloque("Mirando solo los pesos", x, `Bajó durante ${f.lapso(fechas[x.pico]!, fechas[x.fondo]!)}.`),
         y && bloque("Contando la inflación", y, `Mientras la acción baja, todo lo demás aumenta. Quien compró en ${f.mes(fechas[y.pico]!)} llegó a perder esto en poder de compra.`)));

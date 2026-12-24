@@ -7,9 +7,10 @@ export interface Fila { date: string; o: number; h: number; l: number; c: number
 /** Días con datos corruptos o sin mercado en la fuente: ver investigacion/limpiar.py. */
 export const FECHAS_MALAS = ["2001-03-10", "2015-12-04", "2022-01-01", "2023-08-03", "2025-11-20"];
 
-export function direccion(ticker: string): string {
+/** `panel`: el tipo de instrumento, como lo llama data912. */
+export function direccion(ticker: string, panel: "stocks" | "cedears" | "bonds" = "stocks"): string {
   if (!/^[A-Z0-9]{2,6}$/.test(ticker)) throw new Error("empresa no permitida");
-  return `https://data912.com/historical/stocks/${ticker}`;
+  return `https://data912.com/historical/${panel}/${ticker}`;
 }
 
 const esFecha = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toJSON()?.slice(0, 10) === v;
@@ -33,10 +34,10 @@ export function interpretar(v: unknown, hoy: string): Fila[] {
 export const aSerie = (filas: Fila[]): Serie => ({ fechas: filas.map((x) => x.date), cierres: filas.map((x) => x.c) });
 
 /** Deja lista la serie recién bajada de una empresa, usando las demás de la copia para saber qué hizo el mercado. */
-export function revisar(ticker: string, nueva: Serie, copia: Series): Serie {
+export function revisar(ticker: string, nueva: Serie, copia: Series, corregir: (s: Series) => { series: Series } = corregirSplits): Serie {
   const previa = copia[ticker];
   if (previa && nueva.fechas.at(-1)! < previa.fechas.at(-1)!) throw new Error("más vieja que la copia");
-  const { series } = corregirSplits({ ...copia, [ticker]: nueva }), lista = series[ticker];
+  const { series } = corregir({ ...copia, [ticker]: nueva }), lista = series[ticker];
   if (!lista) throw new Error("un salto de precio sin explicación");
   if (previa) {
     // Los cambios diarios tienen que coincidir con la copia, aunque la fuente haya ajustado los precios

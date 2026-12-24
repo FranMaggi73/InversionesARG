@@ -41,6 +41,12 @@ export const hoyAca = (ahora = Date.now()) => fDia.format(ahora);
 /** Días de calendario (hora argentina) entre una fecha AAAA-MM-DD y ahora. */
 export const diasDesde = (iso: string, ahora = Date.now()) => Math.max(0, Math.round((Date.parse(hoyAca(ahora)) - Date.parse(iso)) / 86_400_000));
 
+/** Con más días que estos se avisa que los precios son viejos: un feriado largo no llega. */
+const VIEJO = 7;
+export const esViejo = (iso: string) => diasDesde(iso) > VIEJO;
+/** Para que un precio de hace meses no pase por el de hoy. Vacío si es de estos días. */
+export const avisoViejo = (iso: string) => (esViejo(iso) ? `Estos precios son del ${dia(iso)}, hace ${lapso(iso, hoyAca())}. Donde dice «hoy», es ese día.` : "");
+
 export const MONTO_INICIAL = 100_000, MONTO_MAXIMO = 1_000_000_000, MONTO_MINIMO = 100;
 /** Lee "100.000", "$ 100000" o "100000,50". null si no hay un número. */
 export function leerMonto(t: string): number | null {

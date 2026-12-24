@@ -13,7 +13,7 @@ export function ficha(c: Contexto): Ficha {
   const caida = (x: Caida, donde: string) => `Peor caída desde ${f.mes(fechas[0]!)}, ${donde}: una baja de ${f.pct(-x.cambio * 100)}, de ${f.mes(fechas[x.pico]!)} a ${f.mes(fechas[x.fondo]!)}. ${puse} habrían perdido ${f.plata(-c.monto * x.cambio)}. ${x.vuelta === null ? "Todavía no se recuperó." : `Tardó ${f.lapso(fechas[x.pico]!, fechas[x.vuelta]!)} en volver.`}`;
   const p = e && perdidas(e.serie, e.cer, e.hasta);
   return {
-    id: "acciones", que: `acciones de ${nombre} (${rubro}), código ${ticker}. Pongo ${puse}`,
+    id: "acciones", dia: [fechas.at(-1)!, e?.x.hasta ?? fechas.at(-1)!].sort()[0]!, que: `acciones de ${nombre} (${rubro}), código ${ticker}. Pongo ${puse}`,
     datos: [
       ...(m ? [`${enPlazo(m.m)}, lo más común es tener entre ${m.desde} y ${m.hasta}: un cambio de ${f.pct(m.r.abajo * 100)} a ${f.pct(m.r.arriba * 100)}. En las pruebas de 2010 a 2024, el resultado quedó entre esos montos 8 de cada 10 veces. No es un límite ni una promesa.`,
         `En 2025 y 2026 esa cuenta falló más para abajo: de cada 100 veces, ${f.entero(m.m.reciente.abajo)} terminaron con menos que el monto más bajo. Lo esperado eran 10.`] : [`${nombre} tiene muy poca historia para saber cuánto se mueve.`]),
@@ -24,7 +24,7 @@ export function ficha(c: Contexto): Ficha {
       ...(anios ? [`¿La empresa gana plata? ${resumen(anios)} Año por año: ${anios.map((a) => `${a.anio}, ${{ gano: "ganó", perdio: "perdió", "sin confirmar": "sin confirmar" }[a.signo]}`).join("; ")}.`] : []),
     ],
     advertencias: [
-      ...(poco !== null ? [`Se negocia poco: en un día común, entre todos compran y venden unos ${f.plata(poco)} en acciones de ${nombre}. Para vender rápido quizás haya que aceptar un precio más bajo.`] : []),
+      ...(poco !== null ? [`Se negocia poco: en un día común, entre todos compran y venden unos ${f.plata(poco)} en acciones de ${nombre}${f.esViejo(c.copia.hasta) ? `, con datos de ${f.mes(c.copia.hasta)}` : ""}. Para vender rápido quizás haya que aceptar un precio más bajo.`] : []),
       ...(anios ?? []).filter((a) => a.signo === "sin confirmar").map((a) => `Balance de ${a.anio}, sin confirmar. ${a.motivo}`),
       ...(anios ? ["Que la empresa gane plata no significa que la acción vaya a subir."] : [`De los balances de ${nombre} no tenemos datos. Que falten no dice nada malo de la empresa.`]),
       ...(e ? ["La comparación es despareja: el plazo fijo cuenta los intereses y la acción no cuenta los dividendos."] : []), "No cuenta comisiones ni impuestos.",

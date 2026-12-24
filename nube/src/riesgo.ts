@@ -30,15 +30,17 @@ function diez(m: Cobertura, desde: string, hasta: string): HTMLElement {
 }
 
 export function seccionRiesgo(formulario: HTMLElement, estado: HTMLElement): Seccion {
-  const titular = h("h1", { id: "t-riesgo", "aria-live": "polite" }), respuesta = h("div", { class: "respuesta" }), aviso = h("p", { class: "aviso" }), poco = h("p", { class: "aviso" }), detalle = h("div", {});
+  const titular = h("h1", { id: "t-riesgo", "aria-live": "polite" }), respuesta = h("div", { class: "respuesta" }), viejo = h("p", { class: "viejo" }), aviso = h("p", { class: "aviso" }), poco = h("p", { class: "aviso" }), detalle = h("div", {});
   const nodo = h("section", { class: "portada ancho", id: "riesgo", "aria-labelledby": "t-riesgo" },
     h("p", { class: "entrada" }, "Una acción es una parte chiquita de una empresa, y su precio cambia todos los días. Adivinar si va a subir no funciona: ", h("a", { href: "#adivinar" }, "lo probamos"), ". Lo que sí se puede ver es cuánto riesgo tiene. Probá:"),
-    formulario, titular, respuesta, aviso, poco, estado, h("div", { class: "detalles" }, plegable("De dónde salen estos montos", detalle)));
+    formulario, titular, viejo, respuesta, aviso, poco, estado, h("div", { class: "detalles" }, plegable("De dónde salen estos montos", detalle)));
 
   function pintar(c: Contexto) {
     const x = montos(c), plata = seNegociaPoco(c);
+    viejo.replaceChildren(f.avisoViejo(c.precios.serie.fechas.at(-1)!));
+    viejo.hidden = !viejo.textContent;
     poco.hidden = plata === null;
-    if (plata !== null) poco.replaceChildren(h("strong", {}, "Se negocia poco. "), `En un día común, entre todos compran y venden unos ${f.plata(plata)} en acciones de ${c.empresa.nombre}. Si querés vender rápido o mucho, quizás tengas que aceptar un precio más bajo.`);
+    if (plata !== null) poco.replaceChildren(h("strong", {}, "Se negocia poco. "), `En un día común, entre todos compran y venden unos ${f.plata(plata)} en acciones de ${c.empresa.nombre}${f.esViejo(c.copia.hasta) ? `, con datos de ${f.mes(c.copia.hasta)}` : ""}. Si querés vender rápido o mucho, quizás tengas que aceptar un precio más bajo.`);
     if (!x) {
       titular.replaceChildren(h("span", {}, `${c.empresa.nombre} tiene muy poca historia.`));
       respuesta.replaceChildren(h("p", {}, "Hacen falta unos dos meses de precios para saber cuánto se mueve. Elegí otra empresa."));
@@ -50,7 +52,7 @@ export function seccionRiesgo(formulario: HTMLElement, estado: HTMLElement): Sec
     respuesta.replaceChildren(h("p", {}, `Eso si ponés ${f.monto(c.monto)} en ${c.empresa.nombre}. En las pruebas de 2010 a 2024, el resultado quedó entre los dos montos 8 de cada 10 veces. Las otras 2 fue peor o mejor, y nadie sabe cuándo te toca.`), diez(m, desde, hasta));
     aviso.replaceChildren(h("strong", {}, "Ojo: en 2025 y 2026 falló más para abajo. "), `De cada 100 veces, ${f.entero(m.reciente.abajo)} terminaron con menos que el monto más bajo. Lo esperado eran 10.`);
     detalle.replaceChildren(
-      h("p", {}, `Miramos cuánto se movió el precio de esta empresa en los últimos tres meses. Con eso, y con lo que pasó en los últimos tres años con ${c.prueba.empresas} empresas, calculamos entre qué montos queda 8 de cada 10 veces. No es un límite ni una promesa.`),
+      h("p", {}, `Miramos cuánto se movió el precio de esta empresa en los últimos tres meses que tenemos. Con eso, y con lo que pasó en los tres años anteriores a ${f.mes(c.copia.hasta)} con ${c.prueba.empresas} empresas, calculamos entre qué montos queda 8 de cada 10 veces. No es un límite ni una promesa.`),
       h("p", {}, `Para ${c.empresa.nombre}, a ${m.plazo} (${m.ruedas} días de bolsa), el cambio va de ${f.pct(r.abajo * 100)} a ${f.pct(r.arriba * 100)}. No cuenta comisiones.`),
       h("p", {}, `Para saber si funciona, lo probamos ${FECHAS} veces con precios de 2010 a 2024, y aparte en 2025 y 2026. Esto pasó:`),
       tabla("Cuántas veces el precio terminó adentro", ["De cada 100 veces", "Por debajo", "Adentro", "Por encima"], [["Lo buscado", "10", "80", "10"],

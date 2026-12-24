@@ -43,7 +43,7 @@ export function seccionBalances(): Seccion {
       h("p", { class: "aviso" }, h("strong", {}, "Que gane plata no significa que la acción vaya a subir. "), "Un año malo tampoco la condena. El precio también depende de lo que la gente espera que pase."),
       h("div", { class: "detalles" }, plegable("De dónde sale esto", h("ul", { class: "puntos" },
         h("li", {}, "De los ", afuera(`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${CIK[ticker]}&type=20-F`, `informes anuales de ${nombre}`), " ante la SEC, el organismo que controla la bolsa de Estados Unidos. Están en inglés."),
-        h("li", {}, `Llega hasta ${ULTIMO} para mirar los mismos años en todas las empresas. De ${ULTIMO + 1} todavía nos falta el dato de la mayoría.`),
+        h("li", {}, `Llega hasta ${ULTIMO} para mirar los mismos años en todas las empresas. Los años siguientes no están cargados.`),
         h("li", {}, "Comprobamos cada año con otro dato del mismo informe. Si los informes se contradicen y no pudimos aclararlo, el año queda sin confirmar."),
         ...revisados.map((a) => h("li", {}, `${a.anio}: ${a.motivo} `, afuera(a.fuente!, `Ver el documento que usamos para ${a.anio}`))),
         h("li", {}, "La mayoría de estos informes descuenta la inflación. Por eso una empresa puede haber anunciado una ganancia en su momento y figurar acá con una pérdida.")))));

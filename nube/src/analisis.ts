@@ -123,7 +123,8 @@ export function vistaAnalisis(id: Analisis["id"], titulo: string, controles?: HT
     nodo,
     /** Mientras falta algo, o si no llegó: va arriba de lo que haya. */
     avisar(...hijos: (Node | string)[]) { falta.replaceChildren(...hijos); },
-    pintar(a: Analisis) {
+    pintar(nuevo: Analisis) {
+      const viejo = f.avisoViejo(nuevo.dia), a: Analisis = viejo ? { ...nuevo, ojo: nuevo.ojo ? `${viejo} ${nuevo.ojo}` : viejo } : nuevo;
       actual = a;
       cuerpo.hidden = false;
       bajar.limpiar();

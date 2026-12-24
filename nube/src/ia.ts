@@ -4,10 +4,11 @@
  */
 import { SITIO } from "./analisis.ts";
 import { boton, h, icono } from "./dom.ts";
+import { avisoViejo } from "./formato.ts";
 
 export interface Pregunta { rotulo: string; /** Lo que se le pide a la IA. */ pedido: string }
 /** Todo ya calculado y escrito como en pantalla. `preguntas`: solo las que estos datos permiten contestar. */
-export interface Ficha { id: string; que: string; datos: string[]; fuentes: string[]; advertencias: string[]; preguntas: Pregunta[] }
+export interface Ficha { /** De cuándo es el precio más viejo que se usa. */ dia: string; id: string; que: string; datos: string[]; fuentes: string[]; advertencias: string[]; preguntas: Pregunta[] }
 
 export const EXPLICAR: Pregunta = { rotulo: "Explicame esto como si no supiera nada", pedido: "Explicame qué es esto y qué significan estos números, como si no supiera nada de inversiones. Empezá por lo más importante." };
 export const RIESGOS: Pregunta = { rotulo: "¿Qué riesgos tiene?", pedido: "¿Qué riesgos tiene esto? Contame qué puede salir mal y cuánta plata podría perder según estos datos, del riesgo más importante al menos importante." };
@@ -21,7 +22,7 @@ export function textoIA(x: Ficha, p: Pregunta): string {
     "No me recomiendes comprar, vender ni esperar, ni me digas qué me conviene.",
     "No inventes pronósticos: lo que ya pasó no dice qué va a pasar.",
     "Hablame en español simple. Si usás una palabra técnica, explicala.",
-  ]), "", `LOS DATOS: ${x.que}`, ...puntos(x.datos), "", "TENÉ EN CUENTA", ...puntos(x.advertencias), "", "DE DÓNDE Y DE CUÁNDO SON", ...puntos(x.fuentes), `- Cuentas hechas por InversionesARG: ${SITIO}#${x.id}`, ""].join("\n").replace(/[\u00a0\u202f]/g, " ");
+  ]), "", `LOS DATOS: ${x.que}`, ...puntos(x.datos), "", "TENÉ EN CUENTA", ...puntos([avisoViejo(x.dia), ...x.advertencias].filter(Boolean)), "", "DE DÓNDE Y DE CUÁNDO SON", ...puntos(x.fuentes), `- Cuentas hechas por InversionesARG: ${SITIO}#${x.id}`, ""].join("\n").replace(/[\u00a0\u202f]/g, " ");
 }
 
 export function bloqueIA(id: string) {

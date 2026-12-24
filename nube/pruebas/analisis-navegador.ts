@@ -19,7 +19,7 @@ const servidor = await preview({ root: RAIZ, configFile: join(RAIZ, "vite.config
 
 const APARTADOS = ["acciones", "bonos", "cedears"] as const;
 type Id = (typeof APARTADOS)[number];
-const { datos, mas } = copiaFija(), CEDEARS = copiaCedears(), BONOS = copiaBonos();
+const { datos, mas } = copiaFija(), CEDEARS = copiaCedears(), BONOS = copiaBonos(undefined, "2026-12-23");
 const NOTAS = [["=HYPERLINK(\"http://malo.example\";\"premio\")", "https://example.com/formula"], ["+54 11: la línea para \"consultas\"; atienden hoy", "https://example.com/mas"], ["-3 % cayó Galicia (GGAL)", "https://example.com/menos"], ["@medio: YPF sube &amp; baja", "https://example.com/arroba"], ["Mala", "javascript:alert(1)"], ["El dólar, sin cambios – según analistas", "https://example.com/dolar?a=1&b=(2)"], ["Otra nota de economía", "https://example.com/otra"]];
 const rss = (u: string) => ({ status: "ok", items: NOTAS.map(([title, link], i) => ({ title, link: u.includes("ambito") ? link : link!.replace("example.com", "example.org"), pubDate: `2026-12-23 1${i}:00:00`, description: "RESUMEN DEL MEDIO que no se copia" })) });
 

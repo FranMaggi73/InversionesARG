@@ -65,7 +65,7 @@ thead th { color: var(--tenue); font-size: .95rem; }
 .banda { display: grid; gap: .75rem; justify-items: start; margin-top: 1.5rem; padding: .3rem 0 .3rem 1.1rem; border-left: 5px solid var(--tiza); }
 .banda.mal { border-color: var(--mal); }
 .hueco { height: 3.4rem; margin-top: .75rem; background: var(--hundido); }
-.aviso { margin-top: 1.5rem; padding: .2rem 0 .2rem 1.1rem; border-left: 5px solid var(--tiza); max-width: 46rem; }
+.aviso, .viejo { margin-top: 1.5rem; padding: .2rem 0 .2rem 1.1rem; border-left: 5px solid var(--tiza); max-width: 46rem; }
 
 /* ---------- Barra y pie ---------- */
 .barra { position: sticky; top: 0; z-index: 5; background: var(--fondo); border-bottom: 1px solid var(--linea); }

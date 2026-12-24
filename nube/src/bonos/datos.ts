@@ -1,7 +1,9 @@
 /** Precios de los bonos: la copia que viene con la página y, si ya tiene un día, un solo pedido a data912. */
 import { decodificar, fechasDe, type Codigo } from "../codigo.ts";
-import { motivoDe, UN_DIA } from "../copia.ts";
-import { hoyAca } from "../formato.ts";
+import { aniosDesde, faltaHistoria, motivoDe, UN_DIA } from "../copia.ts";
+import { sumarDias } from "../cuentas.ts";
+import { aSerie, direccion, interpretar, MAXIMO, revisar as coincide } from "../data912.ts";
+import { hoyAca, mes } from "../formato.ts";
 import { bajarLista, BONOS as VIVO, olvidarLista } from "../listas.ts";
 import { bajarJson } from "../red.ts";
 import { mediana, SALTO, type Serie } from "../splits.ts";
@@ -42,20 +44,51 @@ export function pagando(hoy: string, hasta: string): boolean {
 
 /** El precio en dólares más lo que el bono pagó desde la copia: lo comparable con el último precio de la copia. */
 const conPagos = (b: Bono, dolares: number, desde: string, hoy: string) => dolares + pagos(b.vence).reduce((a, p) => (corte(p.fecha) > desde && corte(p.fecha) <= hoy ? a + p.interes + p.capital : a), 0);
-/** Revisa la lista de data912. Un precio que no se puede explicar no se usa: ese bono sigue con el de la copia. */
-export function revisar(v: unknown, c: Copia, hoy: string): Pick<Precios, "pesos" | "dolar" | "afuera"> {
+/** El dólar que sale de la lista, si todos los bonos coinciden. Sirve también en los días de pago: el pago está en los dos precios. */
+function dolarDe(v: unknown, c: Copia, hoy: string) {
   if (!Array.isArray(v)) throw new Error("mandó una respuesta desconocida");
   const uno = (t: string) => { const f = v.filter((x) => x?.symbol === t); return f.length === 1 && positivo(f[0].c) ? f[0].c as number : null; };
   const lista = BONOS.filter((b) => c.dolares[b.ticker]), enPesos = uno(REFERENCIA), enDolares = uno(`${REFERENCIA}D`), anterior = deLaCopia(c).dolar;
   if (!enPesos || !enDolares) throw new Error(`no mandó el precio del ${REFERENCIA}`);
   const dolar = enPesos / enDolares, otros = lista.flatMap((b) => { const p = uno(b.ticker), d = uno(`${b.ticker}D`); return p && d ? [p / d] : []; });
   // Los diez bonos tienen que dar casi el mismo dólar; si no, algún precio está en otra moneda o en otra unidad
-  if (otros.length < lista.length / 2 || Math.abs(mediana(otros) / dolar - 1) > 0.1 || Math.abs(Math.log(dolar / anterior)) > Math.log(4)) throw new Error("mandó precios que no coinciden entre sí");
+  if (otros.length < lista.length / 2 || Math.abs(mediana(otros) / dolar - 1) > 0.1 || Math.abs(Math.log(dolar / anterior)) > Math.log(4) * aniosDesde(c.hasta, hoy)) throw new Error("mandó precios que no coinciden entre sí");
+  return { dolar, uno, lista };
+}
+/** Los pagos que cayeron después de la copia. La página no puede saber si el Estado los hizo: hay que decirlo. */
+export function sinComprobar(b: Bono, hasta: string, dia: string): string {
+  const n = pagos(b.vence).filter((p) => corte(p.fecha) > hasta && corte(p.fecha) <= dia).length;
+  return n ? `Damos por hecho que el Estado pagó en fecha desde ${mes(hasta)}: la página no puede comprobarlo. Si dejó de pagar, estas cuentas no sirven.` : "";
+}
+/** Revisa la lista de data912. Un precio que no se puede explicar no se usa: ese bono sigue con el de la copia. */
+export function revisar(v: unknown, c: Copia, hoy: string): Pick<Precios, "pesos" | "dolar" | "afuera"> {
+  const { dolar, uno, lista } = dolarDe(v, c, hoy);
   const cambios = new Map(lista.flatMap((b): [string, number][] => { const p = uno(b.ticker); return p ? [[b.ticker, Math.log(conPagos(b, p / dolar, c.hasta, hoy) / c.dolares[b.ticker]!.cierres.at(-1)!)]] : []; }));
   const pesos: Record<string, number> = {};
   for (const [t, x] of cambios) if (Math.abs(x - mediana([...cambios].flatMap(([o, y]) => (o === t ? [] : [y])))) < SALTO) pesos[t] = uno(t)!;
-  if (!pesos[REFERENCIA] || Object.keys(pesos).length < lista.length / 2 || Math.abs(mediana([...cambios.values()])) > Math.log(3)) throw new Error("mandó precios que no se parecen a los de la copia");
+  if (!pesos[REFERENCIA] || Object.keys(pesos).length < lista.length / 2 || Math.abs(mediana([...cambios.values()])) > Math.log(3) * aniosDesde(c.hasta, hoy)) throw new Error("mandó precios que no se parecen a los de la copia");
   return { pesos, dolar, afuera: lista.map((b) => b.ticker).filter((t) => !pesos[t]) };
+}
+
+/**
+ * El precio en dólares de un bono, día por día y hasta hoy. Un pedido. Cada día tiene su fecha, así que se sabe qué pagos descontó.
+ * Un salto que los pagos no explican no se usa.
+ */
+export async function pedirHistoria(c: Copia, b: Bono): Promise<Serie> {
+  const previa = c.dolares[b.ticker]!, nueva = aSerie(interpretar(await bajarJson(direccion(`${b.ticker}D`, "bonds"), MAXIMO), hoyAca()));
+  coincide(b.ticker, nueva, { [b.ticker]: previa }, (s) => ({ series: s }));
+  const i = nueva.fechas.findIndex((d) => d > c.hasta), cola = i < 0 ? { fechas: [], cierres: [] } : { fechas: nueva.fechas.slice(i), cierres: nueva.cierres.slice(i) };
+  const r = { fechas: [...previa.fechas, ...cola.fechas], cierres: [...previa.cierres, ...cola.cierres] };
+  // Contando el pago de ese día o sin contarlo: si la gente no creía que fuera a pagar, el precio no lo descuenta
+  for (let k = previa.fechas.length; k < r.fechas.length; k++) if ([r.cierres[k]!, conPagos(b, r.cierres[k]!, r.fechas[k - 1]!, r.fechas[k]!)].every((x) => Math.abs(Math.log(x / r.cierres[k - 1]!)) >= SALTO)) throw new Error("mandó un salto de precio sin explicación");
+  return r;
+}
+/** Un precio de hace más días que esto no es «el último». */
+const PARADO = 15;
+/** Los precios de un bono con el último de su historia, que tiene fecha. null si es viejo o si falta el dólar. */
+export function deHistoria(b: Bono, s: Serie | null, dolar: number | undefined): Precios | null {
+  const dia = s?.fechas.at(-1);
+  return s && dia && dolar && dia >= sumarDias(hoyAca(), -PARADO) ? { dia, dolar, pesos: { [b.ticker]: s.cierres.at(-1)! * dolar }, afuera: [] } : null;
 }
 
 /** Lo consultado hace menos de una hora con esta misma copia. */
@@ -70,8 +103,12 @@ export function guardados(c: Copia): Precios | null {
   }
 }
 /** Un solo pedido. Nunca falla: si algo no sirve, dice por qué. */
-export async function pedir(c: Copia): Promise<Precios | { motivo: string }> {
-  if (pagando(hoyAca(), c.hasta)) return { motivo: "en estos días los bonos están pagando, y data912 no dice si sus precios ya descuentan ese pago" };
+export async function pedir(c: Copia): Promise<Precios | { motivo: string; dolar?: number }> {
+  if (pagando(hoyAca(), c.hasta)) {
+    const motivo = "en estos días los bonos están pagando, y data912 no dice si sus precios ya descuentan ese pago";
+    // El de la lista no se usa, pero con el dólar alcanza para el último precio con fecha del elegido
+    return faltaHistoria(c.hasta) ? bajarLista(VIVO).then((l) => ({ motivo, dolar: dolarDe(l.datos, c, hoyAca()).dolar })).catch(() => { olvidarLista(VIVO); return { motivo }; }) : { motivo };
+  }
   try {
     const { hora, datos } = await bajarLista(VIVO), dia = hoyAca(hora), p: Precios = { hora, dia, ...revisar(datos, c, dia) };
     try { localStorage.setItem(CLAVE, JSON.stringify({ ...p, copia: c.bajada })); } catch { /* sin almacenamiento se vuelve a pedir */ }
