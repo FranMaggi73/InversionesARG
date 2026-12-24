@@ -11,6 +11,7 @@ import numpy as np
 import optuna
 
 import datos_ejemplo
+import datos_reales
 from config import DataConfig
 from metodo_viejo import evaluar_sobre_lo_ya_visto
 from modules.feature_engineering import build_features
@@ -39,10 +40,9 @@ class _Avance(logging.Handler):
             self.avisar(self.plazo, self.intentos)
 
 
-def entrenar_demo(intentos: int, avisar=lambda plazo, intentos: None, semilla: int = datos_ejemplo.SEMILLA) -> dict:
-    """Entrena con precios inventados. Devuelve el informe corregido y la evaluación vieja."""
-    empresas, historicos, macro = datos_ejemplo.generar(semilla)
-    dataset = detect_outliers(build_features(empresas, historicos, {}, macro))
+def _entrenar(empresas, historicos, macro_actual, series, intentos, avisar):
+    """Los pasos 5 a 7 de predictor.py. Devuelve (dataset, modelos, predicciones, métricas)."""
+    dataset = detect_outliers(build_features(empresas, historicos, macro_actual, series))
 
     avance = _Avance(avisar)
     registros = [logging.getLogger('modules.model_trainer'), logging.getLogger('optuna')]
@@ -56,9 +56,13 @@ def entrenar_demo(intentos: int, avisar=lambda plazo, intentos: None, semilla: i
     finally:
         for r in registros:
             r.removeHandler(avance)
+    return dataset, modelos, make_predictions(modelos, dataset, empresas, evaluacion), calculate_metrics(evaluacion, dataset)
 
-    predicciones = make_predictions(modelos, dataset, empresas, evaluacion)
-    metricas = calculate_metrics(evaluacion, dataset)
+
+def entrenar_demo(intentos: int, avisar=lambda plazo, intentos: None, semilla: int = datos_ejemplo.SEMILLA) -> dict:
+    """Entrena con precios inventados. Devuelve el informe corregido y la evaluación vieja."""
+    empresas, historicos, macro = datos_ejemplo.generar(semilla)
+    dataset, modelos, predicciones, metricas = _entrenar(empresas, historicos, {}, macro, intentos, avisar)
     snapshot = {'fecha': str(datos_ejemplo.HASTA), 'problemas': {}}
     for nombre, serie in macro.items():
         snapshot[nombre] = float(serie.iloc[-1])
@@ -74,3 +78,17 @@ def entrenar_demo(intentos: int, avisar=lambda plazo, intentos: None, semilla: i
 
 def entrenar_demo_json(intentos: int, avisar) -> str:
     return json.dumps(entrenar_demo(intentos, avisar), ensure_ascii=False, allow_nan=False)
+
+
+def entrenar_real(bajado: dict, intentos: int, avisar, pedir_publico) -> dict:
+    """Entrena con los precios que la página bajó de IOL. Devuelve el informe."""
+    empresas, historicos, macro_actual, series, sin_precios = datos_reales.obtener(bajado, pedir_publico)
+    dataset, _, predicciones, metricas = _entrenar(empresas, historicos, macro_actual, series, intentos, avisar)
+    informe = armar_informe(empresas, predicciones, metricas, macro_actual, dataset['date'].max(), None)
+    if sin_precios:
+        informe['avisos'].insert(0, f"IOL no dio precios históricos de: {', '.join(sin_precios)}")
+    return informe
+
+
+def entrenar_real_json(bajado: str, intentos: int, avisar, pedir_publico) -> str:
+    return json.dumps(entrenar_real(json.loads(bajado), intentos, avisar, pedir_publico), ensure_ascii=False, allow_nan=False)

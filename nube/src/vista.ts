@@ -6,15 +6,46 @@ import { CLAVES, lectura, type Clave, type Horizonte, type Informe, type Predicc
 
 const enMoneda = (i: Informe) => (i.moneda === "ARS nominal" ? "pesos" : i.moneda);
 const PLAZO: Record<Clave, string> = { "2w": "2 semanas", "1m": "1 mes", "6m": "6 meses" };
+// En «Mi cuenta» los identificadores llevan un prefijo: la demo sigue en la misma página.
+let prefijo = "";
 const seccion = (id: string, titulo: string, ...hijos: Parameters<typeof h>[2][]) =>
-  h("section", { id, "aria-labelledby": `t-${id}` }, h("h2", { id: `t-${id}` }, titulo), ...hijos);
+  h("section", { id: prefijo + id, "aria-labelledby": `t-${prefijo}${id}` }, h("h2", { id: `t-${prefijo}${id}` }, titulo), ...hijos);
 
 const ubicar = (e: HTMLElement, propiedades: Record<string, string>) => {
   for (const [k, v] of Object.entries(propiedades)) e.style.setProperty(k, v);
   return e;
 };
 
-export const vistaInforme = (i: Informe) => [evaluacion(i), predicciones(i), supuestos(i)];
+export const vistaInforme = (i: Informe) => { prefijo = ""; return [evaluacion(i), predicciones(i), supuestos(i)]; };
+/** Informe propio, con precios reales: suma la procedencia y los datos económicos usados. */
+export const vistaReal = (i: Informe) => { prefijo = "mio-"; return [procedencia(i), evaluacion(i), predicciones(i), contexto(i), supuestos(i)]; };
+
+function procedencia(i: Informe) {
+  const dias = f.diasDesde(i.datos_hasta);
+  return h("div", {},
+    h("p", {}, insignia("bien", "Precios reales"), " Generado el ", h("strong", {}, f.fechaHora(i.generado_en)), ", con precios de IOL hasta el ", h("strong", {}, f.dia(i.datos_hasta)), ` (${f.haceDias(dias)}).`),
+    dias > 7 && aviso("alerta", h("strong", {}, "Informe viejo. "), "Los precios tienen más de una semana."),
+    i.avisos.length > 0 && aviso("alerta", h("strong", {}, "Avisos del informe"),
+      h("ul", {}, ...i.avisos.map((a) => h("li", {}, a.replace(/^(2w|1m|6m):/, (_, k: Clave) => `${PLAZO[k]}:`).replace(/^Dato macro (\w+):/, (_, v: string) => `${nombreMacro(v)}:`))))));
+}
+
+const MACRO: Record<string, [string, (v: number) => string]> = {
+  dolar_oficial: ["Dólar oficial (minorista)", f.pesos],
+  inflacion_mensual: ["Inflación mensual", (v) => f.pct(v, false)],
+  inflacion_interanual: ["Inflación interanual", (v) => f.pct(v, false)],
+  tasa_badlar: ["Tasa BADLAR", (v) => f.pct(v, false)],
+  reservas: ["Reservas", (v) => `USD ${f.entero(v)} millones`],
+  cer: ["CER", f.decimal],
+};
+const nombreMacro = (clave: string) => MACRO[clave]?.[0] ?? clave;
+
+function contexto(i: Informe) {
+  return seccion("economia", "Economía al generar el informe",
+    h("p", {}, "Datos del Banco Central. Sus series sí entran en el entrenamiento."),
+    i.macro?.variables.length ? h("dl", { class: "grilla cifras" }, ...i.macro.variables.map((v) => h("div", { class: "tarjeta" },
+      h("dt", {}, nombreMacro(v.clave)), h("dd", {}, (MACRO[v.clave]?.[1] ?? f.decimal)(v.valor), v.fecha && h("small", {}, `al ${f.dia(v.fecha)}`)))))
+      : aviso("info", "No se pudieron leer los datos del Banco Central: el modelo se entrenó sin ellos."));
+}
 
 // ---------- Evaluación ----------
 function evaluacion(i: Informe) {
@@ -68,7 +99,7 @@ function predicciones(i: Informe) {
   const zona = h("div", { "aria-live": "polite" });
   const elegir = (k: Clave) => zona.replaceChildren(...tablaHorizonte(i, k));
   const opciones = CLAVES.map((k, n) => {
-    const radio = h("input", { type: "radio", name: "plazo", value: k, ...(n ? {} : { checked: "" }) });
+    const radio = h("input", { type: "radio", name: `${prefijo}plazo`, value: k, ...(n ? {} : { checked: "" }) });
     radio.addEventListener("change", () => elegir(k));
     return h("label", {}, radio, h("span", {}, PLAZO[k]));
   });

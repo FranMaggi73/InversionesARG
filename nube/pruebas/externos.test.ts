@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 // Vite importa JSON sin atributos; Node los pide.
 registerHooks({ load: (url, ctx, sig) => sig(url, url.endsWith(".json") ? { ...ctx, importAttributes: { type: "json" } } : ctx) });
+import { FIREBASE } from "../src/config-firebase.ts";
 const n = await import("../src/noticias.ts"), b = await import("../src/bcra.ts");
 const leer = (ruta: string) => readFileSync(new URL(ruta, import.meta.url), "utf8");
 
@@ -48,12 +49,22 @@ test("BCRA: mismos números de serie que el programa", () => {
 test("la política de seguridad solo permite lo necesario", () => {
   const { hosting } = JSON.parse(leer("../firebase.json")), motor = JSON.parse(leer("../motor.json"));
   const csp: string = hosting.headers[0].headers.find((x: { key: string }) => x.key === "Content-Security-Policy").value;
-  assert.match(csp, /default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self';/);
-  assert.deepEqual(/connect-src ([^;]+)/.exec(csp)![1]!.split(" "), ["'self'", motor.cdn, "https://api.bcra.gob.ar", "https://api.rss2json.com/v1/api.json"]);
+  // Rutas completas, no solo dominios: la página no puede llamar a otra parte de IOL ni por error.
+  const directivas = Object.fromEntries(csp.split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1)]));
+  assert.deepEqual(directivas, {
+    "default-src": ["'none'"], "worker-src": ["'self'"], "style-src": ["'self'"], "img-src": ["'self'", "data:"],
+    "script-src": ["'self'", "'wasm-unsafe-eval'", "https://apis.google.com/js/api.js", "https://apis.google.com/_/scs/"],
+    "connect-src": ["'self'", motor.cdn, "https://api.bcra.gob.ar", "https://api.rss2json.com/v1/api.json",
+      "https://api.invertironline.com/api/v2/Cotizaciones/acciones/merval/argentina", "https://api.invertironline.com/api/v2/bCBA/Titulos/",
+      "https://identitytoolkit.googleapis.com/v1/", "https://securetoken.googleapis.com/v1/token", `https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/`],
+    "frame-src": [`https://${FIREBASE.authDomain}/__/auth/iframe`],
+    "base-uri": ["'none'"], "form-action": ["'none'"], "frame-ancestors": ["'none'"],
+  });
+  assert.equal(hosting.headers[0].headers.find((x: { key: string }) => x.key === "Cross-Origin-Opener-Policy").value, "same-origin-allow-popups");
   assert.doesNotMatch(csp, /unsafe-inline|'unsafe-eval'|\*/);
   for (const v of Object.values<string>(JSON.parse(leer("../package.json")).devDependencies)) assert.match(v, /^\d+\.\d+\.\d+$/);
 });
 
-test("nada escribe HTML ni pide cuentas o tokens", () => {
-  for (const a of ["dom", "vista", "antes", "entrenar", "bcra", "noticias", "main", "red", "trabajador"]) assert.doesNotMatch(leer(`../src/${a}.ts`), /innerHTML|insertAdjacentHTML|document\.write|invertironline|password/i, a);
+test("la demo no escribe HTML ni pide cuentas o tokens", () => {
+  for (const a of ["dom", "vista", "antes", "entrenar", "bcra", "noticias", "main", "red", "trabajador", "corrida"]) assert.doesNotMatch(leer(`../src/${a}.ts`), /innerHTML|insertAdjacentHTML|document\.write|invertironline|password/i, a);
 });

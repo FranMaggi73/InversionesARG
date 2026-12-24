@@ -13,12 +13,16 @@
     "build": "npm run preparar && tsc --noEmit && vite build",
     "ver": "vite preview --open",
     "demo": "npm run build && npm run ver",
-    "test": "node --test pruebas/unidad.test.ts pruebas/externos.test.ts",
+    "test": "node --test pruebas/unidad.test.ts pruebas/externos.test.ts pruebas/privado.test.ts",
     "test:paridad": "node pruebas/paridad.mjs",
-    "test:navegador": "node pruebas/navegador.ts"
+    "test:navegador": "node pruebas/navegador.ts",
+    "test:reglas": "node scripts/con-emuladores.mjs firestore pruebas/reglas.ts",
+    "test:cuenta": "node scripts/con-emuladores.mjs auth,firestore pruebas/navegador-cuenta.ts"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
     "@types/node": "26.6.12",
+    "firebase": "13.5.1",
     "playwright-core": "1.66.1",
     "pyodide": "314.0.8",
     "typescript": "7.1.2",

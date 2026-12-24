@@ -1,5 +1,8 @@
 /** Lo que se dicen la página y el trabajador que entrena. */
-export interface Pedido { intentos: number; base: string }
+import type { Bajado } from "./iol.ts";
+
+/** Sin `real`, entrena con los precios inventados de la demo. */
+export interface Pedido { intentos: number; base: string; real?: Bajado }
 export type Mensaje =
   | { tipo: "bajando"; bytes: number }
   | { tipo: "preparando" }

@@ -1,0 +1,273 @@
+/**
+ * «Mi cuenta» en un navegador real, con los emuladores de Firebase y un IOL simulado:
+ * npm run test:cuenta (la inicia scripts/con-emuladores.mjs). CAPTURAS=carpeta guarda capturas.
+ * Las cabeceras son las de firebase.json; solo cambian las direcciones de Firebase por las
+ * del emulador. COOP=valor prueba otro Cross-Origin-Opener-Policy.
+ */
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { chromium, type BrowserContextOptions, type Page } from "playwright-core";
+import { build, preview } from "vite";
+
+const RAIZ = join(import.meta.dirname, ".."), CAPTURAS = process.env.CAPTURAS, PUERTO = 4182, BASE = `http://127.0.0.1:${PUERTO}/`;
+if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
+const AUTH = "http://127.0.0.1:9399", DATOS = "http://127.0.0.1:8385/v1/projects/demo-inversionesarg/";
+const configFile = join(RAIZ, "vite.config.ts"), outDir = join(RAIZ, "node_modules/.prueba-cuenta");
+const cabeceras = Object.fromEntries(JSON.parse(readFileSync(join(RAIZ, "firebase.json"), "utf8")).hosting.headers[0].headers.map((c: { key: string; value: string }) => [c.key, c.value]));
+const CSP = "Content-Security-Policy";
+for (const [real, prueba] of [["https://inversiones-arg-73.firebaseapp.com/__/auth/iframe", `${AUTH}/emulator/auth/iframe`], ["https://identitytoolkit.googleapis.com/", `${AUTH}/identitytoolkit.googleapis.com/`],
+  ["https://securetoken.googleapis.com/", `${AUTH}/securetoken.googleapis.com/`], ["https://firestore.googleapis.com/v1/projects/inversiones-arg-73/", DATOS]] as const) {
+  assert.ok(cabeceras[CSP].includes(real), real);
+  cabeceras[CSP] = cabeceras[CSP].replace(real, prueba);
+}
+if (process.env.COOP) cabeceras["Cross-Origin-Opener-Policy"] = process.env.COOP;
+process.env.VITE_EMULADOR = "1";
+await build({ root: RAIZ, configFile, logLevel: "error", build: { outDir, emptyOutDir: true } });
+const servidor = await preview({ root: RAIZ, configFile, logLevel: "error", build: { outDir }, preview: { port: PUERTO, strictPort: true, headers: cabeceras } });
+const navegador = await chromium.launch({ channel: process.env.CANAL ?? "msedge" });
+
+// ---------- IOL y Banco Central simulados ----------
+const TICKERS = ["GGAL", "BMA", "YPFD", "PAMP", "ECOG", "COME", "BYMA", "TGSU2", "TGNO4", "TECO2", "TXAR", "ALUA", "LOMA", "EDN", "SUPV", "BBAR", "CEPU", "CRES", "TRAN", "VALO"];
+const PANEL = { titulos: TICKERS.map((simbolo) => ({ simbolo, descripcion: `Empresa simulada ${simbolo}`, ultimoPrecio: 1000, volumenNominal: 5000, variacion: 0.5 })) };
+const dias = (n: number, paso = 1) => Array.from({ length: n }, (_, i) => new Date(Date.now() - (n - 1 - i) * paso * 86_400_000));
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+function serie(ticker: string) {
+  let semilla = [...ticker].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) >>> 0, precio = 500;
+  const azar = () => (semilla = (semilla * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  return dias(1095).filter((d) => d.getUTCDay() % 6).map((d) => {
+    precio *= 1 + (azar() + azar() + azar() - 1.5) * 0.03;
+    return { fechaHora: `${iso(d)}T17:00:00`, apertura: precio, maximo: precio * 1.01, minimo: precio * 0.99, ultimoPrecio: precio, volumenNominal: 1000 };
+  }).reverse();
+}
+const VARIABLES: [number, string, number, number][] = [[4, "Tipo de cambio minorista (promedio vendedor)", 1000, 1], [27, "Inflación mensual (variación en %)", 2, 30], [28, "Inflación interanual (variación en % i.a.)", 30, 30],
+  [30, "Coeficiente de Estabilización de Referencia (CER)", 500, 1], [1, "Reservas internacionales del BCRA", 40000, 1], [7, "Tasa BADLAR de bancos privados", 24, 1]];
+function bcra(url: URL) {
+  const id = Number(url.pathname.split("/").at(-1));
+  if (!id) return { results: VARIABLES.map(([idVariable, descripcion, v]) => ({ idVariable, descripcion, ultValorInformado: v, ultFechaInformada: iso(new Date()) })) };
+  const [, , valor, paso] = VARIABLES.find((v) => v[0] === id)!, filas = dias(Math.floor(3500 / paso), paso).map((d, i) => ({ fecha: iso(d), valor: valor * (1 + i / 5000) })).reverse();
+  const desde = Number(url.searchParams.get("offset"));
+  return { metadata: { resultset: { count: filas.length } }, results: [{ idVariable: id, detalle: filas.slice(desde, desde + 3000) }] };
+}
+
+let numero = 0;
+const token = () => `TOKEN${++numero}SECRETO${"aB3-".repeat(20)}`;
+type Iol = (ruta: string, token: string) => number | "corte" | object;
+const normal: Iol = (ruta) => ruta.includes("/merval/") ? PANEL : serie(ruta.split("/")[5]!);
+
+async function abrir(iol: Iol = normal, contexto: BrowserContextOptions = {}) {
+  const c = await navegador.newContext({ locale: "es-AR", viewport: { width: 1280, height: 900 }, ...contexto });
+  // Anota lo que la página le pasa al trabajador, para buscar el token también ahí.
+  await c.addInitScript(() => {
+    const w = window as unknown as { enviado: string[] }, original = Worker.prototype.postMessage;
+    w.enviado = [];
+    Worker.prototype.postMessage = function (this: Worker, m: unknown) { w.enviado.push(JSON.stringify(m)); return original.call(this, m); } as typeof original;
+  });
+  const p = await c.newPage(), consola: string[] = [], ajeno: string[] = [], aIol: string[] = [];
+  c.on("console", (m) => consola.push(`${m.type()}: ${m.text()}`));
+  p.on("pageerror", (e) => consola.push(`error: ${e.stack}`));
+  c.on("request", (r) => { if (new URL(r.url()).hostname !== "api.invertironline.com") ajeno.push([r.url(), JSON.stringify(r.headers()), r.postData() ?? ""].join(" ")); });
+  const permitir = { "access-control-allow-origin": "*" };
+  await c.route(/^https:\/\/(api\.|.*(google|gstatic))/, async (r) => {
+    const pedido = r.request(), u = new URL(pedido.url());
+    if (u.hostname === "api.bcra.gob.ar") return r.fulfill({ json: bcra(u), headers: permitir });
+    if (u.hostname === "api.rss2json.com") return r.fulfill({ json: { status: "ok", items: [] }, headers: permitir });
+    if (u.hostname !== "api.invertironline.com") return r.continue();
+    aIol.push(`${pedido.method()} ${u.pathname}`);
+    const x = iol(u.pathname, pedido.headers().authorization?.replace("Bearer ", "") ?? "");
+    if (x === "corte") return r.abort();
+    return typeof x === "number" ? r.fulfill({ status: x, json: { message: "Authorization has been denied for this request." }, headers: permitir }) : r.fulfill({ json: x, headers: permitir });
+  });
+  await p.goto(BASE);
+  return { c, p, consola, ajeno, aIol };
+}
+type Sala = Awaited<ReturnType<typeof abrir>>;
+
+async function ingresar({ c, p }: Sala, autorizar = true) {
+  assert.ok(!(await p.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name))).some((n) => /cuenta|google/.test(n)), "Firebase no se baja antes de abrir la cuenta");
+  await p.getByRole("link", { name: "Mi cuenta" }).click();
+  const [ventana] = await Promise.all([c.waitForEvent("page"), p.getByRole("button", { name: "Entrar con Google" }).click()]);
+  // La ventana del emulador muestra el botón antes de que responda.
+  const generar = ventana.getByText("Auto-generate user information");
+  for (let i = 0; i < 20 && !(await generar.isVisible()); i++) { await ventana.getByText("Add new account").click(); await ventana.waitForTimeout(500); }
+  await generar.click();
+  await ventana.getByRole("button", { name: /Sign in with Google/ }).click();
+  await p.getByText("Tu cuenta todavía no está autorizada").waitFor({ timeout: 20_000 });
+  const uid = await p.innerText("#uid");
+  if (autorizar) {
+    await admin(`autorizados/${uid}`, { method: "PATCH", body: "{}" });
+    await p.getByRole("button", { name: "Ya me autorizaron" }).click();
+    await p.getByText("Todavía no guardaste ninguno").waitFor();
+  }
+  return uid;
+}
+async function admin(ruta: string, o: RequestInit = {}) {
+  const r = await fetch(`${DATOS}databases/(default)/documents/${ruta}`, { ...o, headers: { authorization: "Bearer owner", "content-type": "application/json" } });
+  assert.ok(r.ok, `${ruta}: ${r.status}`);
+  return r.text();
+}
+const pegar = async (p: Page, t: string) => { await p.getByLabel("Token de acceso de IOL").fill(t); await p.getByRole("button", { name: "Bajar precios y entrenar" }).click(); };
+
+/** Busca los tokens en todo lo que la página pudo dejar escrito o mandar. */
+async function sinRastro({ p, consola, ajeno, c }: Sala, uid: string, ...tokens: string[]) {
+  const guardado = await p.evaluate(async () => {
+    const bases = await Promise.all((await indexedDB.databases()).map(async ({ name }) => {
+      const db = await new Promise<IDBDatabase>((bien, mal) => { const r = indexedDB.open(name!); r.onsuccess = () => bien(r.result); r.onerror = mal; });
+      const filas = await Promise.all([...db.objectStoreNames].map((t) => new Promise((bien) => { const r = db.transaction(t).objectStore(t).getAll(); r.onsuccess = () => bien(r.result); })));
+      db.close();
+      return [name, filas];
+    }));
+    return JSON.stringify([{ ...localStorage }, { ...sessionStorage }, bases, document.cookie, location.href, history.state, document.documentElement.outerHTML,
+      [...document.querySelectorAll("input")].map((i) => i.value), (window as unknown as { enviado: string[] }).enviado, await caches.keys()]);
+  });
+  const donde = { guardado, consola: consola.join("\n"), ajeno: ajeno.join("\n"), cookies: JSON.stringify(await c.cookies()), firestore: await admin(`usuarios/${uid}/informes`) };
+  for (const [lugar, texto] of Object.entries(donde)) for (const t of tokens) assert.ok(!texto.includes(t), `el token aparece en: ${lugar}`);
+}
+const captura = async (p: Page, nombre: string) => { if (CAPTURAS) await p.screenshot({ path: join(CAPTURAS, `${nombre}.png`), fullPage: true }); };
+const sinDesborde = async (p: Page) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "hay desplazamiento horizontal");
+/** Edge anota en la consola cada respuesta 401 o corte; no lleva el token y es esperable. */
+const problemas = (consola: string[]) => consola.filter((x) => /^(error|warning)/.test(x) && !/Failed to load resource/.test(x));
+
+const pruebas: Record<string, () => Promise<void>> = {
+  async "camino completo: ingresar, bajar, entrenar, guardar, abrir y borrar"() {
+    const sala = await abrir(), { p, c, consola, aIol } = sala, uid = await ingresar(sala), t = token();
+    await p.getByText("Cómo conseguir el token").click();
+    await captura(p, "cuenta-escritorio");
+    await pegar(p, t);
+    await p.getByText(/Precios de \d+ de 16 empresas/).waitFor();
+    await captura(p, "cuenta-bajando");
+    await p.getByRole("heading", { name: "Entrenando" }).waitFor({ timeout: 30_000 });
+    assert.equal(aIol.length, 17);
+    assert.ok(aIol.every((x) => /^GET \/api\/v2\/(Cotizaciones\/acciones\/merval\/argentina|bCBA\/Titulos\/[A-Z0-9]+\/Cotizacion\/seriehistorica\/[\d-]{10}\/[\d-]{10}\/ajustada)$/.test(x)), aIol.join("\n"));
+    const inicio = Date.now();
+    await p.getByRole("heading", { name: "Informe sin guardar" }).waitFor({ timeout: 170_000 });
+    console.log(`  entrenó con 16 empresas simuladas en ${Math.round((Date.now() - inicio) / 1000)} s`);
+    assert.equal(await p.locator("#mio-predicciones tbody tr").count(), 16);
+    assert.match(await p.innerText("#mio-economia"), /Tasa BADLAR[\s\S]*Inflación|Inflación[\s\S]*Tasa BADLAR/);
+    assert.doesNotMatch(await p.innerText("#informe"), /FALTANTE/);
+    await p.getByRole("button", { name: "Guardar informe" }).click();
+    await p.getByText("Informe guardado.", { exact: true }).waitFor();
+    await sinDesborde(p);
+    await captura(p, "cuenta-informe-escritorio-claro");
+    await p.emulateMedia({ colorScheme: "dark" });
+    await captura(p, "cuenta-informe-escritorio-oscuro");
+    await p.setViewportSize({ width: 390, height: 844 });
+    await sinDesborde(p);
+    await captura(p, "cuenta-informe-telefono-oscuro");
+    await p.emulateMedia({ colorScheme: "light" });
+    await captura(p, "cuenta-informe-telefono-claro");
+    await sinRastro(sala, uid, t);
+
+    await p.reload();
+    await p.getByRole("button", { name: /^Abrir el informe/ }).click();
+    await p.locator("#mio-predicciones").waitFor();
+    p.once("dialog", (d) => void d.accept());
+    await p.getByRole("button", { name: /^Borrar el informe/ }).click();
+    await p.getByText("Informe borrado.").waitFor();
+    assert.deepEqual(JSON.parse(await admin(`usuarios/${uid}/informes`)), {});
+    await p.getByRole("link", { name: "Predicciones" }).click();
+    assert.ok(await p.isVisible("#predicciones") && !(await p.isVisible("#cuenta")) && await p.isVisible("#franja"));
+    assert.deepEqual(problemas(consola), []);
+    await c.close();
+  },
+  async "token vencido a mitad de descarga: otro sigue sin repetir"() {
+    const a = token(), b = token();
+    let n = 0;
+    const sala = await abrir((ruta, t) => (t === a && ++n > 4 ? 401 : normal(ruta, t))), { p, c, aIol, consola } = sala, uid = await ingresar(sala);
+    await pegar(p, a);
+    await p.getByText("El token venció").waitFor();
+    assert.match(await p.innerText("#precios-reales"), /Ya bajaron 3 de 16 empresas/);
+    await captura(p, "cuenta-vencido");
+    await pegar(p, b);
+    await p.getByRole("heading", { name: "Entrenando" }).waitFor({ timeout: 30_000 });
+    assert.equal(aIol.length, 18, "17 consultas y la que falló");
+    await p.getByRole("button", { name: "Cancelar" }).click();
+    await p.getByText("Los precios ya están bajados").waitFor();
+    await sinRastro(sala, uid, a, b);
+    assert.deepEqual(problemas(consola), []);
+    await c.close();
+  },
+  async "vence por hora: avisa, corta y borra el token sin esperar a IOL"() {
+    const sala = await abrir(), { p, c } = sala, uid = await ingresar(sala);
+    const t = ["{}", JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 5 }), "f".repeat(60)].map((x) => Buffer.from(x).toString("base64url")).join(".");
+    await pegar(p, t);
+    await p.getByText("El token está por vencer").waitFor();
+    await p.getByText("El token venció").waitFor({ timeout: 10_000 });
+    assert.match(await p.innerText("#precios-reales"), /Ya bajaron \d+ de 16/);
+    await sinRastro(sala, uid, t);
+    await c.close();
+  },
+  async "token inválido, contraseña y token de renovación"() {
+    const sala = await abrir(() => 401), { p, c, aIol } = sala, uid = await ingresar(sala), t = token();
+    await pegar(p, "MiContraseña123");
+    await p.getByText("Eso no parece un token de acceso").waitFor();
+    await pegar(p, `{"access_token":"${t}","refresh_token":"${t}"}`);
+    await p.getByText("también trae el token de renovación").waitFor();
+    assert.equal(aIol.length, 0);
+    await pegar(p, t);
+    await p.getByText("IOL no aceptó el token").waitFor();
+    assert.equal(aIol.length, 1);
+    await sinRastro(sala, uid, t, "MiContraseña123");
+    await c.close();
+  },
+  async "sin conexión con IOL: pausa, sigue y se puede olvidar el token"() {
+    let corte = true;
+    const sala = await abrir((ruta, t) => (corte ? "corte" : normal(ruta, t))), { p, c, aIol } = sala, uid = await ingresar(sala), t = token();
+    await pegar(p, t);
+    await p.getByText("No hay conexión con IOL").waitFor();
+    corte = false;
+    await p.getByRole("button", { name: "Seguir" }).click();
+    await p.getByText(/Precios de [2-9] de 16/).waitFor();
+    await p.getByRole("button", { name: "Olvidar token" }).click();
+    await p.getByText("Token borrado").waitFor();
+    const pedidos = aIol.length;
+    await p.waitForTimeout(1500);
+    assert.equal(aIol.length, pedidos, "sin token no hay más pedidos");
+    await sinRastro(sala, uid, t);
+    await c.close();
+  },
+  async "salir borra el token y corta la descarga; quien no está autorizado no ve el panel"() {
+    const sala = await abrir(), { p, c, aIol } = sala, uid = await ingresar(sala, false), t = token();
+    assert.equal(await p.locator("#token-iol").count(), 0);
+    await captura(p, "cuenta-sin-permiso");
+    await admin(`autorizados/${uid}`, { method: "PATCH", body: "{}" });
+    await p.getByRole("button", { name: "Ya me autorizaron" }).click();
+    await pegar(p, t);
+    await p.getByText(/Precios de [2-9] de 16/).waitFor();
+    await p.getByRole("button", { name: "Salir" }).click();
+    await p.getByRole("button", { name: "Entrar con Google" }).waitFor();
+    const pedidos = aIol.length;
+    await p.waitForTimeout(1500);
+    assert.equal(aIol.length, pedidos);
+    await sinRastro(sala, uid, t);
+    await c.close();
+  },
+  async "se ve bien en teléfono y escritorio, claro y oscuro"() {
+    await Promise.all([["escritorio", 1280, 900], ["telefono", 390, 844]].flatMap(([n, width, height]) => (["light", "dark"] as const).map(async (colorScheme) => {
+      const sala = await abrir(normal, { viewport: { width: width as number, height: height as number }, colorScheme }), { p, c, consola } = sala;
+      const modo = colorScheme === "dark" ? "oscuro" : "claro";
+      await p.goto(`${BASE}#cuenta`);
+      await p.getByRole("button", { name: "Entrar con Google" }).waitFor();
+      await captura(p, `ingreso-${n}-${modo}`);
+      await p.goto("about:blank");
+      await p.goto(BASE);
+      await ingresar(sala);
+      await p.getByText("Cómo conseguir el token").click();
+      await sinDesborde(p);
+      await captura(p, `cuenta-${n}-${modo}`);
+      assert.deepEqual(problemas(consola), []);
+      await c.close();
+    })));
+  },
+};
+
+const elegidas = Object.entries(pruebas).filter(([n]) => !process.env.SOLO || n.includes(process.env.SOLO));
+let fallas = 0;
+await Promise.all(elegidas.map(async ([nombre, f]) => {
+  try { await f(); console.log(`ok    ${nombre}`); } catch (e) { fallas++; console.error(`FALLA ${nombre}\n${e instanceof Error ? e.stack : e}`); }
+}));
+await navegador.close();
+await servidor.close();
+rmSync(outDir, { recursive: true, force: true });
+console.log(`${elegidas.length - fallas} de ${elegidas.length} pruebas de la cuenta bien`);
+process.exit(fallas ? 1 : 0);

@@ -11,20 +11,23 @@
 </head>
 <body>
   <a class="saltar" href="#contenido">Ir al contenido</a>
-  <p class="franja" role="note"><strong>Demo:</strong> los precios, las empresas y las predicciones son inventados.</p>
+  <p class="franja" id="franja" role="note"><strong>Demo:</strong> los precios, las empresas y las predicciones son inventados.</p>
   <header>
     <span class="marca">InversionesARG</span>
     <button id="tema" type="button" class="secundario">Modo oscuro</button>
     <nav aria-label="Secciones">
-      <a href="#antes">Antes y después</a><a href="#evaluacion">¿Se le puede creer?</a><a href="#predicciones">Predicciones</a><a href="#economia">Economía</a><a href="#noticias">Noticias</a>
+      <a href="#antes">Antes y después</a><a href="#evaluacion">¿Se le puede creer?</a><a href="#predicciones">Predicciones</a><a href="#economia">Economía</a><a href="#noticias">Noticias</a><a href="#cuenta">Mi cuenta</a>
     </nav>
   </header>
   <main id="contenido" tabindex="-1">
+    <div id="demo">
     <h1>Un predictor de acciones que también dice cuándo no creerle</h1>
     <p class="bajada">Un modelo estima cuánto podría cambiar el precio de cada empresa y se mide contra lo más simple: comprar y esperar. Si pierde, la página lo dice.</p>
     <div id="entrenar"></div>
     <div id="resultados"></div>
     <div id="reales"></div>
+    </div>
+    <div id="cuenta" hidden></div>
   </main>
   <footer>
     <p>No es asesoramiento financiero. <a href="https://github.com/FranMaggi73/InversionesARG" target="_blank" rel="noopener noreferrer">Código del proyecto</a></p>

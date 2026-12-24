@@ -6,11 +6,22 @@ import type { Mensaje, Pedido } from "./mensajes.ts";
 // Los mismos archivos que usa predictor.py, más el puente y los datos de ejemplo.
 const FUENTES = {
   ...import.meta.glob<string>([
-    "../../config.py", "../../modules/{__init__,feature_engineering,json_exporter,metrics,model_trainer,outlier_handler,walk_forward}.py",
+    "../../config.py", "../../modules/{__init__,data_fetcher,feature_engineering,json_exporter,metrics,model_trainer,outlier_handler,validators,walk_forward}.py",
   ], { query: "?raw", import: "default", eager: true }),
   ...import.meta.glob<string>("../python/*.py", { query: "?raw", import: "default", eager: true }),
 };
 const avisar = (m: Mensaje) => postMessage(m);
+
+/** Consulta sincrónica a la API pública del Banco Central, para el cliente en Python. */
+function pedirPublico(url: string): string {
+  if (!url.startsWith("https://api.bcra.gob.ar/estadisticas/v4.0/monetarias")) throw new Error("dirección no permitida");
+  const x = new XMLHttpRequest();
+  x.open("GET", url, false);
+  x.timeout = 20_000;
+  try { x.send(); } catch { throw new Error("sin conexión"); }
+  if (x.status !== 200) throw new Error(`HTTP ${x.status}`);
+  return x.responseText;
+}
 
 // Cuenta lo descargado al terminar cada archivo.
 let bajados = 0;
@@ -47,7 +58,8 @@ self.addEventListener("message", async ({ data }: MessageEvent<Pedido>) => {
       py.FS.writeFile(`/app/${ruta.includes("/modules/") ? "modules/" : ""}${ruta.split("/").pop()}`, codigo);
     }
     py.runPython("import sys; sys.path.insert(0, '/app')");
-    const json = py.pyimport("puente").entrenar_demo_json(data.intentos, (plazo: string, intentos: number) => avisar({ tipo: "avance", plazo, intentos }));
+    const puente = py.pyimport("puente"), avance = (plazo: string, intentos: number) => avisar({ tipo: "avance", plazo, intentos });
+    const json = data.real ? puente.entrenar_real_json(JSON.stringify(data.real), data.intentos, avance, pedirPublico) : puente.entrenar_demo_json(data.intentos, avance);
     avisar({ tipo: "listo", json });
   } catch (e) {
     avisar({ tipo: "error", etapa, detalle: e instanceof Error ? e.message.trim().split("\n").at(-1)!.slice(0, 300) : "" });

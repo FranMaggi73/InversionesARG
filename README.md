@@ -41,7 +41,7 @@ La serie que muestra la página (semilla 2026) se eligió antes de ver resultado
 4. Mide el modelo en fechas nuevas y recién después predice.
 5. Escribe un PDF y `outputs/ultimo_informe.json`. Las noticias van como contexto: no entran en el modelo.
 
-La [página](nube/README.md) corre el mismo código Python dentro del navegador con Pyodide.
+La [página](nube/README.md) corre el mismo código Python dentro del navegador con Pyodide. La demo es pública; «Mi cuenta» permite, a personas autorizadas, entrenar con precios reales y guardar sus informes.
 
 ```
 predictor.py    programa de la terminal

@@ -1,6 +1,6 @@
 # Página web
 
-Demo pública del predictor. Es una página estática en TypeScript, sin servidor ni cuentas: entrena el modelo en el navegador del visitante, con el mismo código Python de `../modules`.
+Página estática en TypeScript, sin servidor propio: entrena el modelo en el navegador del visitante, con el mismo código Python de `../modules`. Tiene dos partes: la demo pública, con precios inventados y sin cuentas, y «Mi cuenta», para personas autorizadas.
 
 ## Verla en tu computadora
 
@@ -32,11 +32,43 @@ Sin internet funciona todo menos economía, noticias y el entrenamiento, que nec
 - En una PC de escritorio con Edge: modo rápido, unos 40 s; completo, 102 s.
 - `python/metodo_viejo.py` es la forma equivocada de medir, solo para «Antes / Después». Un test comprueba que ningún módulo real la use.
 
+## Mi cuenta
+
+Se ingresa con Google y hace falta estar en la lista de autorizados. Firebase se descarga recién al abrir la sección. Desde ahí se puede:
+
+- **Entrenar con precios reales.** Se pega un token de acceso de InvertirOnline (IOL), la página baja tres años de precios de las mismas empresas que `predictor.py` y entrena. La sección trae un comando de PowerShell para conseguir el token sin escribir la contraseña en la página. `python/datos_reales.py` lee las respuestas con el código de `modules/data_fetcher.py`, y las series del Banco Central se piden en el momento.
+- **Guardar informes** en Firestore, y listarlos, abrirlos o borrarlos. Cada uno ocupa hasta 300 KB. Las demás cuentas no los ven, pero quien administra el proyecto de Firebase sí puede verlos en la consola.
+
+### El token de IOL
+
+Ese token también permite operar, así que se trata como una contraseña:
+
+- Vive en la memoria de la pestaña. No va a localStorage, Firestore, la dirección, la consola, los mensajes de error ni al proceso que entrena.
+- Se borra al terminar la descarga, al vencer (15 minutos como mucho), al salir, al cerrar la página y con «Olvidar token». Si vence a mitad de camino, lo bajado se conserva y se sigue con otro.
+- `src/iol.ts` solo puede hacer dos consultas GET de cotizaciones. La política de contenido (CSP) además impide que la página llame a cualquier otra ruta de IOL.
+- Si se pega la respuesta completa, una contraseña o un token de renovación reconocible, se rechaza sin enviarlo. Un token de renovación opaco no se puede distinguir: IOL lo rechazaría.
+
 ## Seguridad
 
-- `firebase.json` define una política de contenido estricta: solo código propio, y conexiones a jsDelivr, el BCRA y rss2json. Pyodide necesita `wasm-unsafe-eval`; no hizo falta `unsafe-eval`.
+- `firestore.rules` niega todo por defecto. Cada persona lee y escribe solo `usuarios/{su uid}/informes`, y solo si existe `autorizados/{su uid}`, que ninguna página puede escribir. También valida campos, tipos y tamaño.
+- `src/config-firebase.ts` tiene los datos públicos del proyecto. No son secretos: lo que protege los informes son las reglas.
 - Los textos externos se insertan como texto y los enlaces solo pueden ser http o https.
-- La página no pide ni guarda datos personales. En el navegador quedan el tema elegido y, por una hora, las noticias.
+- En el navegador quedan el tema elegido, las noticias por una hora y, si se ingresó, la sesión de Google hasta tocar «Salir».
+
+La CSP de `firebase.json` permite solo esto. Pyodide necesita `wasm-unsafe-eval`; no hizo falta `unsafe-eval`.
+
+| Origen | Para qué |
+|---|---|
+| `cdn.jsdelivr.net/pyodide/…` | Librerías de Python |
+| `api.bcra.gob.ar` | Datos del Banco Central |
+| `api.rss2json.com` | Noticias |
+| `api.invertironline.com`, solo dos rutas | Panel Merval y series históricas |
+| `apis.google.com/js/api.js` y `/_/scs/` (código) | Lo carga Firebase para comunicarse con la ventana de Google |
+| `inversiones-arg-73.firebaseapp.com/__/auth/iframe` (marco) | Recibe el resultado del ingreso |
+| `identitytoolkit.googleapis.com`, `securetoken.googleapis.com` | Ingreso y renovación de la sesión de Google |
+| `firestore.googleapis.com`, solo este proyecto | Informes guardados |
+
+`Cross-Origin-Opener-Policy` es `same-origin-allow-popups`. Con `same-origin` la página pierde contacto con la ventana de Google y el ingreso falla; se comprobó con los emuladores.
 
 ## Servicio externo de noticias
 
@@ -48,23 +80,59 @@ Los medios no permiten leer sus RSS desde otra página, así que se usa [rss2jso
 
 ```
 npm test                                # formato, contrato del informe, noticias, BCRA, seguridad
+npm run test:reglas                     # reglas de Firestore, en el emulador
+npm run test:cuenta                     # «Mi cuenta» en Edge, con emuladores e IOL simulado
 npm run build && npm run test:navegador # Edge real; CANAL=chrome para Chrome, CAPTURAS=carpeta para guardar imágenes
 PYTHON=ruta/python npm run test:paridad # terminal contra navegador; ver pruebas/requisitos-paridad.txt
 ```
+
+`test:reglas` y `test:cuenta` necesitan Java 25 (`JAVA_HOME` o `PATH`) y bajan firebase-tools 16.0.1 la primera vez. Usan un proyecto ficticio que existe solo en la computadora.
 
 La prueba de paridad exige que las columnas y un modelo sin sorteo den lo mismo en los dos lados. En la corrida completa acepta hasta 2 puntos en aciertos y predicciones y 3 en retorno, porque XGBoost sortea filas y columnas con la biblioteca de cada sistema.
 
 ## Publicar en Firebase (plan gratuito Spark)
 
-1. En https://console.firebase.google.com, «Crear un proyecto». No hace falta Analytics ni cargar una tarjeta.
-2. Dentro del proyecto, «Hosting» y «Comenzar». Se pueden saltear los pasos que muestra.
-3. En esta carpeta, con el identificador del proyecto en lugar de `MI-PROYECTO`:
+Hace falta un proyecto con Hosting y una base Firestore. Para usar otro proyecto, cambiar `src/config-firebase.ts` y las direcciones del proyecto en la CSP de `firebase.json`; `npm test` avisa si no coinciden.
 
 ```
 npx firebase-tools@16.0.1 login
-npx firebase-tools@16.0.1 deploy --only hosting --project MI-PROYECTO
+npx firebase-tools@16.0.1 deploy --only firestore,hosting --project inversiones-arg-73
 ```
 
-Queda en `https://MI-PROYECTO.web.app`. Spark permite 360 MB de transferencia por día; cada entrenamiento nuevo usa unos 7 MB del sitio, así que alcanza para unos 50 por día. Al pasarse, Firebase deja de servir el sitio hasta que se renueva el cupo; el plan Spark no cobra.
+### Activar el ingreso con Google (una sola vez)
 
-Para bajar la página: `npx firebase-tools@16.0.1 hosting:disable --project MI-PROYECTO`.
+Desde la consola: **Authentication > Comenzar > Google > Habilitar**, elegir el correo de asistencia y **Guardar**.
+
+O por línea de comandos, con un archivo `firebase.google.json` en esta carpeta. Git lo ignora, porque lleva un correo y este repositorio es público:
+
+```json
+{
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "InversionesARG",
+        "supportEmail": "CORREO-DE-QUIEN-ADMINISTRA",
+        "authorizedRedirectUris": ["https://inversiones-arg-73.firebaseapp.com/__/auth/handler"]
+      }
+    }
+  }
+}
+```
+
+```
+npx firebase-tools@16.0.1 deploy --only auth --config firebase.google.json --project inversiones-arg-73
+```
+
+### Autorizar a una persona
+
+1. La persona entra en «Mi cuenta» y copia el identificador que le muestra la página.
+2. En la consola, **Firestore > Iniciar colección** (después, **Agregar documento**): colección `autorizados`, ID del documento igual al identificador. El contenido no importa.
+3. La persona toca «Ya me autorizaron».
+
+Para quitarle el acceso, borrar ese documento.
+
+### Límites
+
+Spark permite 360 MB de transferencia por día; cada entrenamiento nuevo usa unos 7 MB del sitio, así que alcanza para unos 50 por día. Al pasarse, Firebase deja de servir el sitio hasta que se renueva el cupo; el plan Spark no cobra.
+
+Para bajar la página: `npx firebase-tools@16.0.1 hosting:disable --project inversiones-arg-73`.

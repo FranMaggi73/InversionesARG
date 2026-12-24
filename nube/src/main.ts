@@ -32,3 +32,22 @@ $("tema").addEventListener("click", () => {
 mostrar(leerResultado(ejemplo), null);
 $("entrenar").append(panelEntrenar(mostrar));
 $("reales").append(vistaBcra(), vistaNoticias());
+
+// «Mi cuenta» se descarga recién al abrirla, junto con Firebase.
+let cuenta: Promise<unknown> | null = null;
+function ubicar(alCambiar: boolean) {
+  const privada = location.hash === "#cuenta";
+  $("cuenta").hidden = !privada;
+  $("demo").hidden = $("franja").hidden = privada;
+  if (!privada) {
+    // Al volver de la cuenta, el navegador no encontró el destino porque estaba oculto.
+    if (alCambiar && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    return;
+  }
+  scrollTo(0, 0);
+  cuenta ??= import("./cuenta.ts").then((m) => m.iniciar($("cuenta"))).catch(() => {
+    $("cuenta").replaceChildren(h("h1", {}, "Mi cuenta"), aviso("error", "No se pudo abrir esta sección. Revisá la conexión y recargá la página."));
+  });
+}
+addEventListener("hashchange", () => ubicar(true));
+ubicar(false);

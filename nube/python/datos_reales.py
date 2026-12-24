@@ -1,0 +1,82 @@
+"""
+Datos reales para el navegador, leídos con el mismo código que la terminal.
+
+Corre modules/data_fetcher.py sin cambios, pero sus pedidos a IOL se responden con lo que
+la página ya bajó. El token de IOL nunca llega a Python. Las series del Banco Central son
+públicas y se piden en el momento con `pedir_publico`.
+"""
+import json
+import logging
+import os
+import re
+from types import SimpleNamespace
+from urllib.parse import urlencode
+
+from config import DataConfig
+from modules import data_fetcher
+from modules.validators import validate_all_data
+
+PANEL = '/api/v2/Cotizaciones/acciones/merval/argentina'
+# Sus avisos son para la terminal; acá lo que falta se cuenta en el informe o en el error
+REGISTROS = [logging.getLogger(f'modules.{m}') for m in ('data_fetcher', 'validators')]
+SERIE = re.compile(r'/api/v2/bCBA/Titulos/([A-Z0-9]+)/Cotizacion/seriehistorica/[\d-]+/[\d-]+/(ajustada|sinAjustar)')
+
+
+def _respuesta(texto):
+    return SimpleNamespace(status_code=404 if texto is None else 200, json=lambda: json.loads(texto))
+
+
+class _Pedidos:
+    """Reemplaza a `requests` dentro de data_fetcher."""
+    exceptions = data_fetcher.requests.exceptions
+
+    def __init__(self, bajado, pedir_publico):
+        self.bajado, self.pedir_publico = bajado, pedir_publico
+
+    def post(self, *args, **kwargs):
+        # data_fetcher exige autenticarse antes de leer; acá no hay credenciales que mandar.
+        return _respuesta(json.dumps({'access_token': 'sin-uso', 'refresh_token': 'sin-uso', 'expires_in': 86400}))
+
+    def get(self, url, params=None, headers=None, timeout=None):
+        if url.startswith(data_fetcher.BCRAOficialClient.BASE_URL):
+            return _respuesta(self.pedir_publico(url + ('?' + urlencode(params) if params else '')))
+        ruta = url.removeprefix('https://api.invertironline.com')
+        if ruta == PANEL:
+            return _respuesta(self.bajado['panel'])
+        serie = SERIE.fullmatch(ruta)
+        return _respuesta(self.bajado['series'].get('/'.join(serie.groups())) if serie else None)
+
+
+def _validar(empresas, historicos, macro):
+    try:
+        validate_all_data(empresas, historicos, macro)
+    except ValueError as e:
+        errores = str(e).split('ADVERTENCIAS:')[0]
+        raise ValueError('; '.join(re.findall(r'- (.+)', errores))) from None
+
+
+def obtener(bajado, pedir_publico):
+    """Devuelve (empresas, históricos, macro actual, series macro, empresas sin precios)."""
+    originales = data_fetcher.requests, data_fetcher.time
+    entorno = {k: os.environ.get(k) for k in ('IOL_USERNAME', 'IOL_PASSWORD')}
+    for r in REGISTROS:
+        r.disabled = True
+    data_fetcher.requests = _Pedidos(bajado, pedir_publico)
+    data_fetcher.time = SimpleNamespace(sleep=lambda segundos: None)  # las pausas las hizo la página
+    os.environ.update({k: 'sin-uso' for k in entorno})
+    try:
+        empresas, historicos, macro, series = data_fetcher.fetch_all_data()
+        # Lo mismo que hace predictor.py antes de entrenar
+        empresas = [e for e in empresas if e['ticker'] not in DataConfig.EXCLUDED_TICKERS]
+        historicos = {t: d for t, d in historicos.items() if t not in DataConfig.EXCLUDED_TICKERS}
+        _validar(empresas, historicos, macro)
+    finally:
+        for r in REGISTROS:
+            r.disabled = False
+        data_fetcher.requests, data_fetcher.time = originales
+        for k, v in entorno.items():
+            if v is None:
+                del os.environ[k]
+            else:
+                os.environ[k] = v
+    return empresas, historicos, macro, series, [e['ticker'] for e in empresas if e['ticker'] not in historicos]

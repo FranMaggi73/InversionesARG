@@ -11,3 +11,4 @@ public/motor/
 !firebase.json
 !motor.json
 !src/ejemplo/resultado.json
+!firestore.indexes.json

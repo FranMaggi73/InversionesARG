@@ -129,3 +129,18 @@ thead th { font-size: .9rem; color: var(--tenue); }
 }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (forced-colors: active) { .relleno, .punto, .rango, .muestra { forced-color-adjust: none; } }
+
+/* Mi cuenta */
+#cuenta .acciones { align-items: center; }
+.etiqueta { display: block; font-weight: 600; margin-top: 1rem; }
+input[type="password"] { font: inherit; width: 100%; max-width: 34rem; padding: .55rem .75rem; border-radius: .5rem; border: 1px solid var(--tenue); background: var(--fondo); color: var(--texto); }
+pre { overflow-x: auto; padding: .75rem; border-radius: .5rem; background: var(--fondo); border: 1px solid var(--linea); font-size: .85rem; }
+code { overflow-wrap: anywhere; }
+pre code { overflow-wrap: normal; }
+#uid { font-size: 1.1rem; }
+#informe { margin-top: 3rem; }
+#informe:focus { outline: none; }
+.guardados { list-style: none; padding: 0; max-width: none; }
+.guardados li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem 0; border-top: 1px solid var(--linea); }
+.guardados li span { flex: 1 1 8rem; }
+.guardados button { padding: .3rem .8rem; }
