@@ -56,7 +56,8 @@ def _entrenar(empresas, historicos, macro_actual, series, intentos, avisar):
     finally:
         for r in registros:
             r.removeHandler(avance)
-    return dataset, modelos, make_predictions(modelos, dataset, empresas, evaluacion), calculate_metrics(evaluacion, dataset)
+    metricas = calculate_metrics(evaluacion, dataset)
+    return dataset, modelos, make_predictions(modelos, dataset, empresas, metricas), metricas
 
 
 def entrenar_demo(intentos: int, avisar=lambda plazo, intentos: None, semilla: int = datos_ejemplo.SEMILLA) -> dict:

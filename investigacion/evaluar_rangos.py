@@ -1,5 +1,5 @@
 """H7 y H8 sobre las mismas corridas trimestrales del programa original.
-uso: evaluar_rangos.py <precios.parquet> <prefijo de corridas, ej. salidas/base/n5> [h2 h1]"""
+uso: evaluar_rangos.py <precios.parquet> <prefijo de corridas, ej. salidas/base/n5> [6m]"""
 import glob
 import pickle
 import sys
@@ -8,19 +8,23 @@ import numpy as np
 import pandas as pd
 
 from experimento import bootstrap
-from modules.rangos import calibrar, rango, volatilidad
+from modules.feature_engineering import volatilidad
+from modules.model_trainer import calibrar, rango
 
 D = pd.read_parquet(sys.argv[1])
 C = D.pivot(index='date', columns='ticker', values='close').sort_index()
 corridas = [pickle.load(open(f, 'rb')) for f in sorted(glob.glob(sys.argv[2] + '_*.pkl'))]
 winkler = lambda y, lo, hi: (hi - lo) + 10 * np.maximum(lo - y, 0) + 10 * np.maximum(y - hi, 0)
 
-for k, h in (('2w', 10), ('1m', 21)):
+LARGO = '6m' in sys.argv[3:]
+for k, h in ((('6m', 126),) if LARGO else (('2w', 10), ('1m', 21))):
     partes = []
     for r in corridas:
+        if k not in r['viv']:
+            continue
         T, x = r['T'], r['viv'][k]
         c = C[sorted(x.ticker.unique())]
-        c = c[(c.index >= T - pd.Timedelta(days=1095)) & (c.index < T + pd.DateOffset(months=3))]
+        c = c[(c.index >= T - pd.Timedelta(days=3650 if LARGO else 1095)) & (c.index < T + pd.DateOffset(months=3))]
         vol = c.apply(lambda s: volatilidad(s.dropna()))
         y = c[c.index < T].apply(lambda s: s.dropna().shift(-h) / s.dropna() - 1)
         q = calibrar(y.stack(), vol.loc[y.index].stack().reindex(y.stack().index), h)

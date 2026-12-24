@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from conftest import armar_dataset, precios_sinteticos
-from modules.metrics import calculate_metrics, veredicto
+from modules.metrics import calculate_metrics, tiene_senal, veredicto
 from modules.model_trainer import make_predictions, train_models
 
 SEMILLAS = [1, 2, 3, 4, 5, 6]
@@ -42,13 +42,45 @@ def test_fuga_plantada_se_detecta():
     dataset['fuga'] = dataset['target_2w']
     _, _, m = correr(dataset)
     assert m['2w']['accuracy'] > 90 and veredicto(m['2w']).startswith('acierta más')
+    assert tiene_senal(m['2w'])
+
+
+def test_con_precios_al_azar_no_se_muestra_ningun_numero(corridas):
+    """Medido aparte con 100 series: ver investigacion/RESULTADOS.md."""
+    for s, (modelos, _, m) in zip(SEMILLAS, corridas):
+        dataset = armar_dataset(precios_sinteticos(10, 750, seed=s))
+        preds = make_predictions(modelos, dataset, [{'ticker': 'T00'}], m)
+        assert all(p['return_pred'] is None for p in preds['T00'].values())
+
+
+def test_cambiar_el_futuro_no_cambia_lo_ya_predicho(corridas):
+    """
+    Detecta fugas: se alteran los precios de las últimas 40 ruedas. Las predicciones y los
+    rangos de fechas anteriores, en los bloques que ya se habían entrenado, no pueden moverse.
+    """
+    historicos = precios_sinteticos(10, 750, seed=1)
+    azar = np.random.default_rng(0)
+    for d in historicos.values():
+        factor = np.exp(np.cumsum(azar.normal(0.03, 0.1, 40)))
+        for col in ('open', 'high', 'low', 'close'):
+            d.loc[d.index[-40:], col] *= factor
+    corte = d['date'].iloc[-40]
+    _, evaluacion, _ = correr(armar_dataset(historicos))
+    for h in ('2w', '1m'):
+        a, b = (e[h]['oos'].sort_values(['ticker', 'date']).reset_index(drop=True) for e in (corridas[0][1], evaluacion))
+        # El último bloque se entrena con parte de lo alterado: se comparan los anteriores
+        previas = a['date'] < np.array_split(np.sort(a['date'].unique()), 4)[3][0]
+        assert previas.sum() > 1000 and (a['date'][previas] < corte).all()
+        cols = ['y_pred', 'pesimista', 'optimista']
+        np.testing.assert_allclose(a.loc[previas, cols], b.loc[previas, cols])
+        assert not np.allclose(a['y_true'], b['y_true'])
 
 
 def test_rangos_ordenados(corridas):
     dataset = armar_dataset(precios_sinteticos(10, 750, seed=1))
-    modelos, evaluacion, _ = corridas[0]
+    modelos, _, metricas = corridas[0]
     empresas = [{'ticker': t} for t in dataset['ticker'].unique()]
-    preds = make_predictions(modelos, dataset, empresas, evaluacion)
+    preds = make_predictions(modelos, dataset, empresas, metricas)
     assert len(preds) == 10
     for p in preds.values():
         for h in ('2w', '1m'):

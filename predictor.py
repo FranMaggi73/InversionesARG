@@ -53,7 +53,7 @@ from modules.news_searcher import fetch_news_data
 from modules.feature_engineering import build_features
 from modules.outlier_handler import detect_outliers
 from modules.model_trainer import train_models, make_predictions
-from modules.metrics import calculate_metrics, resumen_metricas
+from modules.metrics import calculate_metrics, orden_por_estimacion, resumen_metricas
 from modules.report_generator import generate_pdf_report
 from modules.json_exporter import armar_informe, guardar_informe
 
@@ -133,8 +133,8 @@ def run_pipeline(quick_mode: bool = False):
             pass
 
         logger.info("\n[7/8] Generando predicciones...")
-        predictions = make_predictions(models, dataset, companies, evaluacion)
         metrics = calculate_metrics(evaluacion, dataset)
+        predictions = make_predictions(models, dataset, companies, metrics)
 
         logger.info("\n[8/8] Generando PDF...")
         pdf_path = generate_pdf_report(
@@ -170,12 +170,15 @@ def run_pipeline(quick_mode: bool = False):
         print("\nTop 3 (2w):")
         sorted_c = sorted(
             companies,
-            key=lambda x: predictions.get(x['ticker'], {}).get('2w', {}).get('return_pred', -999),
+            key=lambda x: orden_por_estimacion(predictions, x['ticker']),
             reverse=True
         )[:3]
         for i, c in enumerate(sorted_c, 1):
             p = predictions.get(c['ticker'], {}).get('2w')
-            print(f"  {i}. {c['ticker']}: " + (f"{p['return_pred']:+.1f}% (pesos nominales)" if p else "sin predicción"))
+            if not p or p['return_pred'] is None:
+                print("  Sin señal: el modelo no demostró ganarle a lo simple, no hay recomendación.")
+                break
+            print(f"  {i}. {c['ticker']}: {p['return_pred']:+.1f}% (pesos nominales)")
 
         print("=" * 70)
         return True

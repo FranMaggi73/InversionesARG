@@ -287,6 +287,11 @@ def calculate_metrics(
         metrics: Dict[str, Any] = {'evaluable': True}
         metrics.update(calculate_regression_metrics(y_true, y_pred))
         metrics.update(calculate_direction_metrics(y_true, y_pred))
+        metrics['mae_cero'] = float(np.abs(y_true).mean())  # error de decir siempre 0 %
+        con_rango = oos.dropna(subset=['pesimista', 'optimista'])
+        metrics['cobertura_rango'] = float(
+            con_rango['y_true'].between(con_rango['pesimista'], con_rango['optimista']).mean() * 100
+        )
         metrics['accuracy_siempre_sube'] = float((y_true > 0).mean() * 100)
         metrics['ventaja'] = metrics['accuracy'] - metrics['accuracy_siempre_sube']
         metrics['ventaja_ic_min'], metrics['ventaja_ic_max'] = map(float, intervalo_ventaja(oos, h))
@@ -306,6 +311,34 @@ def calculate_metrics(
 
 def formatear_sharpe(valor: float) -> str:
     return 'n/d' if np.isnan(valor) else f'{valor:.2f}'
+
+
+def ventaja_demostrable(m: Dict[str, Any]) -> bool:
+    """Acertó la dirección más que "siempre sube" y que "siempre baja", más allá del azar."""
+    return bool(m['ventaja_ic_min'] > 0 and m['ventaja_baja_ic_min'] > 0)
+
+
+def tiene_senal(m: Dict[str, Any]) -> bool:
+    """
+    Si corresponde mostrar el número del modelo: ventaja demostrable y, además, más
+    retorno neto que comprar y mantener. Si no, el informe dice "sin señal".
+    """
+    return bool(
+        m['evaluable'] and ventaja_demostrable(m) and m['cumulative_return'] > m['bh_cumulative_return']
+    )
+
+
+def orden_por_estimacion(predictions: Dict[str, Dict], ticker: str) -> float:
+    """Clave para ordenar por la estimación a 2 semanas; las que no tienen, al final."""
+    valor = predictions.get(ticker, {}).get('2w', {}).get('return_pred')
+    return -999.0 if valor is None else valor
+
+
+def lectura_rango(m: Dict[str, Any]) -> str:
+    return (
+        f"el rango contuvo el resultado {m['cobertura_rango']:.0f}% de las veces "
+        f"en la prueba (se busca 80%)"
+    )
 
 
 def veredicto(m: Dict[str, Any]) -> str:
@@ -337,7 +370,10 @@ def resumen_metricas(metrics: Dict[str, Dict[str, Any]]) -> List[str]:
             continue
         lineas += [
             f"{titulo}: test {m['test_desde']} a {m['test_hasta']}, "
-            f"{m['n_periodos']} períodos sin solaparse | MAE={m['mae']*100:.2f}pp",
+            f"{m['n_periodos']} períodos sin solaparse | "
+            f"{'CON SEÑAL' if tiene_senal(m) else 'SIN SEÑAL'}",
+            f"    Error medio: modelo {m['mae']*100:.2f}pp vs decir siempre 0% "
+            f"{m['mae_cero']*100:.2f}pp | {lectura_rango(m)}",
             f"    Dirección: modelo {m['accuracy']:.1f}% vs siempre sube "
             f"{m['accuracy_siempre_sube']:.1f}% = {m['ventaja']:+.1f}pp "
             f"(IC95% {m['ventaja_ic_min']:+.1f} a {m['ventaja_ic_max']:+.1f}): {veredicto(m)}",

@@ -14,7 +14,7 @@ import logging
 import pandas as pd
 
 from config import DataConfig, EvaluationConfig, OutputConfig
-from modules.metrics import veredicto
+from modules.metrics import lectura_rango, tiene_senal, ventaja_demostrable, veredicto
 
 logger = logging.getLogger(__name__)
 
@@ -61,13 +61,14 @@ def _horizonte(nombre: str, m: Dict[str, Any]) -> Dict[str, Any]:
             'ic95_min_pp': _numero(m['ventaja_ic_min']),
             'ic95_max_pp': _numero(m['ventaja_ic_max']),
             # Mismo criterio que veredicto(): tiene que superar a las dos constantes
-            'demostrable': bool(m['ventaja_ic_min'] > 0 and m['ventaja_baja_ic_min'] > 0),
+            'demostrable': ventaja_demostrable(m),
             'veredicto': veredicto(m),
         } if ok else None,
     }
 
 
 def _prediccion(p: Optional[Dict[str, float]]) -> Dict[str, Any]:
+    """retorno_pct null con rango_pct presente significa "sin señal"."""
     p = p or {}
     rango = [_numero(p.get('rango_pesimista')), _numero(p.get('rango_optimista'))]
     return {
@@ -115,7 +116,10 @@ def armar_informe(
 ) -> Dict[str, Any]:
     """Informe con porcentajes en unidades de por ciento (2.1 = 2,1%)."""
     avisos = [f"Dato macro {v}: {m}" for v, m in macro_snapshot['problemas'].items()]
-    avisos += [f"{h}: {veredicto(m)}" for h, m in metrics.items() if m['evaluable']]
+    for h, m in metrics.items():
+        if m['evaluable']:
+            sin_senal = '' if tiene_senal(m) else 'sin señal, no se muestra estimación; '
+            avisos.append(f"{h}: {sin_senal}{veredicto(m)}; {lectura_rango(m)}")
 
     return {
         'version': 2,

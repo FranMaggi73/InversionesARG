@@ -16,7 +16,9 @@ from xml.sax.saxutils import escape
 import logging
 
 from config import DataConfig, EvaluationConfig
-from modules.metrics import formatear_sharpe, veredicto
+from modules.metrics import (
+    formatear_sharpe, lectura_rango, orden_por_estimacion, tiene_senal, veredicto
+)
 
 logger = logging.getLogger(__name__)
 
@@ -144,19 +146,27 @@ class ReportGenerator:
         # Top 3 oportunidades
         sorted_companies = sorted(
             companies,
-            key=lambda x: predictions.get(x['ticker'], {}).get('2w', {}).get('return_pred', -999),
+            key=lambda x: orden_por_estimacion(predictions, x['ticker']),
             reverse=True
         )[:3]
 
-        self.story.append(Paragraph(
-            "<b>Top 3 Oportunidades — Horizonte 2 semanas:</b>",
-            self.styles['CustomBody']
-        ))
+        if all(orden_por_estimacion(predictions, c['ticker']) == -999.0 for c in companies):
+            self.story.append(Paragraph(
+                "<b>Sin señal.</b> En su propia prueba el modelo no demostró ganarle a comprar "
+                "todo el panel y esperar, así que no se muestran estimaciones ni un ranking. "
+                "Más abajo está el rango en el que suele moverse cada empresa.",
+                self.styles['CustomBody']
+            ))
+        else:
+            self.story.append(Paragraph(
+                "<b>Top 3 Oportunidades — Horizonte 2 semanas:</b>",
+                self.styles['CustomBody']
+            ))
 
         for i, company in enumerate(sorted_companies, 1):
             ticker = company['ticker']
             pred = predictions.get(ticker, {}).get('2w')
-            if not pred:
+            if not pred or pred['return_pred'] is None:
                 continue
             ret = pred['return_pred']
             self.story.append(Paragraph(
@@ -189,13 +199,16 @@ class ReportGenerator:
 
             self.story.append(Paragraph(
                 f"<b>{label}</b> — test {m['test_desde']} a {m['test_hasta']}, "
-                f"{m['n_periodos']} períodos sin solaparse, MAE {m['mae']*100:.2f}pp",
+                f"{m['n_periodos']} períodos sin solaparse — "
+                f"<b>{'con señal' if tiene_senal(m) else 'sin señal'}</b>",
                 self.styles['CustomBody']
             ))
             tabla = Table([
                 ['', 'Modelo', 'Baseline', 'Baseline usado'],
                 ['Acierto de dirección', f"{m['accuracy']:.1f}%",
                  f"{m['accuracy_siempre_sube']:.1f}%", 'Siempre sube'],
+                ['Error medio (puntos)', f"{m['mae']*100:.2f}",
+                 f"{m['mae_cero']*100:.2f}", 'Decir siempre 0%'],
                 ['Retorno neto (pesos nominales)', f"{m['cumulative_return']:+.1f}%",
                  f"{m['bh_cumulative_return']:+.1f}%", 'Comprar y mantener'],
                 ['Sharpe anualizado', formatear_sharpe(m['sharpe_ratio']),
@@ -213,7 +226,8 @@ class ReportGenerator:
             self.story.append(tabla)
             self.story.append(Paragraph(
                 f"Diferencia de acierto: {m['ventaja']:+.1f}pp (IC 95%: {m['ventaja_ic_min']:+.1f} "
-                f"a {m['ventaja_ic_max']:+.1f}pp) — <b>{veredicto(m)}</b>.",
+                f"a {m['ventaja_ic_max']:+.1f}pp) — <b>{veredicto(m)}</b>. "
+                f"Además, {lectura_rango(m)}.",
                 self.styles['NewsBody']
             ))
 
@@ -239,39 +253,48 @@ class ReportGenerator:
         self.story.append(Paragraph("Predicciones por Empresa", self.styles['CustomHeading']))
         self.story.append(Paragraph(
             "Retornos predichos por horizonte temporal, ordenados de mayor a menor oportunidad "
-            "a 2 semanas, en pesos nominales. El rango va del percentil 10 al 90 del error medido "
-            "fuera de muestra; no es una probabilidad.",
+            "a 2 semanas, en pesos nominales. «Sin señal» quiere decir que el modelo no demostró "
+            "ganarle a lo simple y por eso no se muestra su número. El rango sale de cuánto se "
+            "mueve cada empresa: en la historia reciente del panel, 8 de cada 10 veces el precio "
+            "terminó adentro. Puede quedar corto si el mercado cambia, sobre todo en las caídas.",
             self.styles['CustomBody']
         ))
 
         sorted_companies = sorted(
             companies,
-            key=lambda x: predictions.get(x['ticker'], {}).get('2w', {}).get('return_pred', -999),
+            key=lambda x: orden_por_estimacion(predictions, x['ticker']),
             reverse=True
         )
 
-        data = [['Ticker', 'Empresa', '2 Semanas', '1 Mes', '6 Meses', 'Rango 2 Sem.']]
+        data = [['Ticker', 'Empresa', '2 Semanas', '1 Mes', '6 Meses', 'Rango 2 Sem.', 'Rango 1 Mes']]
 
         for company in sorted_companies:
             ticker = company['ticker']
             pred = predictions.get(ticker, {})
 
             def celda(horizon):
-                return f"{pred[horizon]['return_pred']:+.1f}%" if horizon in pred else 'n/e'
+                if horizon not in pred:
+                    return 'n/e'
+                valor = pred[horizon]['return_pred']
+                return 'sin señal' if valor is None else f"{valor:+.1f}%"
 
-            p2 = pred.get('2w')
+            def celda_rango(horizon):
+                p = pred.get(horizon)
+                return f"{p['rango_pesimista']:+.1f}% a {p['rango_optimista']:+.1f}%" if p else 'n/e'
+
             data.append([
                 ticker,
-                company['nombre'][:28],
+                company['nombre'][:24],
                 celda('2w'),
                 celda('1m'),
                 celda('6m'),
-                f"{p2['rango_pesimista']:+.1f}% a {p2['rango_optimista']:+.1f}%" if p2 else 'n/e'
+                celda_rango('2w'),
+                celda_rango('1m')
             ])
 
         table = Table(
             data,
-            colWidths=[0.7*inch, 2.2*inch, 0.9*inch, 0.9*inch, 0.9*inch, 1.4*inch]
+            colWidths=[0.6*inch, 1.6*inch, 0.75*inch, 0.75*inch, 0.75*inch, 1.25*inch, 1.25*inch]
         )
         table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2c3e50')),
@@ -377,7 +400,7 @@ class ReportGenerator:
         # Ordenar igual que predicciones
         sorted_companies = sorted(
             companies,
-            key=lambda x: predictions.get(x['ticker'], {}).get('2w', {}).get('return_pred', -999),
+            key=lambda x: orden_por_estimacion(predictions, x['ticker']),
             reverse=True
         )
 

@@ -20,7 +20,8 @@ Al revisarlo se encontró ese error y otros más: columnas que usaban informaci�
 
 - mide solo en fechas que el modelo no vio, y descarta las filas cuyo resultado se conocería dentro de esa prueba;
 - cobra comisiones y compara con comprar y mantener y con decir siempre «sube»;
-- informa un rango a partir del error medido, y si la historia no alcanza dice «no evaluable» en lugar de dar un número.
+- si el modelo no demuestra ganarle a lo simple dice «sin señal», y si la historia no alcanza, «no evaluable», en lugar de dar un número;
+- informa un rango según cuánto se mueve cada empresa, y cuántas veces ese rango contuvo el resultado.
 
 La demo calcula las dos formas de medir sobre los mismos precios inventados al azar, donde no hay nada que adivinar. Con 20 series distintas (modo rápido), la mitad de las veces el acierto superó estos valores:
 
@@ -31,7 +32,7 @@ La demo calcula las dos formas de medir sobre los mismos precios inventados al a
 
 La serie que muestra la página (semilla 2026) se eligió antes de ver resultados y su «antes» es el más bajo de las 20.
 
-**Todavía no hay un resultado con precios reales de esta versión corregida.** Nada de esto es asesoramiento financiero.
+**Con precios reales, el modelo no le gana a lo simple.** Usado cada trimestre entre 2010 y 2024 acertó la dirección el 50 % de las veces a 10 ruedas, contra 56 % de decir siempre «sube», y seis variantes tampoco alcanzaron. Por eso el informe dice «sin señal». El rango sí cumple: contuvo el resultado el 80 % de las veces (78 % y 74 % en 2025-2026). El detalle está en [investigacion/RESULTADOS.md](investigacion/RESULTADOS.md). Nada de esto es asesoramiento financiero.
 
 ## Cómo funciona
 
@@ -49,6 +50,7 @@ config.py       parámetros
 modules/        datos, columnas, entrenamiento, métricas e informes
 nube/           página web (TypeScript + Pyodide)
 tests/          pruebas de Python, sin red ni credenciales
+investigacion/  cómo se midió con precios reales y qué dio
 ```
 
 ## Usarlo con datos reales
