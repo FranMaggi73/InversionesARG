@@ -16,7 +16,9 @@ import { calibrar, esperar, juntar, peorCaida, plazoFijo, rango, sumarDias, valo
 import { EMPRESAS, empresa, PRINCIPALES } from "../src/empresas.ts";
 import * as f from "../src/formato.ts";
 import type { Serie, Series } from "../src/splits.ts";
+import { copiaBonos, listaBonos } from "./bonos-copia.ts";
 import { copiaFija } from "./copia-fija.ts";
+import { COPIA_LETRAS, filasLetras } from "./letras-copia.ts";
 
 const RAIZ = join(import.meta.dirname, ".."), CAPTURAS = process.env.CAPTURAS, URL_BASE = "http://127.0.0.1:4181/";
 if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
@@ -34,7 +36,7 @@ const RSS = { status: "ok", items: [{ title: "<img src=x onerror=\"window.pwned=
 type Data912 = "bien" | "caido" | "lento" | "roto" | "salto";
 /** `raro`: YPF no viene, Edenor en cero, Aluar en texto y Galicia dividida por diez. */
 type Vivo = "bien" | "caido" | "lento" | "roto" | "raro";
-interface Opciones extends BrowserContextOptions { data912?: Data912; /** La lista de últimos precios; si no se dice, igual que la historia. */ vivo?: Vivo; sinRed?: boolean; /** El Banco Central manda todo menos la tasa del plazo fijo. */ sinTasa?: boolean; /** Horas de la copia. */ horas?: number; cambiar?: (c: any) => void; /** El archivo con las otras 25 no llega hasta que esto diga que sí. */ hayMas?: () => boolean; hash?: string }
+interface Opciones extends BrowserContextOptions { data912?: Data912; /** La lista de últimos precios; si no se dice, igual que la historia. */ vivo?: Vivo; sinRed?: boolean; /** El Banco Central manda todo menos la tasa del plazo fijo. */ sinTasa?: boolean; /** Horas de la copia. */ horas?: number; cambiar?: (c: any) => void; /** El archivo con las otras 25 no llega hasta que esto diga que sí. */ hayMas?: () => boolean; hash?: string; /** Qué día es; si no se dice, unos días después de la copia de Acciones. */ dia?: string }
 /** Tres ruedas más que la copia, en precios de la fuente. */
 function respuesta(t: string, modo: Data912) {
   const s = series[t]!, u = s.cierres.at(-1)!, nuevas = [1, 2, 3].map((i) => ({ date: sumarDias(HASTA, i), c: u * (modo === "salto" ? 0.2 : 1 + i / 100) }));
@@ -45,21 +47,27 @@ const lista = (modo: Vivo) => Object.entries(series).filter(([t]) => modo !== "r
   const c = s.cierres.at(-1)! * 1.04;
   return { symbol, v: 0, pct_change: 0, c: modo !== "raro" ? c : symbol === "EDN" ? 0 : symbol === "ALUA" ? String(c) : symbol === "GGAL" ? c / 10 : c };
 });
-async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : data912, sinRed, sinTasa, horas = 1, cambiar, hayMas = () => true, hash = "", ...contexto }: Opciones = {}) {
+async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : data912, sinRed, sinTasa, horas = 1, cambiar, hayMas = () => true, hash = "", dia = sumarDias(HASTA, 4), ...contexto }: Opciones = {}) {
   const c = await navegador.newContext({ locale: "es-AR", viewport: { width: 1280, height: 900 }, ...contexto }), p = await c.newPage(), errores: string[] = [], pedidos: string[] = [];
   p.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") errores.push(m.text()); });
   p.on("pageerror", (e) => errores.push(String(e)));
   c.on("request", (r) => pedidos.push(r.url()));
   // El reloj queda unos días después de la copia, para que las ruedas nuevas no sean del futuro
-  const ahora = Date.parse(`${sumarDias(HASTA, 4)}T15:00:00Z`), copia = { ...cruda, bajada: new Date(ahora - horas * 3_600_000).toISOString() };
+  const ahora = Date.parse(`${dia}T15:00:00Z`), copia = { ...cruda, bajada: new Date(ahora - horas * 3_600_000).toISOString() };
   cambiar?.(copia);
   await p.clock.setFixedTime(ahora);
   const permitir = { "access-control-allow-origin": "*" };
   await c.route(/assets\/datos-.*\.json/, (r) => r.fulfill({ json: copia }));
   await c.route(/assets\/mas-.*\.json/, (r) => (hayMas() ? r.fulfill({ json: { ...otras, bajada: copia.bajada } }) : r.abort()));
+  if (!process.env.COPIA) {
+    await c.route(/assets\/letras-.*\.json/, (r) => r.fulfill({ json: COPIA_LETRAS }));
+    await c.route(/assets\/precios-bonos-.*\.json/, (r) => r.fulfill({ json: copiaBonos() }));
+  }
   await c.route((u) => u.origin !== new URL(URL_BASE).origin, async (r) => {
     const u = r.request().url();
     if (sinRed) return r.abort();
+    if (u === "https://data912.com/live/arg_notes") return r.fulfill({ json: filasLetras, headers: permitir });
+    if (u === "https://data912.com/live/arg_bonds") return r.fulfill({ json: [...listaBonos(1.02), ...filasLetras], headers: permitir });
     if (u.includes("rss2json")) return r.fulfill({ json: RSS, headers: permitir });
     if (u.includes("bcra")) {
       const id = Number(/monetarias\/(\d+)/.exec(u)?.[1]);
@@ -75,7 +83,7 @@ async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : d
     return r.fulfill({ json: respuesta(u.split("/").at(-1)!, data912), headers: permitir });
   });
   await p.goto(URL_BASE + hash);
-  await p.waitForSelector("#riesgo h1, #principal .banda");
+  await p.waitForSelector("#riesgo h1, #principal .banda, .letras h1, .bonos h1");
   await p.waitForSelector("#noticias .titulares, #noticias .banda");
   return { c, p, errores, pedidos };
 }
@@ -466,6 +474,59 @@ const pruebas: Record<string, () => Promise<void>> = {
       await p.waitForFunction(() => Math.abs(document.querySelector("#esperar")?.getBoundingClientRect().top ?? 1e4) < 200);
       await p.click(".marca");
       await p.waitForFunction(() => scrollY === 0 && !location.hash);
+      await c.close();
+    }
+  },
+  async "letras y bonos dentro del menú: enlace directo, ida y vuelta, tema, un solo pedido de bonos y nadie pisa a nadie"() {
+    // La copia de cada uno tiene más de un día: los dos piden la lista de bonos
+    const dia = "2026-12-28", medir = (p: Page) => p.evaluate(() => ["#riesgo h1", "#monto", "#empresa", "#riesgo .elegir, #riesgo form", "#riesgo .casillas", "#esperar h2", "#esperar .barras", "#noticias", "footer", "#menu", ".marca"].map((q) => { const e = document.querySelector(q); return e && [q, e.getBoundingClientRect().width, e.getBoundingClientRect().height, ...[...getComputedStyle(e)].map((k) => getComputedStyle(e).getPropertyValue(k))].join("|"); }));
+    for (const [nombre, width, height] of [["computadora", 1280, 900], ["telefono", 390, 844], ["angosto", 320, 640]] as const) {
+      const { c, p, pedidos, errores } = await abrir({ viewport: { width, height }, dia }), van = (que: RegExp) => pedidos.filter((u) => que.test(u)).length;
+      const repetidos = () => p.evaluate(() => { const l = [...document.querySelectorAll("[id]")].map((e) => e.id); return l.filter((x, i) => l.indexOf(x) !== i); });
+      assert.equal(van(/letras|bonos|arg_notes|arg_bonds/), 0, "abrir Acciones no baja nada de los otros");
+      await p.fill("#monto", "250000");
+      const antes = await medir(p);
+      assert.ok(antes.filter(Boolean).length >= 9);
+      const ir = async (id: string) => { await p.focus(`#menu a[href="#${id}"]`); await p.keyboard.press("Enter"); await p.waitForSelector(id === "acciones" ? "#riesgo h1" : `.${id} h1`); await p.waitForFunction(() => scrollY === 0 && document.activeElement?.id === "contenido"); assert.deepEqual(await repetidos(), []); await sinDesborde(p); };
+      await ir("letras");
+      await p.locator(".letras .nota", { hasText: /28\/12|28 de diciembre/ }).first().waitFor();
+      await p.fill("#letras-monto", "300000");
+      await captura(p, `menu-letras-${nombre}`);
+      await ir("bonos");
+      await p.locator(".bonos .estado", { hasText: "Con el último precio" }).waitFor();
+      await p.fill("#bonos-monto", "400000");
+      await captura(p, `menu-bonos-${nombre}`);
+      assert.deepEqual([van(/arg_bonds/), van(/arg_notes/), van(/assets\/letras-.*json/), van(/assets\/precios-bonos/)], [1, 1, 1, 1]);
+      // El tema vale para todos
+      await p.click("#tema");
+      const oscuro = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      await p.goBack();
+      await p.waitForSelector(".letras h1");
+      assert.deepEqual([await p.inputValue("#letras-monto"), await p.evaluate(() => getComputedStyle(document.body).backgroundColor)], ["300.000", oscuro]);
+      await captura(p, `menu-letras-${nombre}-oscuro`, false);
+      await p.click("#tema");
+      await p.goBack();
+      await p.waitForSelector("#riesgo h1");
+      assert.equal(await p.inputValue("#monto"), "250.000", "cada apartado conserva su monto");
+      await p.goForward();
+      await p.goForward();
+      await p.waitForSelector(".bonos h1");
+      assert.equal(await p.inputValue("#bonos-monto"), "400.000");
+      await ir("acciones");
+      await p.evaluate(() => { (document.activeElement as HTMLElement).blur(); });
+      const despues = await medir(p);
+      antes.forEach((x, i) => assert.equal(despues[i], x, "los estilos de los otros no cambian Acciones"));
+      assert.deepEqual([van(/arg_bonds/), errores], [1, []]);
+      await c.close();
+    }
+    for (const [hash, donde, titulo] of [["#letras", ".letras h1", "Letras"], ["#bonos", ".bonos h1", "Bonos"], ["#bonos-caida", "#bonos-caida h2", "Bonos"]] as const) {
+      const { c, p, pedidos, errores } = await abrir({ hash, dia, viewport: { width: 390, height: 844 } });
+      await p.waitForSelector(donde);
+      await p.waitForFunction((x) => Math.abs(document.querySelector(x)!.getBoundingClientRect().top) < 500, donde);
+      assert.equal(await p.evaluate(() => scrollY > 300), hash === "#bonos-caida", hash);
+      assert.deepEqual([await p.title(), await p.innerText("#menu [aria-current]"), await p.locator("#riesgo").count()], [`${titulo}: InversionesARG`, titulo, 0]);
+      assert.ok(!pedidos.some((u) => /assets\/(datos|mas)-/.test(u)), "no baja los precios de las acciones");
+      assert.deepEqual(errores, []);
       await c.close();
     }
   },

@@ -92,14 +92,16 @@ export function guardados(): Datos | null {
 export async function pedir(copia: Datos): Promise<Datos | { motivo: string }> {
   const hoy = hoyAca();
   const oficial = (id: number, dias: number, leer: (v: unknown) => Dato | null, previo: Dato | null) => bajarJson(direccionBcra(id, hoy, dias), 200_000).then(leer).then((d) => d ?? previo, () => previo);
+  let llegaron = false;
   try {
     const [notas, bonos, tasa, inflacion] = await Promise.all([bajarLista(NOTAS), bajarLista(BONOS), oficial(TASA, 20, leerTasa, copia.tasa), oficial(INFLACION, 100, leerInflacion, copia.ultimaInflacion)]);
+    llegaron = true;
     const crudo: Crudo = { version: VERSION, bajada: new Date(Math.min(notas.hora, bonos.hora)).toISOString(), filas: elegir(notas.datos, bonos.datos), tasa, inflacion }, datos = interpretar(crudo);
     try { localStorage.setItem(CLAVE, JSON.stringify(crudo)); } catch { /* sin almacenamiento se vuelve a pedir */ }
     return datos;
   } catch (e) {
-    olvidarLista(NOTAS);
-    olvidarLista(BONOS);
+    // La que no llegó ya se olvidó sola; si llegaron y no sirven, la próxima vez se piden de nuevo
+    if (llegaron) for (const x of [NOTAS, BONOS]) olvidarLista(x);
     return { motivo: motivoDe(e) };
   }
 }

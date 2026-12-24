@@ -6,6 +6,7 @@ import { CONDICIONES, LICITACIONES, REVISADAS, type Condicion } from "./condicio
 import URL_COPIA from "./copia/letras.json?url&no-inline";
 import { cobro, diasEntre, empate, interesMensual, pagoFinal, precioCon, seCompra, unPlazoFijo, venta } from "./cuentas.ts";
 import { bajarCopia, guardados, pedir, vieja, type Datos } from "./precios.ts";
+import { irA } from "../rutas.ts";
 
 export const COMISION_INICIAL = 0.5, COMISION_MAXIMA = 5;
 const FUENTE = "https://data912.com", NORMAS = "https://www.argentina.gob.ar/normativa/nacional/";
@@ -167,7 +168,7 @@ export function crear(): HTMLElement {
   const raiz = h("div", { class: "letras" });
   const empezar = () => {
     raiz.replaceChildren(h("div", { class: "portada ancho" }, esperando("Abriendo los precios de las letras", 4)));
-    bajarCopia(new URL(URL_COPIA, document.baseURI).href).then((d) => armar(raiz, d)).catch((e) => {
+    bajarCopia(new URL(URL_COPIA, document.baseURI).href).then((d) => { armar(raiz, d); irA(raiz); }).catch((e) => {
       console.error(e);
       raiz.replaceChildren(h("div", { class: "portada ancho" }, h("h1", {}, "No pudimos abrir los precios de las letras."), banda("mal", h("p", {}, "Revisá la conexión a internet."), boton("Probar de nuevo", empezar))));
     });

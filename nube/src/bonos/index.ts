@@ -6,6 +6,7 @@ import * as f from "../formato.ts";
 import { ANEXO_LOCAL, bono, BONOS, corte, DECRETO, peorMomento, porAnio, porCobrar, PROSPECTO, type Bono, type Momento, type Pago } from "./condiciones.ts";
 import { bajarCopia, copiaVieja, deLaCopia, guardados, pedir, REFERENCIA, type Copia, type Precios } from "./datos.ts";
 import URL_COPIA from "./precios-bonos.json?url";
+import { irA } from "../rutas.ts";
 
 const MINIMO = 10_000, INICIAL = "AL30", FUENTE = "https://data912.com";
 const nDolar = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -182,7 +183,7 @@ export function crear(): HTMLElement {
   const abrir = () => {
     raiz.replaceChildren(h("div", { class: "portada ancho" }, esperando("Abriendo los precios de los bonos", 4)));
     copia ??= bajarCopia(new URL(URL_COPIA, document.baseURI).href);
-    copia.then((c) => raiz.replaceChildren(...armar(c))).catch((e) => {
+    copia.then((c) => { raiz.replaceChildren(...armar(c)); irA(raiz); }).catch((e) => {
       console.error(e);
       copia = undefined;
       raiz.replaceChildren(h("div", { class: "portada ancho" }, h("h1", {}, "No pudimos abrir los precios de los bonos."), banda("mal", h("p", {}, "Revisá la conexión a internet."), boton("Probar de nuevo", abrir))));
