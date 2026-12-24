@@ -59,7 +59,7 @@ const pruebas: Record<string, () => Promise<void>> = {
         await p.selectOption("#bonos-cual", t);
         await p.fill("#bonos-monto", t === "GD41" ? "1.000.000.000" : "100.000");
         assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, `${cual}: desplazamiento horizontal con ${t}`);
-        const cortados = await p.evaluate(() => [...document.querySelectorAll(".bonos *")].filter((e) => !e.closest("svg, .oculto") && !["SELECT", "INPUT", "OPTION"].includes(e.tagName) && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => `${e.tagName}.${e.className}`));
+        const cortados = await p.evaluate(() => [...document.querySelectorAll(".bonos *")].filter((e) => !e.closest("svg, .oculto") && getComputedStyle(e).overflowX !== "auto" && !["SELECT", "INPUT", "OPTION"].includes(e.tagName) && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => `${e.tagName}.${e.className}`));
         assert.deepEqual(cortados, [], `${cual}: texto que se sale con ${t}`);
         assert.ok(await p.evaluate(() => { const s = document.querySelector(".lienzo svg")!.getBoundingClientRect(); return [...document.querySelectorAll(".lienzo text")].every((e) => { const r = e.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1; }); }), `${cual}: rótulo del gráfico cortado con ${t}`);
       }
@@ -176,7 +176,7 @@ const pruebas: Record<string, () => Promise<void>> = {
     await p.keyboard.press("ArrowDown");
     assert.equal(await p.inputValue("#bonos-cual"), "GD30");
     const vistos = new Set<string>();
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 30 && vistos.size < 5; i++) {
       await p.keyboard.press("Tab");
       const x = await p.evaluate(() => { const e = document.activeElement!; return e.tagName === "SUMMARY" ? [e.textContent!, getComputedStyle(e).outlineStyle] : null; });
       if (x) { assert.notEqual(x[1], "none", "el foco se ve"); vistos.add(x[0]!); await p.keyboard.press("Enter"); }

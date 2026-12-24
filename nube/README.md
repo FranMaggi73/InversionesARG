@@ -26,7 +26,20 @@ Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con 
 | `src/listas.ts` | Las listas de data912 que usa más de un apartado (`arg_bonds`): un solo pedido por hora, aunque se abran los dos |
 | `scripts/copias.ts` | Arma las copias de todos, una por vez. Si falla una, avisa y siguen las demás; si esa no tenía copia anterior, el apartado no aparece en el menú |
 
-Las noticias y la economía están abajo de todos. Al abrir Acciones no se baja nada de los otros. Lo que sigue es sobre Acciones, hasta [Letras](#letras).
+Las noticias y la economía están abajo de todos. Al abrir Acciones no se baja nada de los otros.
+
+## Copiar, analizar y descargar
+
+Los cuatro apartados tienen lo mismo:
+
+- **«Copiar para preguntarle a tu IA»** (`src/ia.ts` y el `ia.ts` de cada uno). Arma un texto con la pregunta elegida, las cifras que se están viendo, con su monto y sus fechas, las advertencias y las fuentes. Le pide a la IA que use solo esos datos, que diga qué falta, y que no recomiende ni pronostique. Solo se ofrecen preguntas que esos datos contestan. La página no se conecta con ninguna IA ni manda nada. Si el navegador no deja copiar, el texto queda a la vista.
+- **El análisis general** (`src/analisis.ts` y el `analisis.ts` de cada uno). Entre 3 y 5 conclusiones armadas con reglas y una tabla con todos, en las mismas fechas. El que no tiene historia para ese período queda aparte, con el motivo. Los empates se dicen, y se decide con la cifra redondeada que se ve. No hay pronósticos ni un orden de «qué comprar»: la tabla va por orden alfabético o por vencimiento.
+- **El período** abre en 5 años para Acciones y en 3 para CEDEARs: el más largo con precios de todos.
+- **Acciones** necesita las 41: `mas.json` (unos 117 KB, de este mismo sitio) se baja también al acercarse al análisis. El análisis no le pide nada a data912. Si la empresa elegida tiene precios más nuevos que la copia, lo aclara.
+- **PDF y planilla** (`src/informe.ts` y `src/pdf.ts`). Se arman en el navegador recién al tocar el botón, con lo mismo que se ve. El PDF se escribe a mano, con las letras que ya trae todo lector: son unos 4 KB comprimidos, contra más de 100 de una biblioteca. Por eso solo tiene los caracteres del español: un emoji sale como «?». La planilla es un CSV para el Excel en español: punto y coma, coma decimal y los acentos bien. Un texto de afuera que empieza como una fórmula lleva un apóstrofo adelante; los números negativos no.
+- **Noticias.** Se descargan los titulares leídos, también los plegados: título, medio, fecha, enlace y empresas nombradas. Ni el texto ni el resumen, que son de cada medio. No se pide nada nuevo. En el PDF de cada análisis se pueden sumar con una casilla, que viene sin marcar, y se aclara que no explican los precios.
+
+Lo que sigue es sobre Acciones, hasta [Letras](#letras).
 
 ## Qué responde
 
@@ -44,7 +57,7 @@ Las noticias y la economía están abajo de todos. Al abrir Acciones no se baja 
 
 Son de [data912.com](https://data912.com), el proyecto gratuito de una persona. No es una fuente oficial. Para no cargarlo:
 
-- `scripts/copia.ts` arma al compilar una copia de las 41 empresas, con pausas de un segundo: `src/copia/datos.json`, con las 16 principales (unos 110 KB comprimida), y `mas.json`, con las otras 25 (unos 117 KB). La página abre solo con la primera; la segunda se baja, una vez, cuando alguien elige una de esas empresas o pide sumarlas a la lista. No se suben al repositorio. Si tiene menos de 12 horas no pide nada, y si la descarga falla queda la anterior y avisa. Con `npm run copia -- --forzar` se renueva igual.
+- `scripts/copia.ts` arma al compilar una copia de las 41 empresas, con pausas de un segundo: `src/copia/datos.json`, con las 16 principales (unos 110 KB comprimida), y `mas.json`, con las otras 25 (unos 117 KB). La página abre solo con la primera; la segunda se baja, una vez, cuando alguien elige una de esas empresas, pide sumarlas a la lista o llega al análisis general. No se suben al repositorio. Si tiene menos de 12 horas no pide nada, y si la descarga falla queda la anterior y avisa. Con `npm run copia -- --forzar` se renueva igual.
 - **Todas terminan en la misma rueda.** data912 carga cada día de a poco, y por un rato unas empresas lo tienen y otras no. La copia se corta en la última rueda que tienen todas. Una empresa con más de 5 ruedas sin precio está suspendida o dejó de cotizar: queda afuera y no atrasa al resto. Las dos cosas se avisan en la consola. En el último año, en 5 de 250 ruedas le faltó el precio a alguna de las 41, así que con 5 de margen no se saca a ninguna por un hueco suelto.
 - La página abre con esa copia. Si tiene más de un día, pide una sola vez el último precio de todas (`data912.com/live/arg_stocks`, unos 3 KB) y la historia de la empresa elegida (unos 138 KB). La lista queda una hora en el navegador y la historia, un día. No hay ninguna tarea programada ni pedidos repetidos.
 - La inflación, el dólar y la tasa del plazo fijo hasta hoy son un pedido por serie al Banco Central, que comparten la lista y la empresa elegida.
@@ -178,7 +191,7 @@ El apartado está en `src/bonos/`: qué paga cada bono en dólares del Estado, c
 - **Peor caída.** El peor par de días para comprar y vender, en dólares y sumando los pagos cobrados en el medio. La historia de data912 empieza en septiembre de 2021 y estos bonos, en septiembre de 2020.
 - **Copia.** `scripts/bonos.ts` hace 21 pedidos, con pausas de más de un segundo entre los de data912, si la copia tiene más de 12 horas. La página pide una sola vez `data912.com/live/arg_bonds` si la copia tiene más de un día, y lo guarda una hora.
 - **Días de pago.** La lista no trae fecha. Entre el 5 y el 13 de enero y de julio no se sabe si un precio ya descontó el pago: se usa la copia, y la página lo explica. Conviene volver a publicar después del 13 de enero y del 13 de julio.
-- **No se muestra** el rendimiento anual (TIR), porque parece una ganancia segura.
+- **El rendimiento anual** (TIR efectiva, en `cuentas.ts`) está solo en el análisis general, para poder comparar bonos de distinta duración. Va siempre con «si pagan todo», y al lado, qué pasó cuando el Estado no pagó. En la ficha de cada bono no se muestra, porque parece una ganancia segura.
 
 Pruebas: `pruebas/bonos.test.ts` y, en el navegador, `npm run test:bonos`.
 
@@ -226,6 +239,7 @@ Las tipografías se sirven desde el mismo sitio: Saira y Asap, de Omnibus-Type, 
 ```
 npm test                                # balances, cuentas, datos, paridad con Python, cifras publicadas y textos
 npm run build && npm run test:navegador # Acciones y el menú, en Edge real; CANAL=chrome para Chrome, CAPTURAS=carpeta para guardar imágenes
+npm run build && npm run test:analisis  # copiar, análisis general y descargas en los cuatro; REALES=1 usa las copias de verdad
 ```
 
 - Los casos de `../tests/casos_splits.json` y `../tests/casos_rango.json` los corren las dos implementaciones: `pruebas/paridad.test.ts` y `../tests/test_pagina.py`.
