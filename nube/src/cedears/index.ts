@@ -2,11 +2,11 @@
 import "./estilo.css";
 import { seccionCaida } from "../caida.ts";
 import type { Contexto } from "../contexto.ts";
-import { bajarCopia, type Copia } from "../copia.ts";
 import { comienzos, esperar, peorCaida, plazoFijo, sumarDias, valorAl, type Espera } from "../cuentas.ts";
 import { banda, barra, boton, esperando, h, plegable } from "../dom.ts";
 import * as f from "../formato.ts";
-import { copiaVieja, conUltimo } from "../ultimos.ts";
+import { conUltimo } from "../ultimos.ts";
+import { bajarCopia, copiaVieja, type Copia } from "./copia.ts";
 import URL_COPIA from "./copia/datos.json?url";
 import { CEDEARS, cedear, type Cedear } from "./lista.ts";
 import { guardados, pedirNuevos, type Nuevos } from "./precios.ts";

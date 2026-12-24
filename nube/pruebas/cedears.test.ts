@@ -8,7 +8,7 @@ import { CEDEARS } from "../src/cedears/lista.ts";
 import { revisarNuevos } from "../src/cedears/precios.ts";
 import { CAMBIOS, corregir, REALES } from "../src/cedears/proporciones.ts";
 import { respuesta, separar } from "../src/cedears/separar.ts";
-import { leerCopia, type Copia } from "../src/copia.ts";
+import { leerCopia, type Copia } from "../src/cedears/copia.ts";
 import { sumarDias, valorAl } from "../src/cuentas.ts";
 import type { Serie, Series } from "../src/splits.ts";
 import { dolarGuardado } from "../scripts/cedears.ts";
@@ -83,6 +83,7 @@ test("precios de hoy: ceros, textos, faltantes y saltos no se usan", () => {
   cerca(r.precios.V!, 104, 1e-9);
   cerca(r.dolar, 1500, 1e-9);
   assert.throws(() => revisarNuevos(lista(1, 4000), base, cer, "2026-12-28"), /dólar que no se parece/);
+  assert.throws(() => revisarNuevos(lista(6), base, cer, "2026-12-28"), /no se parecen/);
   assert.throws(() => revisarNuevos([], base, cer, "2026-12-28"));
 });
 

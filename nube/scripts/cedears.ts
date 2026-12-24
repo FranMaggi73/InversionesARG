@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { BCRA, CER, TASA } from "../src/bcra.ts";
 import { codificar, decodificar, distancias, fechasDe } from "../src/codigo.ts";
-import { leerCopia, VERSION } from "../src/copia.ts";
+import { leerCopia, VERSION } from "../src/cedears/copia.ts";
 import { sumarDias, TASA_VENCE, valorAl } from "../src/cuentas.ts";
 import { aSerie, interpretar } from "../src/data912.ts";
 import { hoyAca } from "../src/formato.ts";

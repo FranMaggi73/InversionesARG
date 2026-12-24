@@ -10,18 +10,22 @@ import { chromium, type BrowserContextOptions, type Page } from "playwright-core
 import { build, preview } from "vite";
 import { CEDEARS } from "../src/cedears/lista.ts";
 import { respuesta } from "../src/cedears/separar.ts";
-import { codificar, decodificar, distancias, fechasDe } from "../src/codigo.ts";
-import { leerCopia } from "../src/copia.ts";
+import { codificar, distancias } from "../src/codigo.ts";
+import { leerCopia, VERSION } from "../src/cedears/copia.ts";
 import { esperar, peorCaida, plazoFijo, sumarDias, valorAl } from "../src/cuentas.ts";
 import * as f from "../src/formato.ts";
-import { copiaFija } from "./copia-fija.ts";
 
 const CONFIG = join(import.meta.dirname, "cedears.vite.ts"), CAPTURAS = process.env.CAPTURAS, BASE = "http://127.0.0.1:4183/";
 if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
-/** La copia inventada de las acciones, desde 2015 y con nombres de CEDEARs. SPY empieza en 2023. */
+/** Precios inventados, siempre los mismos: el dólar por una acción que sube, cae a la mitad y se recupera a su ritmo. SPY empieza en 2023. */
 function inventada() {
-  const x = copiaFija(), fechas = fechasDe(x.inicio, x.dias), i = fechas.findIndex((d) => d >= "2015"), corte = (c: (number | null)[], desde = "") => codificar(decodificar(c).slice(i).map((v, j) => (fechas[i + j]! < desde ? null : v))), series = Object.values(x.precios).filter((s) => s[0] !== null);
-  return { ...x, inicio: fechas[i]!, dias: distancias(fechas.slice(i)), cer: corte(x.cer), dolar: corte(x.dolar), tasa: corte(x.tasa), precios: Object.fromEntries(CEDEARS.map((c, k) => [c.ticker, corte(series[k % series.length]!, c.ticker === "SPY" ? "2023-01-31" : "")])) };
+  const fechas: string[] = [];
+  for (let d = "2015-01-05"; d <= "2026-12-23"; d = sumarDias(d, 1)) if (![0, 6].includes(new Date(d).getUTCDay())) fechas.push(d);
+  const anios = fechas.map((d) => (Date.parse(d) - Date.parse("2015-01-05")) / (365.25 * 86_400_000)), dolar = anios.map((a) => 12 * Math.exp(0.42 * a + 0.15 * Math.sin(a * 2)));
+  return {
+    version: VERSION, bajada: "2026-12-23T22:00:00.000Z", inicio: fechas[0]!, dias: distancias(fechas), cer: codificar(anios.map((a) => 4 * Math.exp(0.45 * a))), dolar: codificar(dolar), tasa: codificar(anios.map((a) => 40 + 20 * Math.sin(a))),
+    precios: Object.fromEntries(CEDEARS.map(({ ticker }, k) => [ticker, codificar(anios.map((a, i) => (ticker === "SPY" && fechas[i]! < "2023-01-31" ? null : (5 + k) * dolar[i]! * Math.exp((k % 6 - 2) * 0.06 * a + 0.4 * Math.sin(a * 1.3 + k) + 0.03 * Math.sin(i * 2.7 + k)))))])),
+  };
 }
 const cruda: any = process.env.COPIA ? JSON.parse(readFileSync(process.env.COPIA, "utf8")) : inventada(), copia = leerCopia(cruda), HASTA = copia.hasta;
 await build({ configFile: CONFIG, logLevel: "error" });

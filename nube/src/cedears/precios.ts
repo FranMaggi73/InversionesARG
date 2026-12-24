@@ -1,25 +1,44 @@
 /** De dónde sale cada precio: la copia que viene con la página y, si ya pasó un día, un solo pedido a data912 por todos. */
 import { BCRA, CER, TASA } from "../bcra.ts";
-import { cola, interpretarBcra, interpretarTasa, motivoDe, type Copia } from "../copia.ts";
-import { sumarDias } from "../cuentas.ts";
+import { cola, interpretarBcra, interpretarTasa, motivoDe } from "../copia.ts";
+import { sumarDias, valorAl } from "../cuentas.ts";
 import { MAXIMO } from "../data912.ts";
 import { hoyAca } from "../formato.ts";
 import { bajarJson } from "../red.ts";
-import type { Serie } from "../splits.ts";
-import { revisarUltimos, type Falta } from "../ultimos.ts";
+import { mediana, SALTO, type Serie } from "../splits.ts";
+import type { Copia } from "./copia.ts";
 import { dolarDeLista } from "./dolar.ts";
 
 export const VIVO = "https://data912.com/live/arg_cedears";
 const CLAVE = "cedears", UNA_HORA = 3_600_000;
-/** Con más que esto entre la copia y hoy, el dólar nuevo no se usa: puede ser un error. */
-const SALTO_DOLAR = Math.log(2);
+/** Si entre la copia y hoy el dólar cambia más que esto, o todos los precios más que esto otro (sin la inflación), puede ser un error: no se usa nada. */
+const SALTO_DOLAR = Math.log(2), SALTO_TODOS = Math.log(4);
+export type Falta = "sin precio" | "salto";
 /** Lo de hoy, en la escala de la copia. `afuera`: CEDEARs que siguen con el precio de la copia. */
 export interface Nuevos { hora: number; dia: string; precios: Record<string, number>; afuera: Record<string, Falta>; dolar: number; cer: Serie; tasa: Serie }
 
+/**
+ * Cada precio contra el último de la copia, como en ../ultimos.ts: el que se aleja del cambio del medio tanto como un cambio
+ * de proporción no se usa. Los precios vienen sin corregir y no se adivina.
+ */
 export function revisarNuevos(v: unknown, c: Copia, cer: Serie, dia: string): Pick<Nuevos, "precios" | "afuera" | "dolar"> {
   const dolar = dolarDeLista(v);
   if (Math.abs(Math.log(dolar / c.dolar.cierres.at(-1)!)) > SALTO_DOLAR) throw new Error("mandó un dólar que no se parece al de la copia");
-  return { ...revisarUltimos(v, c, cer, dia), dolar };
+  const tickers = Object.keys(c.series), precios: Record<string, number> = {}, afuera: Record<string, Falta> = {}, cambios = new Map<string, number>();
+  for (const t of tickers) {
+    const filas = (v as any[]).filter((x) => x?.symbol === t), p = filas[0]?.c;
+    if (filas.length === 1 && typeof p === "number" && Number.isFinite(p) && p > 0) cambios.set(t, Math.log(p / c.series[t]!.cierres.at(-1)!));
+    else afuera[t] = "sin precio";
+  }
+  if (cambios.size < tickers.length / 2) throw new Error("mandó muy pocos precios");
+  const medio = mediana([...cambios.values()]);
+  if (Math.abs(medio - Math.log(valorAl(cer, dia)! / valorAl(cer, c.hasta)!)) >= SALTO_TODOS) throw new Error("mandó precios que no se parecen a los de la copia");
+  for (const [t, cambio] of cambios) {
+    if (Math.abs(cambio - medio) < SALTO) precios[t] = c.series[t]!.cierres.at(-1)! * Math.exp(cambio);
+    else afuera[t] = "salto";
+  }
+  if (Object.keys(precios).length < tickers.length / 2) throw new Error("mandó demasiados precios que no se pueden explicar");
+  return { precios, afuera, dolar };
 }
 const sumar = (base: Serie, x: Serie): Serie => {
   if (x.fechas.length !== x.cierres.length || !x.cierres.every((n) => n > 0) || x.fechas.some((d) => typeof d !== "string" || d <= base.fechas.at(-1)!)) throw new Error("guardado roto");
