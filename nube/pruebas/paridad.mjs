@@ -2,8 +2,10 @@
  * Compara la terminal con el navegador sobre los mismos precios inventados.
  * Necesita un Python con pruebas/requisitos-paridad.txt: PYTHON=ruta npm run test:paridad
  *
- * Columnas y modelo sin sorteo: iguales (hasta 1e-6). Corrida completa: XGBoost sortea
- * filas y columnas con la biblioteca de cada sistema, así que se acepta una tolerancia.
+ * Sin sorteo, todo tiene que dar igual: columnas, un modelo y la corrida completa.
+ * Con sorteo, XGBoost elige filas y columnas con la biblioteca de cada sistema, así que se
+ * acepta una tolerancia. La del método viejo es más ancha: en un mismo sistema, con 20
+ * semillas, a 1 mes sus aciertos se movieron 3,9 puntos y su Sharpe 1,8.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -14,7 +16,7 @@ import { loadPyodide } from "pyodide";
 
 const NUBE = join(import.meta.dirname, ".."), RAIZ = join(NUBE, "..");
 const motor = JSON.parse(readFileSync(join(NUBE, "motor.json"), "utf8"));
-const TOLERANCIA = { aciertos: 2, retorno: 3, error: 0.5, sharpe: 0.5, prediccion: 2 };
+const TOLERANCIA = { aciertos: 2, retorno: 3, error: 0.5, sharpe: 0.5, prediccion: 2, "aciertos viejo": 4, "sharpe viejo": 2, "error viejo": 0.5 };
 const carpeta = mkdtempSync(join(tmpdir(), "paridad-"));
 
 const terminal = () => new Promise((bien, mal) => {
@@ -45,25 +47,36 @@ try {
   console.log(`columnas: diferencia máxima ${columnas}; modelo sin sorteo: ${sinAzar}`);
   assert.ok(columnas < 1e-6 && sinAzar < 1e-6);
 
-  const peor = Object.fromEntries(Object.keys(TOLERANCIA).map((k) => [k, 0]));
-  const medir = (k, x, y) => { assert.equal(x === null, y === null); if (x !== null) peor[k] = Math.max(peor[k], Math.abs(x - y)); };
-  for (const h of ["2w", "1m", "6m"]) {
-    const x = a.completo.horizontes[h], y = b.completo.horizontes[h];
-    assert.deepEqual([x.evaluable, x.motivo, x.periodo_prueba, x.n_periodos], [y.evaluable, y.motivo, y.periodo_prueba, y.n_periodos]);
-    assert.deepEqual(x.comprar_y_mantener, y.comprar_y_mantener);
-    medir("aciertos", x.modelo.accuracy_pct, y.modelo.accuracy_pct);
-    medir("retorno", x.modelo.retorno_pct, y.modelo.retorno_pct);
-    medir("sharpe", x.modelo.sharpe, y.modelo.sharpe);
-    medir("error", x.error_medio_pp, y.error_medio_pp);
-    a.completo.predicciones.forEach((p, i) => medir("prediccion", p[h].retorno_pct, b.completo.predicciones[i][h].retorno_pct));
-  }
-  for (const h of ["2w", "1m"]) {
-    medir("aciertos", a.completo.metodo_viejo[h].aciertos_pct, b.completo.metodo_viejo[h].aciertos_pct);
-    medir("error", a.completo.metodo_viejo[h].error_medio_pp, b.completo.metodo_viejo[h].error_medio_pp);
-    medir("sharpe", a.completo.metodo_viejo[h].sharpe, b.completo.metodo_viejo[h].sharpe);
-  }
-  console.log("corrida completa, diferencia máxima / tolerancia:", Object.entries(peor).map(([k, v]) => `${k} ${v.toFixed(2)}/${TOLERANCIA[k]}`).join(", "));
-  for (const [k, v] of Object.entries(peor)) assert.ok(v <= TOLERANCIA[k], `${k}: ${v}`);
+  const comparar = (x0, y0) => {
+    const peor = {};
+    const medir = (k, donde, x, y) => {
+      assert.equal(x === null, y === null);
+      const d = x === null ? 0 : Math.abs(x - y);
+      if (!peor[k] || d > peor[k].d) peor[k] = { d, donde };
+    };
+    for (const h of ["2w", "1m", "6m"]) {
+      const x = x0.horizontes[h], y = y0.horizontes[h];
+      assert.deepEqual([x.evaluable, x.motivo, x.periodo_prueba, x.n_periodos], [y.evaluable, y.motivo, y.periodo_prueba, y.n_periodos]);
+      assert.deepEqual(x.comprar_y_mantener, y.comprar_y_mantener);
+      medir("aciertos", h, x.modelo.accuracy_pct, y.modelo.accuracy_pct);
+      medir("retorno", h, x.modelo.retorno_pct, y.modelo.retorno_pct);
+      medir("sharpe", h, x.modelo.sharpe, y.modelo.sharpe);
+      medir("error", h, x.error_medio_pp, y.error_medio_pp);
+      x0.predicciones.forEach((p, i) => medir("prediccion", h, p[h].retorno_pct, y0.predicciones[i][h].retorno_pct));
+    }
+    for (const h of ["2w", "1m"]) {
+      const x = x0.metodo_viejo[h], y = y0.metodo_viejo[h];
+      medir("aciertos viejo", h, x.aciertos_pct, y.aciertos_pct);
+      medir("error viejo", h, x.error_medio_pp, y.error_medio_pp);
+      medir("sharpe viejo", h, x.sharpe, y.sharpe);
+    }
+    return peor;
+  };
+  const exacta = comparar(a.completo_sin_azar, b.completo_sin_azar), peor = comparar(a.completo, b.completo);
+  console.log("corrida completa sin sorteo, diferencia máxima:", Object.entries(exacta).map(([k, v]) => `${k} ${v.d}`).join(", "));
+  console.log("corrida completa, diferencia máxima / tolerancia:", Object.entries(peor).map(([k, v]) => `${k} ${v.d.toFixed(2)}/${TOLERANCIA[k]} (${v.donde})`).join(", "));
+  for (const [k, v] of Object.entries(exacta)) assert.ok(v.d < 1e-3, `sin sorteo, ${k}: ${v.d}`);
+  for (const [k, v] of Object.entries(peor)) assert.ok(v.d <= TOLERANCIA[k], `${k}: ${v.d}`);
   console.log("paridad bien");
 } finally {
   rmSync(carpeta, { recursive: true, force: true });
