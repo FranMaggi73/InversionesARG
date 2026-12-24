@@ -1,27 +1,21 @@
 /** Bonos en dólares del Estado: qué prometen pagar, cuándo, y cuánto se podía perder en el medio. */
 import "./estilo.css";
 import { peorCaida } from "../cuentas.ts";
+import { irAlAnalisis, vistaAnalisis } from "../analisis.ts";
+import { bloqueIA } from "../ia.ts";
 import { alMedir, banda, barra, boton, esperando, h, plegable, svg, tabla, ubicar } from "../dom.ts";
 import * as f from "../formato.ts";
-import { ANEXO_LOCAL, bono, BONOS, corte, DECRETO, peorMomento, porAnio, porCobrar, PROSPECTO, type Bono, type Momento, type Pago } from "./condiciones.ts";
-import { bajarCopia, copiaVieja, deLaCopia, guardados, pedir, REFERENCIA, type Copia, type Precios } from "./datos.ts";
+import { ANEXO_LOCAL, bono, BONOS, corte, DECRETO, peorMomento, porAnio, PROSPECTO, type Bono, type Momento, type Pago } from "./condiciones.ts";
+import { analizar } from "./analisis.ts";
+import { ficha } from "./ia.ts";
+import { cuenta, dolares, nDolar } from "./cuentas.ts";
+import { bajarCopia, copiaVieja, deLaCopia, guardados, pedir, REFERENCIA, type Copia } from "./datos.ts";
 import URL_COPIA from "./precios-bonos.json?url";
 import { irA } from "../rutas.ts";
 
 const MINIMO = 10_000, INICIAL = "AL30", FUENTE = "https://data912.com";
-const nDolar = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-/** Con centavos hasta 20 dólares; más arriba, enteros. */
-export const dolares = (v: number) => `US$ ${v < 20 ? nDolar.format(v) : v < 1e6 ? f.entero(v) : `${new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 }).format(v / 1e6)} millones`}`;
 const enlace = (texto: string, url: string) => h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, texto);
 const pregunta = (t: string) => h("span", { class: "pregunta" }, t);
-
-export interface Cuenta { /** Dólares que valen hoy los pesos puestos. */ hoy: number; pagos: Pago[]; intereses: number; capital: number; total: number }
-/** Lo que se compra con `monto` pesos, y lo que promete pagar. Los precios son cada 100 de capital original. */
-export function cuenta(b: Bono, monto: number, p: Precios): Cuenta {
-  const veces = monto / p.pesos[b.ticker]!, pagos = porCobrar(b.vence, p.dia).map((x) => ({ fecha: x.fecha, interes: x.interes * veces, capital: x.capital * veces }));
-  const suma = (q: "interes" | "capital") => pagos.reduce((a, x) => a + x[q], 0), intereses = suma("interes"), capital = suma("capital");
-  return { hoy: monto / p.dolar, pagos, intereses, capital, total: intereses + capital };
-}
 
 /** Un renglón por año: lo liso es devolución y lo rayado, intereses. */
 function calendario(pagos: Pago[]): HTMLElement {
@@ -75,10 +69,18 @@ function armar(copia: Copia): Node[] {
     h("div", { class: "campo" }, h("label", { for: "bonos-monto" }, "Pongo"), h("div", { class: "con-signo" }, h("span", { "aria-hidden": "true" }, "$"), campo)),
     h("div", { class: "campo" }, h("label", { for: "bonos-cual" }, "en el bono"), elegir), error);
   const titular = h("h1", { id: "bonos-t-promesa", "aria-live": "polite" }), respuesta = h("div", { class: "bonos-respuesta" }), estado = h("p", { class: "nota estado", role: "status" });
-  const tCuando = h("h2", { id: "bonos-t-cuando" }), cuando = h("div", {}), cada = h("div", {}), tCaida = h("h2", { id: "bonos-t-caida" }), caida = h("div", {}), fechas = h("div", {}), cuentas = h("div", {});
+  const tCuando = h("h2", { id: "bonos-t-cuando" }), cuando = h("div", {}), cada = h("div", {}), tCaida = h("h2", { id: "bonos-t-caida" }), caida = h("div", {}), fechas = h("div", {}), cuentas = h("div", {}), ia = bloqueIA("bonos"), general = vistaAnalisis("bonos", "Todos los bonos, lado a lado.");
+  /** Se calcula una sola vez por bono: compara todos los días entre sí. */
+  function momento(b: Bono): Momento | null {
+    if (!momentos.has(b.ticker)) momentos.set(b.ticker, peorMomento(copia.dolares[b.ticker]!, b.vence));
+    return momentos.get(b.ticker)!;
+  }
 
   function pintar() {
-    const b = bono(ticker), p = precios && !precios.afuera.includes(ticker) ? precios : deLaCopia(copia), c = cuenta(b, monto, p), primero = c.pagos[0], ultimo = c.pagos.at(-1);
+    const b = bono(ticker), p = precios && !precios.afuera.includes(ticker) ? precios : deLaCopia(copia), c = cuenta(b, monto, p), primero = c.pagos[0], ultimo = c.pagos.at(-1), copiar = ficha(b, copia, p, monto, momento(b), motivo);
+    general.pintar(analizar(copia, precios, monto, momento));
+    ia.nodo.hidden = !copiar;
+    if (copiar) ia.pintar(copiar);
     if (!primero || !ultimo) {
       titular.replaceChildren(pregunta(`El ${ticker} ya terminó.`), " No le quedan pagos por delante.");
       for (const x of [respuesta, tCuando, cuando, cada, tCaida, caida, fechas, cuentas]) x.replaceChildren();
@@ -104,8 +106,7 @@ function armar(copia: Copia): Node[] {
     cada.replaceChildren(tabla(`Pagos prometidos del ${ticker}, en dólares`, ["En dólares", "Devolución", "Intereses", "Total"], [...c.pagos.map((x) => [f.dia(x.fecha), centavos(x.capital), centavos(x.interes), centavos(x.capital + x.interes)]), ["Total", centavos(c.capital), centavos(c.intereses), centavos(c.total)]]),
       h("p", { class: "nota" }, "Si la fecha cae en feriado o fin de semana, se paga el siguiente día hábil. Tu banco o agente puede tardar algo más en acreditarlo."));
 
-    if (!momentos.has(ticker)) momentos.set(ticker, peorMomento(copia.dolares[ticker]!, b.vence));
-    const x = momentos.get(ticker), historia = copia.dolares[ticker]!, precio = peorCaida(historia.cierres);
+    const x = momento(b), historia = copia.dolares[ticker]!, precio = peorCaida(historia.cierres);
     tCaida.replaceChildren(pregunta("¿Cuánto puedo perder en el medio?"), x ? ` Tus ${f.monto(monto)} podrían haber quedado en ${f.plata(monto * x.queda)}.` : " Todavía no hubo una caída para mostrar.");
     caida.replaceChildren(...(x ? [
       h("p", { class: "bajada" }, `Es lo peor que pasó con el ${ticker} desde ${f.mes(historia.fechas[0]!)}. Le tocó a quien compró en ${f.mes(x.compra)} y tuvo que vender en ${f.mes(x.fondo)}. La cuenta es en dólares y suma los pagos cobrados.`),
@@ -160,10 +161,10 @@ function armar(copia: Copia): Node[] {
   if (!precios && copiaVieja(copia)) void traer(); else pintar();
   return [
     h("section", { class: "portada ancho", id: "bonos-promesa", "aria-labelledby": "bonos-t-promesa" },
-      h("p", { class: "entrada" }, "Un bono es un préstamo. Vos ponés la plata y el Estado promete devolverla de a partes, con intereses. Elegí cuánto y en cuál:"), formulario, titular, respuesta, estado),
+      h("p", { class: "entrada" }, "Un bono es un préstamo. Vos ponés la plata y el Estado promete devolverla de a partes, con intereses. Elegí cuánto y en cuál:"), formulario, titular, respuesta, estado, ia.nodo, irAlAnalisis("bonos", "Ver todos los bonos juntos: el análisis general")),
     h("section", { class: "seccion ancho", id: "bonos-cuando", "aria-labelledby": "bonos-t-cuando" }, tCuando, cuando, h("div", { class: "detalles" }, plegable("Ver cada pago", cada))),
     h("section", { class: "seccion ancho", id: "bonos-caida", "aria-labelledby": "bonos-t-caida" }, tCaida, caida, h("div", { class: "detalles" }, plegable("Las fechas exactas", fechas))),
-    seccionHistoria(),
+    seccionHistoria(), general.nodo,
     h("section", { class: "seccion ancho", id: "bonos-fuentes", "aria-labelledby": "bonos-t-fuentes" }, h("h2", { id: "bonos-t-fuentes" }, "Qué cuenta y qué no"),
       h("div", { class: "detalles" }, plegable("Qué dólar usamos", cuentas),
         plegable("De dónde salen los pagos", h("ul", { class: "puntos" },

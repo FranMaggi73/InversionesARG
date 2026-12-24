@@ -1,6 +1,7 @@
 /** 2. ¿Cuánto puede doler? La peor caída de la historia mostrada. */
 import { peorCaida, valorAl, type Caida } from "./cuentas.ts";
 import type { Contexto, Seccion } from "./contexto.ts";
+import type { Precios } from "./copia.ts";
 import { alMedir, h, plegable, svg } from "./dom.ts";
 import * as f from "./formato.ts";
 
@@ -34,16 +35,20 @@ function dibujo(fechas: string[], valores: number[], x: Caida, monto: number): H
   return lienzo;
 }
 
+/** La peor caída en pesos y contando la inflación, hasta donde llega ese dato (`n` ruedas). */
+export function caidas({ serie: { fechas, cierres }, cer }: Pick<Precios, "serie" | "cer">) {
+  const n = fechas.findLastIndex((d) => d <= cer.fechas.at(-1)!) + 1;
+  return { pesos: peorCaida(cierres), real: peorCaida(cierres.slice(0, n).map((p, i) => p / valorAl(cer, fechas[i]!)!)), n };
+}
+
 export function seccionCaida(): Seccion {
   const titular = h("h2", { id: "t-caida" }), cuerpo = h("div", {}), detalle = h("div", {});
   const nodo = h("section", { class: "seccion ancho", id: "caida", "aria-labelledby": "t-caida" }, titular, cuerpo, h("div", { class: "detalles" }, plegable("Las fechas exactas", detalle)));
 
   function pintar(c: Contexto) {
-    const { fechas, cierres } = c.precios.serie, x = peorCaida(cierres);
+    const { fechas, cierres } = c.precios.serie, { pesos: x, real: y, n } = caidas(c.precios);
     titular.replaceChildren(h("span", { class: "pregunta" }, "¿Cuánto puede doler?"), " ", x ? `Tus ${f.monto(c.monto)} podrían haber quedado en ${f.plata(c.monto * (1 + x.cambio))}.` : "Todavía no hubo una caída para mostrar.");
     if (!x) return cuerpo.replaceChildren();
-    // Contando la inflación, hasta donde llega el dato
-    const n = fechas.findLastIndex((d) => d <= c.precios.cer.fechas.at(-1)!) + 1, reales = cierres.slice(0, n).map((p, i) => p / valorAl(c.precios.cer, fechas[i]!)!), y = peorCaida(reales);
     const bloque = (rotulo: string, k: Caida, que: string) => h("div", { class: "medida" }, h("h3", {}, rotulo), h("b", {}, `−${f.plata(-c.monto * k.cambio)}`), h("p", {}, `Una baja de ${f.pct(-k.cambio * 100)}. ${que}`),
       h("p", { class: "vuelta" }, k.vuelta === null ? "Todavía no se recuperó." : `Tardó ${f.lapso(fechas[k.pico]!, fechas[k.vuelta]!)} en volver.`));
     cuerpo.replaceChildren(

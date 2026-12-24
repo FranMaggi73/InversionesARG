@@ -4,7 +4,7 @@ import type { Contexto, Seccion } from "./contexto.ts";
 import { barra, boton, h, icono, plegable, ubicar } from "./dom.ts";
 import { empresa } from "./empresas.ts";
 import * as f from "./formato.ts";
-import { conUltimo } from "./ultimos.ts";
+import { conUltimo, type Ultimos } from "./ultimos.ts";
 
 /** Quién le ganó a la inflación: la empresa y, si hay dato, el plazo fijo. 1 es empatar. */
 export function veredicto(nombre: string, accion: number, plazo: number | null): string {
@@ -38,6 +38,17 @@ function opciones(s: HTMLSelectElement, lista: [valor: string, texto: string][],
 }
 const juntas = new Intl.ListFormat("es-AR");
 
+/** Qué habría pasado comprando el mes elegido. `propio`: se usó el último precio de la lista, que no trae fecha. null si lleva muy poco en la bolsa. */
+export function compra(c: Contexto) {
+  const u = c.ultimos, { cer, dolar, tasa } = u ?? c.precios, propio = u?.precios[c.empresa.ticker], serie = u && propio ? conUltimo(c.precios.serie, u.dia, propio) : c.precios.serie;
+  const hasta = u && propio ? u.dia : [serie, cer, dolar].map((s) => s.fechas.at(-1)!).sort()[0]!, inicios = comienzos(serie.fechas, hasta).filter((d) => d <= c.copia.hasta);
+  if (!inicios.length) return null;
+  const desde = inicios.find((d) => d.slice(0, 7) >= c.desde) ?? inicios.at(-1)!, x = esperar(serie, cer, dolar, desde, hasta)!;
+  return { propio: !!propio, serie, cer, dolar, tasa, hasta, inicios, desde, x, plazo: plazoFijo(tasa, x.desde, x.hasta) };
+}
+/** Cuándo se consultó la lista de últimos precios, y qué quiere decir. */
+export const consultado = (u: Ultimos) => `el último precio que informaba data912 el ${f.momento(u.hora)}, que puede ser de ese día o del último día de bolsa`;
+
 export function seccionEsperar(alElegir: (mes: string) => void): Seccion {
   const titular = h("h2", { id: "t-esperar", "aria-live": "polite" }), cuerpo = h("div", {}), cuantas = h("h3", {}), lista = h("div", {}), faltaron = h("p", { class: "error", role: "status" }), panel = plegable(cuantas, lista, faltaron), nota = h("p", { class: "nota" });
   let traer: Contexto["completar"] | null = null;
@@ -60,16 +71,14 @@ export function seccionEsperar(alElegir: (mes: string) => void): Seccion {
       h("li", {}, "Son empresas que hoy siguen en la bolsa. Las que quebraron o se fueron no están, y eso hace ver la historia mejor de lo que fue.")))), nota);
 
   function pintar(c: Contexto) {
-    const u = c.ultimos, { cer, dolar, tasa } = u ?? c.precios, propio = u?.precios[c.empresa.ticker], serie = u && propio ? conUltimo(c.precios.serie, u.dia, propio) : c.precios.serie;
-    const hasta = u && propio ? u.dia : [serie, cer, dolar].map((s) => s.fechas.at(-1)!).sort()[0]!;
-    const inicios = comienzos(serie.fechas, hasta).filter((d) => d <= c.copia.hasta);
-    if (!inicios.length) {
+    const u = c.ultimos, hecha = compra(c);
+    if (!hecha) {
       titular.replaceChildren(h("span", { class: "pregunta" }, "¿Y si hubiera comprado y esperado?"), ` ${c.empresa.nombre} lleva muy poco tiempo en la bolsa para saberlo.`);
       for (const x of [cuerpo, cuantas, lista, nota]) x.replaceChildren();
       panel.hidden = true;
       return;
     }
-    const desde = inicios.find((d) => d.slice(0, 7) >= c.desde) ?? inicios.at(-1)!, x = esperar(serie, cer, dolar, desde, hasta)!, plazo = plazoFijo(tasa, x.desde, x.hasta);
+    const { propio, serie, cer, dolar, tasa, hasta, inicios, desde, x, plazo } = hecha;
     panel.hidden = false;
     const anios = [...new Set(inicios.map((d) => d.slice(0, 4)))];
     opciones(selAnio, anios.map((a) => [a, a]), desde.slice(0, 4));
@@ -99,7 +108,7 @@ export function seccionEsperar(alElegir: (mes: string) => void): Seccion {
     }).sort((a, b) => a.valor - b.valor), perdieron = otras.filter((o) => o.valor < c.monto).length, faltan = Object.keys(c.copia.series).length - otras.length;
     cuantas.replaceChildren(`De ${otras.length} empresas, ${perdieron === 0 ? "ninguna perdió" : perdieron === 1 ? "1 perdió" : `${perdieron} perdieron`} contra la inflación. Ver cada una`);
     lista.replaceChildren(h("p", {}, `Así quedaría el poder de compra de ${f.monto(c.monto)} puestos en cada una en ${f.mes(desde)}. La línea marca ${f.monto(c.monto)}: a la izquierda, se perdió.`), todas(otras, c.monto, c.empresa.ticker));
-    const consulta = u && `el último precio que informaba data912 el ${f.momento(u.hora)}, que puede ser de ese día o del último día de bolsa`;
+    const consulta = u && consultado(u);
     const quedan = (que: string, porque: string) => {
       const t = otras.filter((o) => u?.afuera[o.ticker] === que).map((o) => `${empresa(o.ticker).nombre} (${f.dia(o.ticker === c.empresa.ticker ? x.hasta : c.copia.hasta)})`);
       return t.length ? ` Con un precio anterior: ${juntas.format(t)}, porque ${porque}.` : "";

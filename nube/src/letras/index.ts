@@ -1,22 +1,21 @@
 /** El apartado de las letras del Tesoro: cuánto cobro, qué día, y qué puede salir mal. */
 import "./estilo.css";
+import { irAlAnalisis, vistaAnalisis } from "../analisis.ts";
 import { banda, barra, boton, esperando, h, plegable, tabla } from "../dom.ts";
 import * as f from "../formato.ts";
-import { CONDICIONES, LICITACIONES, REVISADAS, type Condicion } from "./condiciones.ts";
+import { bloqueIA } from "../ia.ts";
+import { analizar } from "./analisis.ts";
+import { LICITACIONES, REVISADAS, type Condicion } from "./condiciones.ts";
 import URL_COPIA from "./copia/letras.json?url&no-inline";
-import { cobro, diasEntre, empate, interesMensual, pagoFinal, precioCon, seCompra, unPlazoFijo, venta } from "./cuentas.ts";
+import { cobro, comparar, cuenta, dias, diasEntre, empate, enPesos, largo, siCambia, tasaTexto, vigentes } from "./cuentas.ts";
+import { ficha } from "./ia.ts";
 import { bajarCopia, guardados, pedir, vieja, type Datos } from "./precios.ts";
 import { irA } from "../rutas.ts";
 
 export const COMISION_INICIAL = 0.5, COMISION_MAXIMA = 5;
 const FUENTE = "https://data912.com", NORMAS = "https://www.argentina.gob.ar/normativa/nacional/";
-const enPesos = (v: number) => `$\u00a0${f.entero(v)}`;
-/** "2027-01-29" → "29 de enero de 2027" */
-const largo = (iso: string) => `${Number(iso.slice(8))} de ${f.mes(iso)}`;
 const enlace = (url: string, texto: string) => h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, texto);
-const lista = new Intl.ListFormat("es-AR"), dias = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
-
-const tasaTexto = (v: number) => `${v.toLocaleString("es-AR", { maximumFractionDigits: 2 })}\u00a0%`;
+const lista = new Intl.ListFormat("es-AR");
 
 /** Reemplaza el contenido, sin lo que no corresponde mostrar. */
 const poner = (e: HTMLElement, ...hijos: (Node | false | null)[]) => e.replaceChildren(...hijos.filter((x) => !!x));
@@ -24,11 +23,6 @@ const poner = (e: HTMLElement, ...hijos: (Node | false | null)[]) => e.replaceCh
 export function leerComision(t: string): number | null {
   const x = t.replace(/[%\s\u00a0]/g, "").replace(",", ".");
   return /^(\d+(\.\d*)?|\.\d+)$/.test(x) ? Number(x) : null;
-}
-/** La letra contra el plazo fijo, en plata. Menos de $ 1 cada $ 1.000 es casi lo mismo. */
-export function comparar(monto: number, letra: number, plazo: number): string {
-  const d = plazo - letra;
-  return Math.abs(d) < monto / 1000 ? "casi lo mismo" : `${enPesos(Math.abs(d))} ${d > 0 ? "más" : "menos"}`;
 }
 /** Con cuál abre: la primera que vence a 30 días o más, lo mismo que dura el plazo fijo más corto. No mira cuánto paga. */
 export const inicial = (vigentes: Condicion[], hoy: string) => vigentes.find((c) => diasEntre(hoy, c.vence) >= 30) ?? vigentes.at(-1)!;
@@ -56,17 +50,10 @@ function armar(raiz: HTMLElement, copia: Datos) {
     h("div", { class: "campo" }, h("label", { for: "letras-cual" }, "en la letra que vence el"), elegida), error,
     h("p", { id: "letras-ejemplo", class: "nota" }, "La comisión es un ejemplo. Poné la que te cobra tu banco o tu bróker."));
   const titular = h("h1", { "aria-live": "polite" }), respuesta = h("div", {}), estado = h("p", { class: "nota estado", role: "status" }), detalle = h("div", {});
-  const antes = h("div", {}), inflacion = h("div", {}), tInflacion = h("h2", { id: "t-letras-inflacion" }), otras = h("div", {});
-
-  const vigentes = () => CONDICIONES.filter((c) => datos.precios[c.codigo] && seCompra(f.hoyAca(), c.vence)).sort((a, b) => (a.vence < b.vence ? -1 : 1));
-  /** Todo lo que se dice de una letra sale de acá. */
-  function cuenta(c: Condicion) {
-    const { precio, negociada } = datos.precios[c.codigo]!, pago = pagoFinal(c), d = diasEntre(datos.dia, c.vence), cobra = cobro(monto, precio, pago, comision);
-    return { precio, negociada, pago, d, cobra, sinComision: cobro(monto, precio, pago, 0), plazo: datos.tasa && unPlazoFijo(monto, datos.tasa.valor, d) };
-  }
+  const antes = h("div", {}), inflacion = h("div", {}), tInflacion = h("h2", { id: "t-letras-inflacion" }), otras = h("div", {}), ia = bloqueIA("letras"), general = vistaAnalisis("letras", "Todas las letras, lado a lado.");
 
   function pintar() {
-    const hay = vigentes();
+    const hay = vigentes(datos, f.hoyAca());
     if (!hay.length) {
       raiz.replaceChildren(h("div", { class: "portada ancho" }, h("h1", {}, "No tenemos precios de letras que sigan en venta."),
         banda("mal", h("p", {}, buscando ? "Buscando precios nuevos…" : `Los últimos son del ${f.dia(datos.dia)}${motivo ? `, y data912 ${motivo}` : ""}.`), !buscando && boton("Probar de nuevo", traer))), RIESGOS());
@@ -78,7 +65,7 @@ function armar(raiz: HTMLElement, copia: Datos) {
     if ([...elegida.options].map((o) => o.value).join() !== hay.map((x) => x.codigo).join()) elegida.replaceChildren(...hay.map((x) => new Option(`${largo(x.vence)} (${x.codigo})`, x.codigo)));
     elegida.value = codigo;
 
-    const x = cuenta(c), gana = x.cobra - monto, comisionPesos = x.sinComision - x.cobra, ganaSin = x.sinComision - monto;
+    const x = cuenta(c, datos, monto, comision), gana = x.cobra - monto, comisionPesos = x.sinComision - x.cobra, ganaSin = x.sinComision - monto;
     titular.replaceChildren(h("span", {}, `Si ponés ${f.monto(monto)} en esta letra,`), h("span", { class: "b" }, `cobrás ${enPesos(x.cobra)}`), h("span", {}, `el ${largo(c.vence)}.`));
     const tope = Math.max(gana, (x.plazo ?? monto) - monto, 1);
     poner(respuesta,
@@ -102,7 +89,7 @@ function armar(raiz: HTMLElement, copia: Datos) {
       datos.tasa && h("li", {}, `El plazo fijo es uno solo, por ${dias(x.d)}, a ${tasaTexto(datos.tasa.valor)} anual: el promedio que los bancos les pagaban a las personas el ${f.dia(datos.tasa.fecha)}, según el Banco Central. Junta plazos de distinta duración, y cada banco paga distinto.`),
       h("li", {}, "La página abre con la primera letra que vence dentro de 30 días o más. No mira cuál paga más."))));
 
-    const i = interesMensual(x.precio, x.pago, datos.dia, c.vence), [sube, baja] = [0.01, -0.01].map((k) => venta(monto, x.precio, precioCon(i + k, x.pago, datos.dia, c.vence), comision)) as [number, number];
+    const [sube, baja] = siCambia(c, datos, monto, comision);
     antes.replaceChildren(
       h("p", { class: "bajada" }, "Hay que venderla en la bolsa, al precio de ese momento, y pagar comisión otra vez. Si los que compran letras empiezan a pedir más interés, la tuya vale menos. Podés recibir menos de lo que pusiste."),
       h("p", { class: "guia" }, `Un ejemplo: ponés ${f.monto(monto)}, el interés cambia y la vendés enseguida.`),
@@ -115,7 +102,10 @@ function armar(raiz: HTMLElement, copia: Datos) {
         : "Con esta comisión cobrás menos pesos de los que ponés: pierde contra cualquier inflación."),
       u && h("p", { class: "letras-texto" }, `La última inflación mensual que informa el Banco Central es ${f.pct(u.valor)}, la de ${f.mes(u.fecha)}. Es la que ya pasó: no dice cuál va a ser la próxima.`));
 
-    const filas = hay.map((y) => { const z = cuenta(y); return [`${f.dia(y.vence)} · ${y.codigo}`, dias(z.d), enPesos(z.cobra), z.plazo ? enPesos(z.plazo) : "sin dato"]; });
+    ia.pintar(ficha(c, datos, monto, comision, motivo));
+    general.pintar(analizar(datos, monto, comision, f.hoyAca()));
+
+    const filas = hay.map((y) => { const z = cuenta(y, datos, monto, comision); return [`${f.dia(y.vence)} · ${y.codigo}`, dias(z.d), enPesos(z.cobra), z.plazo ? enPesos(z.plazo) : "sin dato"]; });
     const tipos = ([["Ajustadas por la inflación", datos.inflacion, "pagan según cuánto suban los precios"], ["Atadas al dólar oficial", datos.dolar, "pagan en pesos, según cuánto valga el dólar ese día"], ["De interés variable", datos.variable, "pagan según una tasa de los bancos que cambia todos los días"]] as const).filter(([, l]) => l.length);
     otras.replaceChildren(
       h("p", { class: "bajada" }, `Lo que cobrarías con ${f.monto(monto)} en cada una, por orden de vencimiento.`),
@@ -129,10 +119,10 @@ function armar(raiz: HTMLElement, copia: Datos) {
   }
   const medida = (texto: string, v: number) => h("div", { class: "medida" }, h("p", {}, texto), h("b", {}, enPesos(v)), h("p", { class: "vuelta" }, v < monto ? `${enPesos(monto - v)} menos de lo que pusiste` : `${enPesos(v - monto)} más de lo que pusiste`));
 
-  const paginas = [h("section", { class: "portada ancho", "aria-label": "Cuánto cobro" }, h("div", { class: "letras-entrada" }, titular, formulario), respuesta, estado, h("div", { class: "detalles" }, detalle)),
+  const paginas = [h("section", { class: "portada ancho", "aria-label": "Cuánto cobro" }, h("div", { class: "letras-entrada" }, titular, formulario), respuesta, estado, h("div", { class: "detalles" }, detalle), ia.nodo, irAlAnalisis("letras", "Ver todas las letras juntas: el análisis general")),
     h("section", { class: "seccion ancho", "aria-labelledby": "t-letras-antes" }, h("h2", { id: "t-letras-antes" }, h("span", { class: "pregunta" }, "¿Y si necesito la plata antes?"), " Podés venderla, pero nadie sabe a cuánto."), antes),
     h("section", { class: "seccion ancho", "aria-labelledby": "t-letras-inflacion" }, tInflacion, inflacion), RIESGOS(),
-    h("section", { class: "seccion ancho", "aria-labelledby": "t-letras-otras" }, h("h2", { id: "t-letras-otras" }, h("span", { class: "pregunta" }, "¿Qué otras letras hay?"), " Estas pagan un monto que se conoce desde hoy."), otras)];
+    h("section", { class: "seccion ancho", "aria-labelledby": "t-letras-otras" }, h("h2", { id: "t-letras-otras" }, h("span", { class: "pregunta" }, "¿Qué otras letras hay?"), " Estas pagan un monto que se conoce desde hoy."), otras), general.nodo];
   tInflacion.replaceChildren(h("span", { class: "pregunta" }, "¿Le gana a la inflación?"), " Todavía no lo sabe nadie.");
 
   function traer() {

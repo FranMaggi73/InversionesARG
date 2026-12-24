@@ -1,6 +1,8 @@
 /** Las cuentas de las letras, sin nada de pantalla. Cada una se prueba contra valores hechos a mano. */
 import { sumarDias } from "../cuentas.ts";
-import type { Condicion } from "./condiciones.ts";
+import * as f from "../formato.ts";
+import { CONDICIONES, type Condicion } from "./condiciones.ts";
+import type { Datos } from "./precios.ts";
 
 const DIA = 86_400_000;
 export const diasEntre = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DIA);
@@ -39,4 +41,27 @@ export function seCompra(hoy: string, vence: string): boolean {
   let d = sumarDias(hoy, 1);
   while ([0, 6].includes(new Date(d).getUTCDay())) d = sumarDias(d, 1);
   return d < vence;
+}
+/** Las que se pueden comprar hoy y tienen precio, por fecha de vencimiento. */
+export const vigentes = (datos: Datos, hoy: string) => CONDICIONES.filter((c) => datos.precios[c.codigo] && seCompra(hoy, c.vence)).sort((a, b) => (a.vence < b.vence ? -1 : 1));
+/** Todo lo que se dice de una letra sale de acá. */
+export function cuenta(c: Condicion, datos: Datos, monto: number, comision: number) {
+  const { precio, negociada } = datos.precios[c.codigo]!, pago = pagoFinal(c), d = diasEntre(datos.dia, c.vence), cobra = cobro(monto, precio, pago, comision);
+  return { precio, negociada, pago, d, cobra, sinComision: cobro(monto, precio, pago, 0), plazo: datos.tasa && unPlazoFijo(monto, datos.tasa.valor, d) };
+}
+/** Compro y la vendo enseguida, si por mes piden 1 punto más o 1 punto menos de interés. */
+export function siCambia(c: Condicion, datos: Datos, monto: number, comision: number): [sube: number, baja: number] {
+  const { precio, pago } = cuenta(c, datos, monto, comision), i = interesMensual(precio, pago, datos.dia, c.vence);
+  return [0.01, -0.01].map((k) => venta(monto, precio, precioCon(i + k, pago, datos.dia, c.vence), comision)) as [number, number];
+}
+
+export const enPesos = (v: number) => `$\u00a0${f.entero(v)}`;
+/** "2027-01-29" → "29 de enero de 2027" */
+export const largo = (iso: string) => `${Number(iso.slice(8))} de ${f.mes(iso)}`;
+export const dias = (n: number) => `${n} ${n === 1 ? "día" : "días"}`;
+export const tasaTexto = (v: number) => `${v.toLocaleString("es-AR", { maximumFractionDigits: 2 })}\u00a0%`;
+/** La letra contra el plazo fijo, en plata. Menos de $ 1 cada $ 1.000 es casi lo mismo. */
+export function comparar(monto: number, letra: number, plazo: number): string {
+  const d = plazo - letra;
+  return Math.abs(d) < monto / 1000 ? "casi lo mismo" : `${enPesos(Math.abs(d))} ${d > 0 ? "más" : "menos"}`;
 }

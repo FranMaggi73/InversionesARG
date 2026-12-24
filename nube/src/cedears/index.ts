@@ -1,16 +1,20 @@
 /** Apartado CEDEARs: cuánto tendría hoy quien compró, y qué parte la hizo la empresa y qué parte el dólar. */
 import "./estilo.css";
+import { irAlAnalisis, PERIODOS, vistaAnalisis } from "../analisis.ts";
 import { seccionCaida } from "../caida.ts";
 import type { Contexto } from "../contexto.ts";
-import { comienzos, esperar, peorCaida, plazoFijo, sumarDias, valorAl, type Espera } from "../cuentas.ts";
-import { banda, barra, boton, esperando, h, plegable } from "../dom.ts";
+import { comienzos, esperar, peorCaida, plazoFijo, sumarDias, valorAl } from "../cuentas.ts";
+import { banda, barra, boton, esperando, h, plegable, selector } from "../dom.ts";
 import * as f from "../formato.ts";
+import { bloqueIA } from "../ia.ts";
 import { irA } from "../rutas.ts";
 import { conUltimo } from "../ultimos.ts";
+import { analizar } from "./analisis.ts";
 import { bajarCopia, copiaVieja, type Copia } from "./copia.ts";
 import URL_COPIA from "./copia/cedears.json?url";
+import { caidaEnDolares, ficha, type Vista } from "./ia.ts";
 import { CEDEARS, cedear, type Cedear } from "./lista.ts";
-import { guardados, pedirNuevos, type Nuevos } from "./precios.ts";
+import { guardados, pedirNuevos } from "./precios.ts";
 import { respuesta, separar } from "./separar.ts";
 
 const COMIENZO = "AAPL", ANIOS = 5;
@@ -24,9 +28,6 @@ function opciones(s: HTMLSelectElement, lista: [string, string][], elegida: stri
   if (lista.map((x) => x[0]).join() !== [...s.options].map((o) => o.value).join()) s.replaceChildren(...lista.map(([v, t]) => new Option(t, v)));
   s.value = elegida;
 }
-
-/** Todo lo que cambia con lo elegido. */
-interface Vista { que: Cedear; monto: number; copia: Copia; nuevos: Nuevos | null; x: Espera; plazo: number | null; /** Último precio, en pesos. */ precio: number; dolares: [antes: number, ahora: number] }
 
 function seccionSeparar() {
   const titular = h("h2", { id: "t-cedears-separar", "aria-live": "polite" }), cuerpo = h("div", {});
@@ -89,7 +90,10 @@ function armar(copia: Copia, raiz: HTMLElement) {
     h("div", { class: "campo cedears-ancho" }, h("label", { for: "cedears-cual" }, "en el CEDEAR de"), lista),
     h("div", { class: "campo" }, h("span", { "aria-hidden": "true" }, "en"), h("div", { class: "cedears-fecha" }, selMes, selAnio)), error);
   const titular = h("h1", { "aria-live": "polite" }), cuerpo = h("div", {}), estado = h("p", { class: "nota estado", role: "status" });
-  const partes = seccionSeparar(), caida = seccionCaida(), queEs = seccionQueEs(), enDolares = h("p", { class: "aviso" });
+  const partes = seccionSeparar(), caida = seccionCaida(), queEs = seccionQueEs(), enDolares = h("p", { class: "aviso" }), ia = bloqueIA("cedears");
+  let anios = "3"; // el período más largo con precios de todos: es la regla para estar en la lista
+  const general = vistaAnalisis("cedears", "Todos los CEDEARs, en las mismas fechas.", h("div", { class: "periodo" }, h("span", { "aria-hidden": "true" }, "Mirando"), selector("cedears-periodo", "Cuánto tiempo mirar", PERIODOS, anios, (v) => { anios = v; pintarGeneral(); })));
+  const pintarGeneral = () => general.pintar(analizar(copia, nuevos, monto, Number(anios)));
   // Es la misma sección de las acciones, con los nombres de este apartado
   caida.nodo.id = "cedears-caida";
   caida.nodo.setAttribute("aria-labelledby", "t-cedears-caida");
@@ -119,8 +123,10 @@ function armar(copia: Copia, raiz: HTMLElement) {
     decirEstado(vista);
     partes.pintar(vista);
     queEs.pintar(vista);
+    ia.pintar(ficha(vista, motivo));
+    pintarGeneral();
     // La peor caída sale solo de la historia, que tiene fechas
-    const historia = copia.series[ticker]!, enPesos = peorCaida(historia.cierres)?.cambio ?? 0, d = peorCaida(historia.cierres.map((c, i) => c / valorAl(copia.dolar, historia.fechas[i]!)!));
+    const historia = copia.series[ticker]!, enPesos = peorCaida(historia.cierres)?.cambio ?? 0, d = caidaEnDolares(copia, ticker);
     caida.pintar({ empresa: { ticker, nombre: que.nombre, rubro: que.que }, monto, precios: { serie: historia, cer: copia.cer, dolar: copia.dolar, tasa: copia.tasa, alDia: true } } as Contexto);
     enDolares.replaceChildren(...(d ? [...(d.cambio < enPesos - 0.01 ? [h("strong", {}, "En pesos no se ve todo. ")] : []), `Medido en dólares, ${que.nombre} llegó a bajar ${f.pct(-d.cambio * 100)}, entre ${f.mes(historia.fechas[d.pico]!)} y ${f.mes(historia.fechas[d.fondo]!)}.`] : []));
   }
@@ -151,7 +157,7 @@ function armar(copia: Copia, raiz: HTMLElement) {
 
   raiz.replaceChildren(h("section", { class: "portada ancho", id: "cedears-hoy" },
     h("p", { class: "entrada" }, "Un CEDEAR es una parte de una acción de afuera, como Apple o Coca-Cola, que se compra acá y en pesos. Elegí uno y mirá cómo le habría ido a tu plata."),
-    formulario, titular, cuerpo, estado), partes.nodo, caida.nodo, queEs.nodo);
+    formulario, titular, cuerpo, estado, ia.nodo, irAlAnalisis("cedears", "Ver todos los CEDEARs juntos: el análisis general")), partes.nodo, caida.nodo, queEs.nodo, general.nodo);
   if (!nuevos && copiaVieja(copia)) traer();
   else pintar();
 }

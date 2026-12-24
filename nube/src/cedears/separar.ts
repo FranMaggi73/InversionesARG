@@ -13,3 +13,8 @@ export function respuesta(nombre: string, p: Partes): string {
   if (!e && !d) return `Ninguna de las dos: ${nombre} y el dólar casi no cambiaron.`;
   return e > d ? `${de(e)} ${nombre}. El dólar ${d < 0 ? "bajó" : "casi no cambió"}.` : `${de(d)} el dólar. ${nombre} ${e < 0 ? "bajó" : "casi no cambió"}.`;
 }
+/** Qué pesó más en el cambio en pesos: 1 la empresa, −1 el dólar, 0 los dos parecido. */
+export function peso(p: Partes): -1 | 0 | 1 {
+  const dif = Math.abs(Math.log(p.empresa)) - Math.abs(Math.log(p.dolar));
+  return Math.abs(dif) < POCO ? 0 : dif > 0 ? 1 : -1;
+}

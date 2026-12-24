@@ -4,8 +4,10 @@
  * acepta las direcciones públicas de esta lista: nunca datos del visitante.
  */
 import EMPRESAS from "../../modules/empresas.json";
+import { descargas } from "./descargas.ts";
 import { boton, esperando, h, plegable } from "./dom.ts";
 import * as f from "./formato.ts";
+import { anotar, enOrden, type Leidas, type Nota } from "./leidas.ts";
 import { bajarJson } from "./red.ts";
 
 // Sin El Cronista: sus términos piden autorización para difundir contenido.
@@ -15,7 +17,6 @@ export const FEEDS = Object.freeze({
 } as const);
 export type Fuente = keyof typeof FEEDS;
 const MAXIMO_POR_FUENTE = 10, UNA_HORA = 3_600_000, CLAVE = "noticias";
-export interface Nota { titulo: string; fuente: string; fecha: string; url: string; empresas: string[] }
 
 /** Solo http y https: nunca javascript:, data: ni direcciones relativas. */
 export function enlaceSeguro(v: string): string | null {
@@ -57,30 +58,30 @@ export function interpretar(v: unknown, fuente: string): Nota[] {
 }
 
 /** Si lo guardado no sirve o tiene más de una hora, se ignora. */
-function guardadas(): Nota[] | null {
+function guardadas(): Leidas | null {
   try {
     const d = JSON.parse(localStorage.getItem(CLAVE) ?? "null");
     const edad = Date.now() - d.hora;
     const bien = edad >= 0 && edad < UNA_HORA && Array.isArray(d.notas) && d.notas.every((n: Nota) =>
-      [n.titulo, n.fuente].every((x) => typeof x === "string") && enlaceSeguro(n.url) === n.url && !Number.isNaN(Date.parse(n.fecha)) && Array.isArray(n.empresas));
-    return bien ? d.notas : null;
+      [n.titulo, n.fuente].every((x) => typeof x === "string") && enlaceSeguro(n.url) === n.url && !Number.isNaN(Date.parse(n.fecha)) && Array.isArray(n.empresas) && n.empresas.every((x) => typeof x === "string"));
+    return bien ? { hora: d.hora, notas: d.notas, faltan: [] } : null;
   } catch {
     return null;
   }
 }
 
-export async function buscar(): Promise<Nota[]> {
+export async function buscar(): Promise<Leidas> {
   const previas = guardadas();
   if (previas) return previas;
-  const partes = await Promise.allSettled((Object.keys(FEEDS) as Fuente[]).map(async (x) => interpretar(await bajarJson(direccion(x), 500_000), x)));
+  const hora = Date.now(), medios = Object.keys(FEEDS) as Fuente[], partes = await Promise.allSettled(medios.map(async (x) => interpretar(await bajarJson(direccion(x), 500_000), x)));
   const vistas = new Set<string>();
   const notas = partes.flatMap((p) => (p.status === "fulfilled" ? p.value : []))
     .filter((n) => !vistas.has(n.url) && vistas.add(n.url)).sort((a, b) => b.fecha.localeCompare(a.fecha));
   if (!notas.length) throw new Error("sin noticias");
   if (partes.every((p) => p.status === "fulfilled")) {
-    try { localStorage.setItem(CLAVE, JSON.stringify({ hora: Date.now(), notas })); } catch { /* sin almacenamiento se vuelve a pedir */ }
+    try { localStorage.setItem(CLAVE, JSON.stringify({ hora, notas })); } catch { /* sin almacenamiento se vuelve a pedir */ }
   }
-  return notas;
+  return { hora, notas, faltan: medios.filter((_, i) => partes[i]!.status === "rejected") };
 }
 
 const A_LA_VISTA = 4;
@@ -105,8 +106,11 @@ export function vistaNoticias(): HTMLElement {
   const zona = h("div", {});
   const pedir = () => {
     zona.replaceChildren(esperando("Buscando noticias", 4));
-    // Primero las que nombran a una empresa que sigue el programa.
-    buscar().then((notas) => zona.replaceChildren(...lista([...notas.filter((n) => n.empresas.length), ...notas.filter((n) => !n.empresas.length)])))
+    buscar().then((x) => {
+      const bajar = descargas("Descargar las noticias (PDF)", "Descargar la lista (CSV para Excel)", (m) => ({ nombre: `noticias-${f.hoyAca(x.hora)}`, pdf: () => m.informeNoticias(x), csv: () => m.planillaNoticias(x) }));
+      zona.replaceChildren(...lista(enOrden(x.notas)), bajar.nodo);
+      anotar(x);
+    })
       .catch(() => zona.replaceChildren(h("div", { class: "banda mal", role: "status" }, h("p", {}, "Ahora no se pudieron leer las noticias."), boton("Probar de nuevo", pedir, "secundario"))));
   };
   pedir();
