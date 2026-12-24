@@ -70,6 +70,10 @@ for (const m of HISTORICO) test(`el rango a ${m.plazo} cumple lo mismo que se pu
   }
 });
 
+test("todas las empresas de la copia terminan en la misma rueda", () => {
+  assert.deepEqual([...new Set(Object.values(series).map((s) => s.fechas.at(-1)))], [fechas.at(-1)]);
+});
+
 test("la copia trae las 16 empresas, sin el split de YPF y con la caída de agosto de 2019", () => {
   assert.equal(Object.keys(series).length, 16);
   const cambio = (t: string, dia: string) => { const s = series[t]!, i = s.fechas.indexOf(dia); return s.cierres[i]! / s.cierres[i - 1]! - 1; };

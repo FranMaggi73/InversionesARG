@@ -31,6 +31,7 @@ Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con 
 Son de [data912.com](https://data912.com), el proyecto gratuito de una persona. No es una fuente oficial. Para no cargarlo:
 
 - `scripts/copia.ts` arma al compilar una copia de las 16 empresas (`src/copia/datos.json`, unos 110 KB comprimida). No se sube al repositorio. Si tiene menos de 12 horas no pide nada, y si la descarga falla queda la anterior y avisa. Con `npm run copia -- --forzar` se renueva igual.
+- **Todas terminan en la misma rueda.** data912 carga cada día de a poco, y por un rato unas empresas lo tienen y otras no. La copia se corta en la última rueda que tienen todas. Una empresa con más de 5 ruedas sin precio está suspendida o dejó de cotizar: queda afuera y no atrasa al resto. Las dos cosas se avisan en la consola. Desde 2020 hubo una sola rueda en la que faltó el precio de una de las 16, así que con 5 de margen no se saca a ninguna por un hueco suelto.
 - La página abre con esa copia. Si tiene más de un día, pide una sola vez el último precio de todas (`data912.com/live/arg_stocks`, unos 3 KB) y la historia de la empresa elegida (unos 138 KB). La lista queda una hora en el navegador y la historia, un día. No hay ninguna tarea programada ni pedidos repetidos.
 - La inflación, el dólar y la tasa del plazo fijo hasta hoy son un pedido por serie al Banco Central, que comparten la lista y la empresa elegida.
 - Si data912 no contesta en 12 segundos o manda algo raro, queda la copia y se dice, con el motivo y la fecha.
@@ -155,7 +156,7 @@ npm run build && npm run test:navegador # Edge real; CANAL=chrome para Chrome, C
 
 - Los casos de `../tests/casos_splits.json` y `../tests/casos_rango.json` los corren las dos implementaciones: `pruebas/paridad.test.ts` y `../tests/test_pagina.py`.
 - `pruebas/publicado.test.ts` repite la medición del rango con los precios de la copia y exige la cobertura publicada.
-- La prueba del navegador simula toda la red: nunca le pide nada a data912.
+- La prueba del navegador simula toda la red: nunca le pide nada a data912. Usa precios inventados y fijos (`pruebas/copia-fija.ts`), así que da lo mismo cualquier día. Con `COPIA=src/copia/datos.json` usa los reales: hace falta para las capturas que se muestran.
 
 ## Publicar en Firebase (plan gratuito Spark)
 

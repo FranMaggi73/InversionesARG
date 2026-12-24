@@ -1,6 +1,7 @@
 /** Lo que llega de data912 y del Banco Central se revisa antes de mostrarlo. */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
+import { emparejar } from "../scripts/copia.ts";
 import { interpretarBcra, interpretarTasa, leerCopia, VERSION, sumarCola, type Copia } from "../src/copia.ts";
 import { codificar, distancias } from "../src/codigo.ts";
 import { plazoFijo, sumarDias } from "../src/cuentas.ts";
@@ -237,6 +238,42 @@ test("el último precio reemplaza al del mismo día y no toca la serie", () => {
   assert.deepEqual(conUltimo(s, "2026-12-24", 30), { fechas: [...s.fechas, "2026-12-24"], cierres: [10, 20, 30] });
   assert.deepEqual(conUltimo(s, "2026-12-23", 30).cierres, [10, 30]);
   assert.deepEqual(s.cierres, [10, 20]);
+});
+
+// ---------- La copia al compilar: todas terminan en la misma rueda ----------
+const sinUltimas = (s: Serie, n: number): Serie => ({ fechas: s.fechas.slice(0, -n), cierres: s.cierres.slice(0, -n) });
+const finales = (s: Series) => [...new Set(Object.values(s).map((x) => x.fechas.at(-1)))];
+
+test("día a medio cargar: todas terminan en la última rueda completa", () => {
+  const p = panel("2026-12-24"), pareja = emparejar(p);
+  assert.deepEqual([pareja.series, pareja.hasta, pareja.atrasadas, pareja.paradas], [p, "2026-12-24", [], []]);
+  // A dos les falta el 24, y a una también el 23
+  const r = emparejar({ ...p, GGAL: sinUltimas(p.GGAL!, 1), YPFD: sinUltimas(p.YPFD!, 2) });
+  assert.deepEqual([finales(r.series), r.hasta, r.ultima, r.atrasadas, r.paradas], [["2026-12-22"], "2026-12-22", "2026-12-24", ["GGAL", "YPFD"], []]);
+  assert.deepEqual(r.series.ALUA, sinUltimas(p.ALUA!, 2), "solo se saca la cola");
+  // Una sola empresa cargada antes que el resto no adelanta a nadie
+  assert.deepEqual(finales(emparejar({ ...panel("2026-12-23"), ALUA: p.ALUA! }).series), ["2026-12-23"]);
+  // Un hueco justo en la última rueda completa: se busca la anterior
+  const i = p.CEPU!.fechas.indexOf("2026-12-23"), hueco = { fechas: p.CEPU!.fechas.toSpliced(i, 1), cierres: p.CEPU!.cierres.toSpliced(i, 1) };
+  assert.deepEqual(finales(emparejar({ ...p, GGAL: sinUltimas(p.GGAL!, 1), CEPU: hueco }).series), ["2026-12-22"]);
+});
+
+test("empresa suspendida: hasta 5 ruedas sin precio se la espera; con más, queda afuera y no atrasa a las demás", () => {
+  const p = panel("2026-12-24");
+  assert.deepEqual([emparejar({ ...p, BBAR: sinUltimas(p.BBAR!, 5) }).hasta, emparejar({ ...p, BBAR: sinUltimas(p.BBAR!, 5) }).paradas], ["2026-12-17", []]);
+  const r = emparejar({ ...p, BBAR: sinUltimas(p.BBAR!, 6), GGAL: sinUltimas(p.GGAL!, 1) });
+  assert.deepEqual([Object.keys(r.series), finales(r.series), r.paradas, r.atrasadas], [["ALUA", "CEPU", "GGAL", "YPFD"], ["2026-12-23"], [{ ticker: "BBAR", fecha: "2026-12-16" }], ["GGAL"]]);
+  // Si no hay ninguna rueda completa, no se inventa: queda la copia anterior
+  const n = p.ALUA!.fechas.length - 6, sinEsas = (par: number) => ({ fechas: p.ALUA!.fechas.filter((_, j) => j < n || j % 2 === par), cierres: p.ALUA!.cierres.filter((_, j) => j < n || j % 2 === par) });
+  assert.throws(() => emparejar({ A: sinEsas(0), B: sinEsas(1) }), /ninguna.*completa/);
+});
+
+test("con la copia emparejada, lo guardado en el navegador no pierde ninguna rueda", async () => {
+  const p = panel("2026-12-24"), { series, hasta } = emparejar({ ...p, GGAL: sinUltimas(p.GGAL!, 1) }), c: Copia = { ...copiaDe(30), series, hasta };
+  red((u) => (u.includes("data912") ? Response.json(filas(p.GGAL!)) : deBcra(u, "2026-12-24", { 30: 400, 4: 1010, 1190: 25 })));
+  const pedida = await pedir(c, "GGAL", nunca), reabierta = alInstante(c, "GGAL");
+  assert.deepEqual([pedida.serie.fechas.at(-1), reabierta.falta], ["2026-12-24", false]);
+  assert.deepEqual(reabierta.serie.fechas, p.GGAL!.fechas);
 });
 
 test("una copia rota no se usa", () => {

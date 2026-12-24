@@ -1,6 +1,8 @@
 /**
  * Abre la página compilada en un navegador real (Edge o Chrome instalado), con las mismas
  * cabeceras de seguridad que Firebase Hosting. Uso: npm run build && npm run test:navegador
+ * Los precios son los inventados de copia-fija.ts, y el reloj queda unos días después: no depende de la fecha ni de data912.
+ * COPIA=src/copia/datos.json usa los reales, para probar una copia recién armada o sacar capturas para mostrar.
  * CAPTURAS=carpeta guarda capturas. La red externa está simulada: nunca se molesta a data912.
  */
 import assert from "node:assert/strict";
@@ -14,10 +16,11 @@ import { calibrar, esperar, juntar, peorCaida, plazoFijo, rango, sumarDias, valo
 import { EMPRESAS } from "../src/empresas.ts";
 import * as f from "../src/formato.ts";
 import type { Serie, Series } from "../src/splits.ts";
+import { copiaFija } from "./copia-fija.ts";
 
 const RAIZ = join(import.meta.dirname, ".."), CAPTURAS = process.env.CAPTURAS, URL_BASE = "http://127.0.0.1:4181/";
 if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
-const cruda = JSON.parse(readFileSync(join(RAIZ, "src/copia/datos.json"), "utf8")), FECHAS = fechasDe(cruda.inicio, cruda.dias), HASTA = FECHAS.at(-1)!;
+const cruda: any = process.env.COPIA ? JSON.parse(readFileSync(process.env.COPIA, "utf8")) : copiaFija(), FECHAS = fechasDe(cruda.inicio, cruda.dias), HASTA = FECHAS.at(-1)!;
 const armarSerie = (x: (number | null)[]): Serie => { const v = decodificar(x), con = v.flatMap((y, i) => (y === null ? [] : [i])); return { fechas: con.map((i) => FECHAS[i]!), cierres: con.map((i) => v[i]!) }; };
 const series: Series = Object.fromEntries(Object.entries<any>(cruda.precios).map(([t, x]) => [t, armarSerie(x)])), cer = armarSerie(cruda.cer), dolar = armarSerie(cruda.dolar), tasa = armarSerie(cruda.tasa);
 const servidor = await preview({ root: RAIZ, configFile: join(RAIZ, "vite.config.ts"), preview: { port: 4181, strictPort: true }, logLevel: "error" });
@@ -211,7 +214,7 @@ const pruebas: Record<string, () => Promise<void>> = {
       vistos.add(/(menor|mayor|casi igual)/.exec(t)![1]!).add(/(más plata|menos plata|casi lo mismo)/.exec(t)![1]!);
       await sinDesborde(p);
     }
-    for (const x of ["menor", "mayor", "más plata", "menos plata"]) assert.ok(vistos.has(x), `con los datos de hoy aparece «${x}»`);
+    for (const x of ["menor", "mayor", "más plata", "menos plata"]) assert.ok(vistos.has(x), `aparece «${x}»`);
     await p.selectOption("#empresa", "GGAL");
     const antes = await texto(p, "#repartir figure");
     await p.focus("#desde-anio");
@@ -403,6 +406,17 @@ const pruebas: Record<string, () => Promise<void>> = {
     const b = await abrir({ cambiar: (x) => { x.version = 9; } });
     assert.match(await texto(b.p, "#principal"), /No pudimos abrir los precios.*Probar de nuevo/);
     await b.c.close();
+  },
+  async "una empresa suspendida no viene en la copia: no se ofrece y lo demás sigue"() {
+    const { c, p, errores } = await abrir({ horas: 24 * 20, cambiar: (x) => { x.precios = { ...x.precios }; delete x.precios.YPFD; } });
+    await p.getByText(`Precios de Galicia al ${f.dia(sumarDias(HASTA, 3))}`).waitFor();
+    await p.locator("#esperar > .nota", { hasText: "último precio que informaba data912" }).waitFor();
+    assert.deepEqual([await p.locator("#empresa option").count(), await p.locator("option[value=YPFD]").count()], [15, 0]);
+    await p.selectOption("#desde-anio", "2018");
+    assert.match(await texto(p, "#esperar summary h3"), /^De 15 empresas/);
+    assert.match(await texto(p, "#repartir .bajada"), /entre Galicia, Pampa Energía y Transener/);
+    assert.deepEqual(errores, []);
+    await c.close();
   },
   async "direcciones viejas: #cuenta lleva al inicio sin romperse"() {
     for (const hash of ["#cuenta", "#demo", "#fiabilidad"]) {
