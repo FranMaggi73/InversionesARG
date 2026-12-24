@@ -1,5 +1,5 @@
 /**
- * Las listas de precios de data912, compartidas entre apartados: si dos usan la misma, se pide una sola vez por hora.
+ * Las listas de precios de data912 que ya se pidieron en esta visita: cada una, una sola vez por hora.
  * La respuesta no trae fecha: `hora` es cuándo se la pidió.
  */
 import { bajarJson } from "./red.ts";

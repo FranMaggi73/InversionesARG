@@ -4,7 +4,7 @@ const INICIAL = "acciones";
 const COMPARTIDO = ["noticias", "economia", "hoy", "contenido"];
 export const INICIO = /^(inicio|cuenta|demo)$/;
 
-/** «letras» y «letras-riesgo» abren Letras. Lo demás (#esperar, #adivinar) son secciones de Acciones, como cuando era la única página. */
+/** «bonos» y «bonos-caida» abren Bonos. Lo demás abre Acciones: sus secciones (#esperar, #adivinar) y los enlaces viejos, como #letras. */
 export function apartadoDe(id: string, hay: readonly string[], abierto?: string): string {
   if (COMPARTIDO.includes(id)) return abierto ?? INICIAL;
   return hay.find((x) => id === x || id.startsWith(`${x}-`)) ?? INICIAL;

@@ -20,7 +20,7 @@ p { position: absolute; left: 64px; bottom: 44px; font-weight: 650; font-stretch
 <path d="M790 210L850 150L890 178L950 84L1000 470L1050 418L1096 446L1200 300V630H790Z" fill="#5c4a14" opacity=".45"/>
 <path d="M790 210L850 150L890 178L950 84L1000 470L1050 418L1096 446L1200 300" stroke="#f4c93b" stroke-width="12"/>
 <circle cx="1000" cy="470" r="17" fill="#ff9c8c" stroke="#0e1f1a" stroke-width="6"/></svg>
-<b>Inversiones<i>ARG</i></b><h1>¿Qué puede pasar<br>con tu plata?</h1><p>Acciones, letras, bonos y CEDEARs,<br>para quien nunca invirtió</p>`;
+<b>Inversiones<i>ARG</i></b><h1>¿Qué puede pasar<br>con tu plata?</h1><p>Acciones, bonos y CEDEARs,<br>para quien nunca invirtió</p>`;
 const navegador = await chromium.launch({ channel: process.env.CANAL ?? "msedge" }), p = await navegador.newPage({ viewport: { width: 1200, height: 630 } });
 await p.setContent(HTML);
 await p.evaluate(() => document.fonts.ready);

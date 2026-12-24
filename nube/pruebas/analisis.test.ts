@@ -16,13 +16,10 @@ import { sumarDias } from "../src/cuentas.ts";
 import { empresa } from "../src/empresas.ts";
 import { informe, informeNoticias, planilla, planillaNoticias } from "../src/informe.ts";
 import type { Leidas } from "../src/leidas.ts";
-import { analizar as letras } from "../src/letras/analisis.ts";
-import { interpretar } from "../src/letras/precios.ts";
 import { aBytes, medir, renglones } from "../src/pdf.ts";
 import type { Serie, Series } from "../src/splits.ts";
 import { copiaBonos, HASTA } from "./bonos-copia.ts";
 import { celdasCsv, textoPdf } from "./leer-archivos.ts";
-import { COPIA_LETRAS } from "./letras-copia.ts";
 
 const n = (t: string) => t.replace(/[\u00a0\s]+/g, " "), dice = (a: Analisis) => n(a.conclusiones.join(" | "));
 const sano = (a: Analisis) => { assert.doesNotMatch(JSON.stringify(a), /undefined|NaN|Infinity/); assert.ok(a.conclusiones.length >= 1 && a.conclusiones.length <= 5); textoPdf(informe(a)); for (const f of a.filas) assert.equal(f.length, a.columnas.length); };
@@ -90,21 +87,6 @@ test("mismas fechas: elige el día con más precios y nadie entra con otro", () 
   assert.deepEqual([haceAnios("2028-02-29", 1), haceAnios("2028-02-29", 4), haceAnios("2026-12-24", 10)], ["2027-02-28", "2024-02-29", "2016-12-24"]);
 });
 
-// ---------- Letras ----------
-test("letras: lo común, una sola, sin tasa, comisión que se come todo y ninguna", () => {
-  const datos = interpretar(COPIA_LETRAS), de = (d = datos, comision = 0.5, hoy = "2026-12-24") => { const a = letras(d, 100_000, comision, hoy); sano(a); return a; };
-  assert.match(dice(de()), /cobrás \$ 100\.705 en 22 días.*\$ 120\.\d{3} en 250 días.*las 10 letras devuelven más de lo que ponés, con una comisión de 0,5 %.*La que más da por mes es S31G7.*Es con la tasa del 23\/12\/2026: 21,37 % anual/);
-  assert.match(de().limites.join(), /Sin operaciones informadas: S16L7/);
-  assert.match(dice(de(datos, 5)), /\d de las 10 letras devuelven más de lo que ponés, con una comisión de 5 %\. En las otras, la comisión y el precio se comen el interés/);
-  assert.doesNotMatch(dice(de(datos, 0)), /comisión de|La comisión se paga/);
-  assert.match(dice(de({ ...datos, tasa: null, ultimaInflacion: null })), /Con el plazo fijo no pudimos comparar/);
-  const una = de({ ...datos, precios: { S31G7: datos.precios.S31G7! } });
-  assert.match(dice(una), /Hay una sola letra con precio, S31G7.*la única letra que se puede comparar devuelve más/);
-  assert.doesNotMatch(dice(una), /más da por mes/);
-  assert.match(dice(de(datos, 0.5, "2028-01-01")), /No tenemos precios de letras/);
-  assert.match(de({ ...datos, nuevas: ["S30S7"], sinPrecio: ["T15E7"] }).aparte.join(), /S30S7: todavía no cargamos.*T15E7: no tiene un precio/);
-});
-
 // ---------- Bonos ----------
 test("bonos: el rendimiento y cuándo se junta lo puesto, a mano", () => {
   const pago = (fecha: string, monto: number) => ({ fecha, interes: monto, capital: 0 }), cerca = (a: number | null, b: number) => assert.ok(Math.abs(a! - b) < 1e-9, `${a} no es ${b}`);
@@ -146,9 +128,10 @@ test("las frases concuerdan en número y género", () => {
 
 // ---------- Archivos ----------
 test("la planilla: negativos como números, y nada de afuera se ejecuta", () => {
-  const a = letras(interpretar(COPIA_LETRAS), 100_000, 0.5, "2026-12-24"), t = planilla({ ...a, aparte: ["=1+1", "con \"comillas\"; y punto y coma"] }), c = celdasCsv(t);
-  assert.ok(t.startsWith("\ufeffLetra;Vence;") && t.includes("\r\n"));
-  assert.equal(c[1]!.join("|"), "T15E7|15/01/2027|22|100705|0,7|1,0|-583");
+  const a = deAcciones({ GGAL: serie(100, 90, 95, 130) }), t = planilla({ ...a, aparte: ["=1+1", "con \"comillas\"; y punto y coma"] }), c = celdasCsv(t);
+  assert.ok(t.startsWith("\ufeffEmpresa;"));
+  assert.ok(t.startsWith("\ufeff") && t.includes("\r\n"));
+  assert.equal(c[1]!.join("|"), "Galicia (GGAL)|130000|-13,3|6,6|10,0|sin dato");
   assert.ok(c.some((f) => f[1] === "'=1+1") && c.some((f) => f[1] === "con \"comillas\"; y punto y coma"));
 });
 test("noticias: fórmulas, enlaces raros, letras que el PDF no conoce y un medio que faltó", () => {

@@ -10,7 +10,7 @@ export const SITIO = "https://inversiones-arg-73.web.app/";
 export interface Celda { texto: string; valor: number | string | null; /** Decimales que se ven. */ decimales?: number }
 export interface Columna { titulo: string; /** Para la planilla, donde las celdas van sin unidad. */ planilla: string }
 export interface Analisis {
-  id: "acciones" | "letras" | "bonos" | "cedears"; titulo: string;
+  id: "acciones" | "bonos" | "cedears"; titulo: string;
   /** Día de los precios, AAAA-MM-DD: va en el nombre del archivo. */
   dia: string;
   /** De cuándo son los precios, y qué se mira. */
@@ -44,7 +44,6 @@ const lista = new Intl.ListFormat("es-AR");
 export const nombres = (x: readonly string[], max = 4) => lista.format(x.length > max ? [...x.slice(0, max - 1), `${x.length - max + 1} más`] : x);
 export interface Genero { la: string; las: string; ninguna: string; empatadas: string; /** El nombre, en singular y en plural. */ uno: string; varios: string }
 export const EMPRESA: Genero = { la: "La", las: "Las", ninguna: "ninguna", empatadas: "empatadas", uno: "empresa", varios: "empresas" };
-export const LETRA: Genero = { ...EMPRESA, uno: "letra", varios: "letras" };
 export const BONO: Genero = { la: "El", las: "Los", ninguna: "ninguno", empatadas: "empatados", uno: "bono", varios: "bonos" };
 export const CEDEAR: Genero = { ...BONO, uno: "CEDEAR", varios: "CEDEARs" };
 /** «Le ganaron 12 de las 41 empresas», «no le ganó ninguna de las 41 empresas»: el verbo va en singular y en plural. */

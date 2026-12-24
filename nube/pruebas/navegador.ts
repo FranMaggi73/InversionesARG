@@ -19,7 +19,6 @@ import type { Serie, Series } from "../src/splits.ts";
 import { copiaBonos, listaBonos } from "./bonos-copia.ts";
 import { copiaCedears } from "./cedears-copia.ts";
 import { copiaFija } from "./copia-fija.ts";
-import { COPIA_LETRAS, filasLetras } from "./letras-copia.ts";
 
 const RAIZ = join(import.meta.dirname, ".."), CAPTURAS = process.env.CAPTURAS, URL_BASE = "http://127.0.0.1:4181/";
 if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
@@ -62,14 +61,12 @@ async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : d
   await c.route(/assets\/datos-.*\.json/, (r) => r.fulfill({ json: copia }));
   await c.route(/assets\/mas-.*\.json/, (r) => (hayMas() ? r.fulfill({ json: { ...otras, bajada: copia.bajada } }) : r.abort()));
   if (!process.env.COPIA) {
-    await c.route(/assets\/letras-.*\.json/, (r) => r.fulfill({ json: COPIA_LETRAS }));
     await c.route(/assets\/cedears-.*\.json/, (r) => r.fulfill({ json: { ...CEDEARS_FIJOS, bajada: new Date(ahora - 3_600_000).toISOString() } }));
     await c.route(/assets\/precios-bonos-.*\.json/, (r) => r.fulfill({ json: copiaBonos() }));
   }
   await c.route((u) => u.origin !== new URL(URL_BASE).origin, async (r) => {
     const u = r.request().url();
     if (sinRed) return r.abort();
-    if (u === "https://data912.com/live/arg_notes") return r.fulfill({ json: filasLetras, headers: permitir });
     if (u === "https://data912.com/live/arg_bonds") return r.fulfill({ json: listaBonos(1.02), headers: permitir });
     if (u.includes("rss2json")) return r.fulfill({ json: RSS, headers: permitir });
     if (u.includes("bcra")) {
@@ -86,7 +83,7 @@ async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : d
     return r.fulfill({ json: respuesta(u.split("/").at(-1)!, data912), headers: permitir });
   });
   await p.goto(URL_BASE + hash);
-  await p.waitForSelector("#riesgo h1, #principal .banda, .letras h1, .bonos h1, .cedears h1");
+  await p.waitForSelector("#riesgo h1, #principal .banda, .bonos h1, .cedears h1");
   await p.waitForSelector("#noticias .titulares, #noticias .banda");
   return { c, p, errores, pedidos };
 }
@@ -480,13 +477,13 @@ const pruebas: Record<string, () => Promise<void>> = {
       await c.close();
     }
   },
-  async "letras, bonos y CEDEARs dentro del menú: enlace directo, ida y vuelta, tema, un solo pedido de bonos y nadie pisa a nadie"() {
-    // La copia de cada uno tiene más de un día: los dos piden la lista de bonos
+  async "bonos y CEDEARs dentro del menú: enlace directo, ida y vuelta, tema, un solo pedido de bonos y nadie pisa a nadie"() {
+    // La copia de bonos tiene más de un día: se pide la lista
     const dia = "2026-12-28", medir = (p: Page) => p.evaluate(() => Object.fromEntries(["#riesgo h1", "#monto", "#empresa", "#riesgo .elegir, #riesgo form", "#riesgo .casillas", "#esperar h2", "#esperar .barras", "#noticias", "footer", "#menu", ".marca"].flatMap((q) => { const e = document.querySelector(q)!, s = getComputedStyle(e); return [[`${q} ancho`, e.getBoundingClientRect().width], ...[...s].map((k) => [`${q} ${k}`, s.getPropertyValue(k)])]; })));
     for (const [nombre, width, height] of [["computadora", 1280, 900], ["telefono", 390, 844], ["angosto", 320, 640]] as const) {
       const { c, p, pedidos, errores } = await abrir({ viewport: { width, height }, dia }), van = (que: RegExp) => pedidos.filter((u) => que.test(u)).length;
       const repetidos = () => p.evaluate(() => { const l = [...document.querySelectorAll("[id]")].map((e) => e.id); return l.filter((x, i) => l.indexOf(x) !== i); });
-      assert.equal(van(/letras|bonos|cedears|arg_notes|arg_bonds/), 0, "abrir Acciones no baja nada de los otros");
+      assert.equal(van(/bonos|cedears|arg_bonds/), 0, "abrir Acciones no baja nada de los otros");
       await p.fill("#monto", "250000");
       // Elegido a mano, como va a quedar después
       await p.click("#tema");
@@ -494,27 +491,19 @@ const pruebas: Record<string, () => Promise<void>> = {
       await p.evaluate(() => { (document.activeElement as HTMLElement).blur(); });
       const antes = await medir(p);
       const ir = async (id: string) => { await p.focus(`#menu a[href="#${id}"]`); await p.keyboard.press("Enter"); await p.waitForSelector(id === "acciones" ? "#riesgo h1" : `.${id} h1`); await p.waitForFunction(() => scrollY === 0 && document.activeElement?.id === "contenido"); assert.deepEqual(await repetidos(), []); await sinDesborde(p); };
-      await ir("letras");
-      await p.locator(".letras .nota", { hasText: /28\/12|28 de diciembre/ }).first().waitFor();
-      await p.fill("#letras-monto", "300000");
-      await captura(p, `menu-letras-${nombre}`);
       await ir("bonos");
       await p.locator(".bonos .estado", { hasText: "Con el último precio" }).waitFor();
       await p.fill("#bonos-monto", "400000");
       await captura(p, `menu-bonos-${nombre}`);
-      assert.deepEqual([van(/arg_bonds/), van(/arg_notes/), van(/assets\/letras-.*json/), van(/assets\/precios-bonos/)], [1, 1, 1, 1]);
+      assert.deepEqual([van(/arg_bonds/), van(/assets\/precios-bonos/)], [1, 1]);
       // El tema vale para todos
       await p.click("#tema");
       const oscuro = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
       await p.goBack();
-      await p.waitForSelector(".letras h1");
-      assert.deepEqual([await p.inputValue("#letras-monto"), await p.evaluate(() => getComputedStyle(document.body).backgroundColor)], ["300.000", oscuro]);
-      await captura(p, `menu-letras-${nombre}-oscuro`, false);
-      await p.click("#tema");
-      await p.goBack();
       await p.waitForSelector("#riesgo h1");
+      assert.equal(await p.evaluate(() => getComputedStyle(document.body).backgroundColor), oscuro);
+      await p.click("#tema");
       assert.equal(await p.inputValue("#monto"), "250.000", "cada apartado conserva su monto");
-      await p.goForward();
       await p.goForward();
       await p.waitForSelector(".bonos h1");
       assert.equal(await p.inputValue("#bonos-monto"), "400.000");
@@ -531,7 +520,14 @@ const pruebas: Record<string, () => Promise<void>> = {
       assert.deepEqual([van(/arg_bonds/), errores], [1, []]);
       await c.close();
     }
-    for (const [hash, donde, titulo] of [["#letras", ".letras h1", "Letras"], ["#bonos", ".bonos h1", "Bonos"], ["#cedears", ".cedears h1", "CEDEARs"], ["#bonos-caida", "#bonos-caida h2", "Bonos"], ["#cedears-separar", "#cedears-separar h2", "CEDEARs"]] as const) {
+    // Los enlaces a Letras, que ya no está, abren Acciones
+    for (const hash of ["#letras", "#letras-riesgo"]) {
+      const { c, p, errores } = await abrir({ hash, dia });
+      await p.waitForSelector("#riesgo h1");
+      assert.deepEqual([await p.title(), await p.innerText("#menu [aria-current]"), await p.locator("#menu a").allInnerTexts(), await p.evaluate(() => scrollY), errores], ["Acciones: InversionesARG", "Acciones", ["Acciones", "Bonos", "CEDEARs"], 0, []]);
+      await c.close();
+    }
+    for (const [hash, donde, titulo] of [["#bonos", ".bonos h1", "Bonos"], ["#cedears", ".cedears h1", "CEDEARs"], ["#bonos-caida", "#bonos-caida h2", "Bonos"], ["#cedears-separar", "#cedears-separar h2", "CEDEARs"]] as const) {
       const { c, p, pedidos, errores } = await abrir({ hash, dia, viewport: { width: 390, height: 844 } });
       await p.waitForSelector(donde);
       await p.waitForFunction((x) => Math.abs(document.querySelector(x)!.getBoundingClientRect().top) < 500, donde);

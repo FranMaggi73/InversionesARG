@@ -15,7 +15,6 @@
     "demo": "npm run build && npm run ver",
     "test": "npm run copia && node --test \"pruebas/*.test.ts\"",
     "test:navegador": "node pruebas/navegador.ts",
-    "test:letras": "node pruebas/letras-navegador.ts",
     "test:bonos": "node pruebas/bonos-navegador.ts",
     "test:cedears": "node pruebas/cedears-navegador.ts",
     "test:analisis": "node pruebas/analisis-navegador.ts"

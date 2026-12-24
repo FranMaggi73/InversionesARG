@@ -11,7 +11,6 @@ const RAIZ = join(import.meta.dirname, "..");
 export interface Apartado { id: string; guion: string; archivo: string }
 export const APARTADOS: readonly Apartado[] = [
   { id: "acciones", guion: "scripts/copia.ts", archivo: "src/copia/datos.json" },
-  { id: "letras", guion: "scripts/letras.ts", archivo: "src/letras/copia/letras.json" },
   { id: "bonos", guion: "scripts/bonos.ts", archivo: "src/bonos/precios-bonos.json" },
   { id: "cedears", guion: "scripts/cedears.ts", archivo: "src/cedears/copia/cedears.json" },
 ];

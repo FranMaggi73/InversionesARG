@@ -1,6 +1,6 @@
 # Página web
 
-Muestra en plata qué puede pasar con una acción, una letra, un bono o un CEDEAR, para quien nunca invirtió. Es una página estática en TypeScript, sin framework, servidor ni cuentas. No predice: explica por qué.
+Muestra en plata qué puede pasar con una acción, un bono o un CEDEAR, para quien nunca invirtió. Es una página estática en TypeScript, sin framework, servidor ni cuentas. No predice: explica por qué.
 
 ## Verla en tu computadora
 
@@ -19,27 +19,27 @@ Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con 
 | Archivo | Qué hace |
 |---|---|
 | `src/instrumentos.ts` | La lista del menú. Un apartado aparece solo cuando existe `src/<id>/index.ts` con `crear(): HTMLElement`, y se baja recién al abrirlo |
-| `src/rutas.ts` | Qué abre cada dirección: `#letras` y `#letras-riesgo` abren Letras; lo demás (`#esperar`, `#adivinar`) son secciones de Acciones, como siempre |
+| `src/rutas.ts` | Qué abre cada dirección: `#bonos` y `#bonos-caida` abren Bonos; lo demás (`#esperar`, `#adivinar`, o un enlace viejo como `#letras`) abre Acciones |
 | `src/acciones/` | Lo que antes era toda la página. Se abre por defecto |
 
-| `src/letras/`, `src/bonos/`, `src/cedears/` | Ver [Letras](#letras), [Bonos](#bonos) y [CEDEARs](#cedears) |
-| `src/listas.ts` | Las listas de data912 que usa más de un apartado (`arg_bonds`): un solo pedido por hora, aunque se abran los dos |
+| `src/bonos/`, `src/cedears/` | Ver [Bonos](#bonos) y [CEDEARs](#cedears) |
+| `src/listas.ts` | La lista de bonos de data912 (`arg_bonds`): un solo pedido por hora en cada visita |
 | `scripts/copias.ts` | Arma las copias de todos, una por vez. Si falla una, avisa y siguen las demás; si esa no tenía copia anterior, el apartado no aparece en el menú |
 
 Las noticias y la economía están abajo de todos. Al abrir Acciones no se baja nada de los otros.
 
 ## Copiar, analizar y descargar
 
-Los cuatro apartados tienen lo mismo:
+Los tres apartados tienen lo mismo:
 
 - **«Copiar para preguntarle a tu IA»** (`src/ia.ts` y el `ia.ts` de cada uno). Arma un texto con la pregunta elegida, las cifras que se están viendo, con su monto y sus fechas, las advertencias y las fuentes. Le pide a la IA que use solo esos datos, que diga qué falta, y que no recomiende ni pronostique. Solo se ofrecen preguntas que esos datos contestan. La página no se conecta con ninguna IA ni manda nada. Si el navegador no deja copiar, el texto queda a la vista.
-- **El análisis general** (`src/analisis.ts` y el `analisis.ts` de cada uno). Entre 3 y 5 conclusiones armadas con reglas y una tabla con todos, en las mismas fechas. El que no tiene historia para ese período queda aparte, con el motivo. Los empates se dicen, y se decide con la cifra redondeada que se ve. No hay pronósticos ni un orden de «qué comprar»: la tabla va por orden alfabético o por vencimiento.
+- **El análisis general** (`src/analisis.ts` y el `analisis.ts` de cada uno). Entre 3 y 5 conclusiones armadas con reglas y una tabla con todos, en las mismas fechas. El que no tiene historia para ese período queda aparte, con el motivo. Los empates se dicen, y se decide con la cifra redondeada que se ve. No hay pronósticos ni un orden de «qué comprar»: la tabla va por orden alfabético o por el año en que terminan.
 - **El período** abre en 5 años para Acciones y en 3 para CEDEARs: el más largo con precios de todos.
 - **Acciones** necesita las 41: `mas.json` (unos 117 KB, de este mismo sitio) se baja también al acercarse al análisis. El análisis no le pide nada a data912. Si la empresa elegida tiene precios más nuevos que la copia, lo aclara.
 - **PDF y planilla** (`src/informe.ts` y `src/pdf.ts`). Se arman en el navegador recién al tocar el botón, con lo mismo que se ve. El PDF se escribe a mano, con las letras que ya trae todo lector: son unos 4 KB comprimidos, contra más de 100 de una biblioteca. Por eso solo tiene los caracteres del español: un emoji sale como «?». La planilla es un CSV para el Excel en español: punto y coma, coma decimal y los acentos bien. Un texto de afuera que empieza como una fórmula lleva un apóstrofo adelante; los números negativos no.
 - **Noticias.** Se descargan los titulares leídos, también los plegados: título, medio, fecha, enlace y empresas nombradas. Ni el texto ni el resumen, que son de cada medio. No se pide nada nuevo. En el PDF de cada análisis se pueden sumar con una casilla, que viene sin marcar, y se aclara que no explican los precios.
 
-Lo que sigue es sobre Acciones, hasta [Letras](#letras).
+Lo que sigue es sobre Acciones, hasta [Bonos](#bonos).
 
 ## Qué responde
 
@@ -166,21 +166,6 @@ Para tener en cuenta:
 - **Cresud e IRSA cierran en junio:** su 2024 termina en junio de 2024.
 - **Las otras 28** no están en estos datos, y la página lo dice. La matriz de Ternium sí presenta informes, pero es otra empresa.
 
-## Letras
-
-Está en `src/letras/`: «si pongo $ 100.000 en esta letra, ¿cuánto cobro y qué día?». Solo hace la cuenta de las de tasa fija en pesos (LECAP y BONCAP). De las ajustadas por inflación, atadas al dólar o de tasa variable dice que existen, sin prometer un monto.
-
-- **El pago final** es 100 × (1 + tasa mensual) ^ (días / 30), con meses de 30 días y años de 360. La tasa sale del resultado de la primera licitación, y las fechas, del llamado o la resolución. Cada letra lleva sus enlaces en `condiciones.ts`.
-- **El 31.** La norma dice «30/360» sin aclarar cómo cuenta un vencimiento el 31. Vale 31, salvo que se haya emitido un 30 o un 31. Es lo que implica la reapertura oficial del T31Y7 del 27/08/2026 ($ 1.240 y 30,69 % anual): 151,567, contra 151,563 así y 151,443 contando 30. El S31G7 usa la misma regla, pero todavía no tuvo una reapertura con qué confirmarla.
-- **El precio** es el de la última operación en data912, por cada 100 de valor nominal, sin fecha. No se usa uno en cero, repetido, o a más de 10 % de lo que darían las demás. Si no sirve ni la mitad, queda la copia. Con más de un día, la página pide una vez `live/arg_notes` y `live/arg_bonds` (unos 28 KB), y lo guarda una hora.
-- **La comisión**, 0,5 %, es un ejemplo editable, no un dato.
-- **El plazo fijo** es uno solo, por los mismos días y a la última tasa de la serie 1190. No se renueva, porque la tasa futura no se conoce.
-- **Una letra desaparece** cuando ya no da el tiempo para comprarla: la compra se completa el día hábil siguiente (no mira feriados).
-
-**Cuando el Tesoro emite nuevas**, la página nombra las que no conoce y no dice cuánto pagan. Al compilar también se avisa en la consola. `node scripts/letras.ts --condiciones` lee las últimas licitaciones en argentina.gob.ar (hasta 9 consultas, con pausas) y muestra emisión, vencimiento, tasa y enlaces. No escribe nada: hay que revisar los enlaces, cargarlas en `condiciones.ts` y cambiar `REVISADAS`. Conviene hacerlo antes de cada publicación.
-
-`npm run test:letras` la prueba suelta en el navegador, con la red simulada. Para verla: `npm run dev` y `/pruebas/letras.html`, que no se publica.
-
 ## Bonos
 
 El apartado está en `src/bonos/`: qué paga cada bono en dólares del Estado, cuándo, y cuánto se podía perder en el medio. Son diez: AL29, AL30, AL35, AE38 y AL41, con ley argentina, y GD29, GD30, GD35, GD38 y GD41, con ley de Nueva York.
@@ -225,7 +210,7 @@ npx vite pruebas -c pruebas/cedears.vite.ts --open /cedears.html           # ver
 
 ## Seguridad
 
-- La CSP de `firebase.json` permite, además del propio sitio, solo estas direcciones: `data912.com/historical/stocks/`, `data912.com/live/arg_stocks`, `data912.com/live/arg_notes`, `data912.com/live/arg_bonds`, `data912.com/live/arg_cedears`, `api.bcra.gob.ar/estadisticas/v4.0/` y `api.rss2json.com/v1/api.json`.
+- La CSP de `firebase.json` permite, además del propio sitio, solo estas direcciones: `data912.com/historical/stocks/`, `data912.com/live/arg_stocks`, `data912.com/live/arg_bonds`, `data912.com/live/arg_cedears`, `api.bcra.gob.ar/estadisticas/v4.0/` y `api.rss2json.com/v1/api.json`.
 - `firestore.rules` niega todo. La página ya no usa la base; lo que había quedó guardado y se ve desde la consola de Firebase.
 - Los textos externos se insertan como texto y los enlaces solo pueden ser http o https.
 - En el navegador quedan el tema elegido, las noticias y la lista de últimos precios por una hora, y la historia de cada empresa elegida por un día.
@@ -239,7 +224,7 @@ Las tipografías se sirven desde el mismo sitio: Saira y Asap, de Omnibus-Type, 
 ```
 npm test                                # balances, cuentas, datos, paridad con Python, cifras publicadas y textos
 npm run build && npm run test:navegador # Acciones y el menú, en Edge real; CANAL=chrome para Chrome, CAPTURAS=carpeta para guardar imágenes
-npm run build && npm run test:analisis  # copiar, análisis general y descargas en los cuatro; REALES=1 usa las copias de verdad
+npm run build && npm run test:analisis  # copiar, análisis general y descargas en los tres; REALES=1 usa las copias de verdad
 ```
 
 - Los casos de `../tests/casos_splits.json` y `../tests/casos_rango.json` los corren las dos implementaciones: `pruebas/paridad.test.ts` y `../tests/test_pagina.py`.
