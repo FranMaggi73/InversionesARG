@@ -5,7 +5,7 @@ from modules.metrics import SIN_PLAZOS, resumen_metricas
 
 METRICA = {
     'evaluable': True, 'accuracy': 51.0, 'accuracy_siempre_sube': 55.0, 'ventaja': -4.0,
-    'ventaja_ic_min': -9.0, 'ventaja_ic_max': 2.0, 'ventaja_baja_ic_min': -3.0, 'mae': 0.08, 'cumulative_return': 10.0,
+    'ventaja_ic_min': -9.0, 'ventaja_ic_max': 2.0, 'ventaja_baja_ic_min': -3.0, 'mae': 0.08, 'mae_cero': 0.07, 'cobertura_rango': 79.0, 'cumulative_return': 10.0,
     'bh_cumulative_return': 30.0, 'sharpe_ratio': float('nan'), 'bh_sharpe_ratio': 0.9,
     'max_drawdown': -12.0, 'bh_max_drawdown': -20.0, 'n_periodos': 20,
     'test_desde': '2024-01-02', 'test_hasta': '2024-12-30',
@@ -54,6 +54,19 @@ def test_sin_ningun_plazo_medido_hay_un_solo_mensaje(tmp_path):
     assert t.count(SIN_PLAZOS) == 1
     assert not any(x in t for x in ('Top 3', 'Predicciones por Empresa', 'semanas', 'meses'))
     assert resumen_metricas(sin) == [SIN_PLAZOS]
+
+
+def test_pdf_sin_senal_no_muestra_numero_ni_ranking(tmp_path):
+    empresas = [{'ticker': 'A', 'nombre': 'Empresa A'}]
+    preds = {'A': {'2w': {'return_pred': None, 'rango_pesimista': -9.0, 'rango_optimista': 6.0}}}
+    r = rg.ReportGenerator(str(tmp_path / 'x.pdf'))
+    r.add_executive_summary(preds, METRICAS, empresas)
+    r.add_predictions_table(preds, empresas)
+    r.add_news_section({}, empresas, preds)
+    t = textos(r.story)
+    r.build()
+    assert 'Sin señal' in t and 'sin señal' in t and '-9.0% a +6.0%' in t
+    assert 'Oportunidades' not in t and '</b> predicho' not in t and 'None' not in t
 
 
 def test_consola_muestra_baseline_y_no_nombra_lo_que_no_se_midio():

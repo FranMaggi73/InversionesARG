@@ -19,6 +19,7 @@ import logging
 import warnings
 
 from config import DataConfig, EvaluationConfig, ModelConfig
+from modules.metrics import tiene_senal
 from modules.walk_forward import Bloque, NoEvaluable, datos_del_plazo, dividir_por_fecha
 
 warnings.filterwarnings('ignore')
@@ -30,10 +31,32 @@ def preparar_features(dataset: pd.DataFrame) -> pd.DataFrame:
     """Matriz de features: numéricas, sin targets ni metadata, sin NaN ni inf."""
     columnas = [
         c for c in dataset.columns
-        if not c.startswith('target_') and c not in ('date', 'ticker')
+        if not c.startswith('target_') and c not in ('date', 'ticker', 'vol_rango')
     ]
     X = dataset[columnas].select_dtypes(include=[np.number])
     return X.fillna(0).replace([np.inf, -np.inf], [1e6, -1e6])
+
+
+# ===== Rangos =====
+# No usan la predicción del modelo: parten de cuánto se mueve cada empresa por día y de cuántas
+# veces ese movimiento se alejó el precio en la historia ya conocida de todo el panel.
+# Cómo se eligió y cuánto acierta: investigacion/RESULTADOS.md.
+CUANTILES_RANGO = (0.1, 0.9)
+
+
+def calibrar(retornos: pd.Series, vol: pd.Series, horizonte: int) -> Tuple[float, float]:
+    """Cuantiles del retorno medido en volatilidades de la propia empresa."""
+    z = np.log1p(retornos) / (vol * np.sqrt(horizonte))
+    z = z.replace([np.inf, -np.inf], np.nan).dropna()
+    if z.empty:
+        raise ValueError("no hay historia para calibrar el rango")
+    return tuple(float(q) for q in np.quantile(z, CUANTILES_RANGO))
+
+
+def rango(vol, horizonte: int, cuantiles: Tuple[float, float]):
+    """(pesimista, optimista) como fracción del precio de hoy."""
+    escala = vol * np.sqrt(horizonte)
+    return np.expm1(cuantiles[0] * escala), np.expm1(cuantiles[1] * escala)
 
 
 class ModelTrainer:
@@ -180,7 +203,8 @@ def evaluar_y_entrenar(
     Evalúa un horizonte fuera de muestra y entrena el modelo final.
 
     Returns:
-        modelo final, hiperparámetros, predicciones OOS [date, ticker, y_true, y_pred]
+        modelo final, hiperparámetros, predicciones OOS
+        [date, ticker, y_true, y_pred, pesimista, optimista]
 
     Raises:
         NoEvaluable: si la historia no alcanza
@@ -221,6 +245,8 @@ def evaluar_y_entrenar(
         parte = datos.loc[bloque.test, ['date', 'ticker']].copy()
         parte['y_true'] = y[bloque.test]
         parte['y_pred'] = modelo.predict(X[bloque.test]).astype(float)
+        cuantiles = calibrar(y[bloque.train], datos.loc[bloque.train, 'vol_rango'], h)
+        parte['pesimista'], parte['optimista'] = rango(datos.loc[bloque.test, 'vol_rango'], h, cuantiles)
         partes.append(parte)
     oos = pd.concat(partes, ignore_index=True)
     logger.info(
@@ -279,24 +305,26 @@ def make_predictions(
     models: Dict[str, xgb.XGBRegressor],
     dataset: pd.DataFrame,
     companies: List[Dict],
-    evaluacion: Dict[str, Dict],
+    metrics: Dict[str, Dict],
     largo: Optional[pd.DataFrame] = None
 ) -> Dict[str, Dict]:
     """
     Generar predicciones para todas las empresas
 
-    El rango pesimista/optimista es la predicción más los percentiles 10 y 90 del
-    error (real - predicho) medido fuera de muestra. No es una probabilidad.
+    El rango sale de la volatilidad de cada empresa (ver Rangos), no del modelo.
+    return_pred es None ("sin señal") mientras el modelo no demuestre en su propia prueba
+    que le gana a lo simple: medido con precios reales, su número erró más que decir 0 %.
     
     Returns:
         Dict {ticker: {horizon: {return_pred, rango_pesimista, rango_optimista}}} en %
     """
     logger.info("Generando predicciones...")
     
-    errores = {
-        h: np.quantile(evaluacion[h]['oos']['y_true'] - evaluacion[h]['oos']['y_pred'], [0.1, 0.9])
-        for h in models
-    }
+    cuantiles = {}
+    for h in models:
+        historia = datos_del_plazo(h, dataset, largo)  # el plazo largo se calibra con la suya
+        cuantiles[h] = calibrar(historia[f'target_{h}'].dropna(), historia['vol_rango'], DataConfig.HORIZONS[h])
+    con_senal = {h: tiene_senal(metrics[h]) for h in models}
     predictions = {}
     
     for company in companies:
@@ -315,11 +343,13 @@ def make_predictions(
             fila = datos[datos['ticker'] == ticker].tail(1)
             if len(fila) == 0:
                 continue  # sin historia larga para esta empresa
-            pred = float(model.predict(preparar_features(fila))[0])
+            abajo, arriba = rango(
+                float(fila['vol_rango'].iloc[0]), DataConfig.HORIZONS[horizon], cuantiles[horizon]
+            )
             predictions[ticker][horizon] = {
-                'return_pred': pred * 100,  # En porcentaje
-                'rango_pesimista': (pred + errores[horizon][0]) * 100,
-                'rango_optimista': (pred + errores[horizon][1]) * 100
+                'return_pred': float(model.predict(preparar_features(fila))[0]) * 100 if con_senal[horizon] else None,
+                'rango_pesimista': abajo * 100,
+                'rango_optimista': arriba * 100
             }
     
     logger.info(f"✓ Predicciones: {len(predictions)} empresas")

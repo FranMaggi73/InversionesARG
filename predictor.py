@@ -139,8 +139,8 @@ def run_pipeline(quick_mode: bool = False):
             pass
 
         logger.info("\n[7/8] Generando predicciones...")
-        predictions = make_predictions(models, dataset, companies, evaluacion, largo)
         metrics = calculate_metrics(evaluacion, dataset, largo)
+        predictions = make_predictions(models, dataset, companies, metrics, largo)
 
         logger.info("\n[8/8] Generando PDF...")
         pdf_path = generate_pdf_report(
@@ -175,9 +175,13 @@ def run_pipeline(quick_mode: bool = False):
 
         plazo = next(iter(models), None)
         if plazo:
-            print(f"\nTop 3 ({plazo}):")
-            con_dato = [c for c in companies if plazo in predictions.get(c['ticker'], {})]
+            con_dato = [
+                c for c in companies
+                if predictions.get(c['ticker'], {}).get(plazo, {}).get('return_pred') is not None
+            ]
             con_dato.sort(key=lambda c: predictions[c['ticker']][plazo]['return_pred'], reverse=True)
+            print(f"\nTop 3 ({plazo}):" if con_dato else
+                  f"\nSin señal ({plazo}): el modelo no demostró ganarle a lo simple, no hay recomendación.")
             for i, c in enumerate(con_dato[:3], 1):
                 p = predictions[c['ticker']][plazo]
                 print(f"  {i}. {c['ticker']}: {p['return_pred']:+.1f}% (pesos nominales)")

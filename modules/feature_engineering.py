@@ -59,6 +59,15 @@ def build_macro_history(
 # TECHNICAL INDICATORS
 # ============================================================
 
+RUEDAS_VOLATILIDAD = 63
+MIN_RUEDAS_VOLATILIDAD = 40
+
+
+def volatilidad(cierre: pd.Series) -> pd.Series:
+    """Desvío de los cambios diarios de las últimas ruedas (para el rango); NaN si hay pocas."""
+    return np.log(cierre).diff().rolling(RUEDAS_VOLATILIDAD, min_periods=MIN_RUEDAS_VOLATILIDAD).std()
+
+
 def calculate_technical_indicators(df: pd.DataFrame) -> pd.DataFrame:
     """Calcular indicadores técnicos con manejo inteligente de NaN"""
     df = df.copy()
@@ -210,8 +219,9 @@ def build_features(
         macro_reset = macro_hist.reset_index().rename(columns={'index': 'date_norm'})
         df = df.merge(macro_reset, on='date_norm', how='left')
 
-        # Metadata
+        # Metadata (vol_rango solo sirve para el rango: no entra al modelo)
         df['ticker'] = ticker
+        df['vol_rango'] = volatilidad(df['close'])
 
         # Targets: retorno a h ruedas y fecha en que ese retorno se conoce
         # (target_fin_*), que usa la evaluación para purgar el train.
@@ -231,7 +241,7 @@ def build_features(
     # Eliminar filas con NaN en features (no en targets)
     feature_cols = [
         col for col in dataset.columns
-        if not col.startswith('target_') and col not in ['date', 'ticker']
+        if not col.startswith('target_') and col not in ['date', 'ticker', 'vol_rango']
     ]
 
     before_count = len(dataset)

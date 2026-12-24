@@ -16,7 +16,9 @@ from xml.sax.saxutils import escape
 import logging
 
 from config import DataConfig, EvaluationConfig
-from modules.metrics import SIN_PLAZOS, formatear_sharpe, veredicto
+from modules.metrics import (
+    SIN_PLAZOS, formatear_sharpe, lectura_rango, tiene_senal, veredicto
+)
 
 logger = logging.getLogger(__name__)
 
@@ -30,11 +32,14 @@ def _plazos(predictions: Dict[str, Dict]) -> List[str]:
 
 
 def _ordenar(companies: List[Dict], predictions: Dict[str, Dict]) -> List[Dict]:
-    """De mayor a menor en el primer plazo; las empresas sin dato, al final."""
-    plazo = next(iter(_plazos(predictions)), None)
+    """De mayor a menor en el primer plazo con señal; las empresas sin estimación, al final."""
+    def valor(company, plazo):
+        return predictions.get(company['ticker'], {}).get(plazo, {}).get('return_pred')
+
+    plazo = next((h for h in _plazos(predictions) if any(valor(c, h) is not None for c in companies)), None)
     return sorted(
         companies,
-        key=lambda c: predictions.get(c['ticker'], {}).get(plazo, {}).get('return_pred', -999),
+        key=lambda c: -999.0 if valor(c, plazo) is None else valor(c, plazo),
         reverse=True
     )
 
@@ -155,16 +160,24 @@ class ReportGenerator:
         self.story.append(Paragraph("Resumen Ejecutivo", self.styles['CustomHeading']))
 
         plazos = _plazos(predictions)
-        if plazos:
+        con_senal = [h for h in plazos if tiene_senal(metrics[h])]
+        if plazos and not con_senal:
             self.story.append(Paragraph(
-                f"<b>Top 3 Oportunidades — Horizonte {HORIZON_NAMES[plazos[0]].lower()}:</b>",
+                "<b>Sin señal.</b> En su propia prueba el modelo no demostró ganarle a comprar "
+                "todo el panel y esperar, así que no se muestran estimaciones ni un ranking. "
+                "Más abajo está el rango en el que suele moverse cada empresa.",
+                self.styles['CustomBody']
+            ))
+        if con_senal:
+            self.story.append(Paragraph(
+                f"<b>Top 3 Oportunidades — Horizonte {HORIZON_NAMES[con_senal[0]].lower()}:</b>",
                 self.styles['CustomBody']
             ))
 
-        for i, company in enumerate(_ordenar(companies, predictions)[:3], 1):
+        for i, company in enumerate(_ordenar(companies, predictions)[:3] if con_senal else [], 1):
             ticker = company['ticker']
-            pred = predictions.get(ticker, {}).get(plazos[0]) if plazos else None
-            if not pred:
+            pred = predictions.get(ticker, {}).get(con_senal[0])
+            if not pred or pred['return_pred'] is None:
                 continue
             ret = pred['return_pred']
             self.story.append(Paragraph(
@@ -195,13 +208,16 @@ class ReportGenerator:
             label = HORIZON_LABELS[horizon]
             self.story.append(Paragraph(
                 f"<b>{label}</b> — test {m['test_desde']} a {m['test_hasta']}, "
-                f"{m['n_periodos']} períodos sin solaparse, MAE {m['mae']*100:.2f}pp",
+                f"{m['n_periodos']} períodos sin solaparse — "
+                f"<b>{'con señal' if tiene_senal(m) else 'sin señal'}</b>",
                 self.styles['CustomBody']
             ))
             tabla = Table([
                 ['', 'Modelo', 'Baseline', 'Baseline usado'],
                 ['Acierto de dirección', f"{m['accuracy']:.1f}%",
                  f"{m['accuracy_siempre_sube']:.1f}%", 'Siempre sube'],
+                ['Error medio (puntos)', f"{m['mae']*100:.2f}",
+                 f"{m['mae_cero']*100:.2f}", 'Decir siempre 0%'],
                 ['Retorno neto (pesos nominales)', f"{m['cumulative_return']:+.1f}%",
                  f"{m['bh_cumulative_return']:+.1f}%", 'Comprar y mantener'],
                 ['Sharpe anualizado', formatear_sharpe(m['sharpe_ratio']),
@@ -219,7 +235,8 @@ class ReportGenerator:
             self.story.append(tabla)
             self.story.append(Paragraph(
                 f"Diferencia de acierto: {m['ventaja']:+.1f}pp (IC 95%: {m['ventaja_ic_min']:+.1f} "
-                f"a {m['ventaja_ic_max']:+.1f}pp) — <b>{veredicto(m)}</b>.",
+                f"a {m['ventaja_ic_max']:+.1f}pp) — <b>{veredicto(m)}</b>. "
+                f"Además, {lectura_rango(m)}.",
                 self.styles['NewsBody']
             ))
 
@@ -253,25 +270,31 @@ class ReportGenerator:
         self.story.append(Paragraph("Predicciones por Empresa", self.styles['CustomHeading']))
         self.story.append(Paragraph(
             "Retornos predichos por horizonte temporal, ordenados de mayor a menor oportunidad "
-            f"a {primero.lower()}, en pesos nominales. El rango va del percentil 10 al 90 del error medido "
-            "fuera de muestra; no es una probabilidad.",
+            f"a {primero.lower()}, en pesos nominales. «Sin señal» quiere decir que el modelo no "
+            "demostró ganarle a lo simple y por eso no se muestra su número. Debajo va el rango, "
+            "que sale de cuánto se mueve cada empresa: en la historia reciente del panel, 8 de cada "
+            "10 veces el precio terminó adentro. Puede quedar corto si el mercado cambia, sobre "
+            "todo en las caídas.",
             self.styles['CustomBody']
         ))
 
-        data = [['Ticker', 'Empresa', *(HORIZON_NAMES[h] for h in plazos), f'Rango {primero}']]
+        def celda(p):
+            if not p:
+                return '-'
+            valor = 'sin señal' if p['return_pred'] is None else f"{p['return_pred']:+.1f}%"
+            return f"{valor}\n{p['rango_pesimista']:+.1f}% a {p['rango_optimista']:+.1f}%"
+
+        data = [['Ticker', 'Empresa', *(HORIZON_NAMES[h] for h in plazos)]]
 
         for company in _ordenar(companies, predictions):
-            ticker = company['ticker']
-            pred = predictions.get(ticker, {})
-            p = pred.get(plazos[0])
+            pred = predictions.get(company['ticker'], {})
             data.append([
-                ticker,
+                company['ticker'],
                 company['nombre'][:28],
-                *(f"{pred[h]['return_pred']:+.1f}%" if h in pred else '-' for h in plazos),
-                f"{p['rango_pesimista']:+.1f}% a {p['rango_optimista']:+.1f}%" if p else '-'
+                *(celda(pred.get(h)) for h in plazos)
             ])
 
-        table = Table(data, colWidths=[0.7*inch, 2.2*inch, *([0.9*inch] * len(plazos)), 1.4*inch])
+        table = Table(data, colWidths=[0.7*inch, 2.2*inch, *([1.4*inch] * len(plazos))])
         table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2c3e50')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),

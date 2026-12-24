@@ -72,7 +72,7 @@ def test_la_historia_larga_solo_cambia_el_plazo_largo(corridas, corto, largo):
     assert list(modelos) == ['2w', '1m', '6m'] and list(modelos0) == ['2w', '1m']
     assert set(ev0['6m']) == {'motivo'}
     con, sin = calculate_metrics(ev, corto, largo), calculate_metrics(ev0, corto)
-    p, p0 = mt.make_predictions(modelos, corto, EMPRESAS, ev, largo), mt.make_predictions(modelos0, corto, EMPRESAS, ev0)
+    p, p0 = mt.make_predictions(modelos, corto, EMPRESAS, con, largo), mt.make_predictions(modelos0, corto, EMPRESAS, sin)
     for h in ('2w', '1m'):
         assert params[h] == params0[h] and con[h] == sin[h]
         pd.testing.assert_frame_equal(ev[h]['oos'], ev0[h]['oos'])
@@ -83,7 +83,7 @@ def test_la_historia_larga_solo_cambia_el_plazo_largo(corridas, corto, largo):
 
 def test_empresa_sin_historia_larga_queda_sin_estimacion_a_6_meses(corridas, corto, largo):
     modelos, _, ev = corridas[0]
-    p = mt.make_predictions(modelos, corto, EMPRESAS, ev, largo[largo['ticker'] != 'AAA'])
+    p = mt.make_predictions(modelos, corto, EMPRESAS, calculate_metrics(ev, corto, largo), largo[largo['ticker'] != 'AAA'])
     assert set(p['AAA']) == {'2w', '1m'} and '6m' in p['GGAL']
 
 

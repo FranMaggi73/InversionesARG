@@ -64,11 +64,21 @@ def test_baseline_siempre_sube():
     fechas = pd.bdate_range('2024-01-01', periods=60)
     y = np.where(np.arange(40) % 4 == 0, -0.1, 0.1)
     dataset = pd.DataFrame({'date': fechas, 'ticker': 'A', 'close': np.linspace(100, 130, 60)})
-    oos = pd.DataFrame({'date': fechas[:40], 'ticker': 'A', 'y_true': y, 'y_pred': 0.05})
+    oos = pd.DataFrame({'date': fechas[:40], 'ticker': 'A', 'y_true': y, 'y_pred': 0.05,
+                        'pesimista': [-0.2] * 30 + [0.2] * 10, 'optimista': 0.3})
     m = mm.calculate_metrics({'2w': {'oos': oos}}, dataset)['2w']
     assert m['accuracy'] == m['accuracy_siempre_sube'] == 75.0
     assert m['ventaja'] == m['ventaja_ic_min'] == m['ventaja_ic_max'] == 0
-    assert 'sin ventaja' in mm.veredicto(m)
+    assert 'sin ventaja' in mm.veredicto(m) and not mm.tiene_senal(m)
+    assert m['cobertura_rango'] == 75.0 and m['mae_cero'] == pytest.approx(0.1)
+
+
+@pytest.mark.parametrize('cambio', [
+    {'evaluable': False}, {'ventaja_ic_min': -1.0}, {'ventaja_baja_ic_min': -1.0}, {'cumulative_return': 5.0}])
+def test_hay_senal_solo_si_se_cumple_todo(cambio):
+    m = {'evaluable': True, 'ventaja_ic_min': 1.0, 'ventaja_baja_ic_min': 1.0,
+         'cumulative_return': 20.0, 'bh_cumulative_return': 10.0}
+    assert mm.tiene_senal(m) and not mm.tiene_senal(m | cambio)
 
 
 def test_ganarle_a_siempre_sube_en_un_mercado_bajista_no_alcanza():
