@@ -5,8 +5,8 @@ import { h, icono, plegable } from "./dom.ts";
 
 /** Los mismos años para todas, aunque de alguna haya más. */
 export const ANIOS = [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024] as const;
-/** El número de cada empresa en la SEC. Las otras cinco no están. */
-export const CIK: Readonly<Record<string, number>> = { BBAR: 913059, CEPU: 1717161, CRES: 1034957, EDN: 1395213, GGAL: 1114700, IRSA: 933267, PAMP: 1469395, SUPV: 1517399, TECO2: 932470, TGSU2: 931427, YPFD: 904851 };
+/** El número de cada empresa en la SEC. Las demás no están. */
+export const CIK: Readonly<Record<string, number>> = { BBAR: 913059, BMA: 1347426, CEPU: 1717161, CRES: 1034957, EDN: 1395213, GGAL: 1114700, IRSA: 933267, LOMA: 1711375, PAMP: 1469395, SUPV: 1517399, TECO2: 932470, TGSU2: 931427, YPFD: 904851 };
 export type Signo = "gano" | "perdio" | "sin confirmar";
 /** `campo`, `informe`, `presentado` y `cruce` dicen de qué informe salió; `motivo` y `fuente`, qué pasó si hubo que revisarlo a mano. */
 export interface Anio { anio: number; signo: Signo; cierre?: string; campo?: string; informe?: string; presentado?: string; cruce?: string[]; motivo?: string; fuente?: string }

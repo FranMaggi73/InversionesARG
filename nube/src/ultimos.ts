@@ -4,6 +4,7 @@
  */
 import { banco, bajarBanco, cola, compartirBanco, motivoDe, UN_DIA, type Banco, type Copia } from "./copia.ts";
 import { lugar, sumarDias, valorAl } from "./cuentas.ts";
+import { EMPRESAS } from "./empresas.ts";
 import { hoyAca } from "./formato.ts";
 import { bajarJson } from "./red.ts";
 import { CONFIRMADOS, mediana, SALTO, type Serie } from "./splits.ts";
@@ -12,9 +13,10 @@ export const VIVO = "https://data912.com/live/arg_stocks";
 const CLAVE = "ultimos", UNA_HORA = 3_600_000;
 /** El panel, descontada la inflación, nunca se multiplicó ni se dividió por 4 en un año desde 2006. */
 const PANEL = Math.log(4);
+interface Fila { symbol: string; c: unknown }
 export type Falta = "sin precio" | "salto";
 /** `precios` está en la escala de la copia. `afuera`: empresas que siguen con el precio de la copia. */
-export interface Ultimos extends Banco { hora: number; dia: string; precios: Record<string, number>; afuera: Record<string, Falta> }
+export interface Ultimos extends Banco { hora: number; dia: string; /** Lo que mandó data912 de las empresas de la página, también de las que todavía no se abrieron. */ lista: Fila[]; precios: Record<string, number>; afuera: Record<string, Falta> }
 
 /**
  * Compara cada precio con el último de la copia. Uno que se aleja de la mediana de las demás tanto como un
@@ -43,6 +45,9 @@ export function revisarUltimos(v: unknown, c: Copia, cer: Serie, hoy: string): P
   return { precios, afuera };
 }
 
+/** Vuelve a revisar la misma lista, después de sumarle empresas a la copia. */
+export const otraVez = (u: Ultimos, c: Copia): Ultimos => ({ ...u, ...revisarUltimos(u.lista, c, u.cer, u.dia) });
+
 /** La serie, con el último precio puesto en el día de la consulta. Es para comparar, no para mostrar esa fecha. */
 export function conUltimo(s: Serie, dia: string, precio: number): Serie {
   const i = lugar(s.fechas, dia);
@@ -54,11 +59,9 @@ export function ultimosGuardados(c: Copia): Ultimos | null {
   try {
     const g = JSON.parse(localStorage.getItem(CLAVE) ?? "null"), edad = Date.now() - g.hora;
     if (!(edad >= 0 && edad < UNA_HORA) || g.copia !== c.bajada || g.dia !== hoyAca(g.hora)) return null;
-    const precios = Object.entries<any>(g.precios), afuera = Object.entries<any>(g.afuera);
-    if (!precios.length || !precios.every(([t, p]) => c.series[t] && Number.isFinite(p) && p > 0) || !afuera.every(([t, x]) => c.series[t] && (x === "salto" || x === "sin precio"))) return null;
-    const b = banco(c, g);
+    const b = banco(c, g), u = { hora: g.hora, dia: g.dia, lista: g.lista, ...revisarUltimos(g.lista, c, b.cer, g.dia), ...b };
     compartirBanco(c, b);
-    return { hora: g.hora, dia: g.dia, precios: g.precios, afuera: g.afuera, ...b };
+    return u;
   } catch {
     return null;
   }
@@ -72,8 +75,9 @@ export async function pedirUltimos(c: Copia): Promise<Ultimos | { motivo: string
   // Un precio de hoy contra una inflación de hace meses daría una ganancia que no existe
   if (dia <= c.hasta || b.cer.fechas.at(-1)! < sumarDias(dia, -7) || b.dolar.fechas.at(-1)! < sumarDias(dia, -10)) return { motivo: "el Banco Central no mandó la inflación y el dólar de estos días" };
   try {
-    const u: Ultimos = { hora, dia, ...revisarUltimos(lista, c, b.cer, dia), ...b }, desde = sumarDias(c.hasta, 1);
-    try { localStorage.setItem(CLAVE, JSON.stringify({ ...u, copia: c.bajada, cer: cola(b.cer, desde), dolar: cola(b.dolar, desde), tasa: cola(b.tasa, desde) })); } catch { /* sin almacenamiento se vuelve a pedir */ }
+    const revisado = revisarUltimos(lista, c, b.cer, dia), propias = (lista as any[]).flatMap((x): Fila[] => (EMPRESAS.some((e) => e.ticker === x?.symbol) ? [{ symbol: x.symbol, c: x.c }] : []));
+    const u: Ultimos = { hora, dia, lista: propias, ...revisado, ...b }, desde = sumarDias(c.hasta, 1);
+    try { localStorage.setItem(CLAVE, JSON.stringify({ hora, dia, lista: propias, copia: c.bajada, cer: cola(b.cer, desde), dolar: cola(b.dolar, desde), tasa: cola(b.tasa, desde) })); } catch { /* sin almacenamiento se vuelve a pedir */ }
     return u;
   } catch (e) {
     return { motivo: `data912 ${motivoDe(e)}` };

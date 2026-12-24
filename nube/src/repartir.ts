@@ -1,8 +1,8 @@
 /** 4. ¿Y si reparto? La misma plata en una sola empresa o en partes iguales entre varias, desde el mismo día. */
 import { juntar, peorCaida, sumarDias, valorAl } from "./cuentas.ts";
 import type { Contexto, Seccion } from "./contexto.ts";
-import { barra, h, plegable } from "./dom.ts";
-import { EMPRESAS, empresa, MAS_NEGOCIADAS } from "./empresas.ts";
+import { barra, grupos, h, plegable } from "./dom.ts";
+import { empresa, MAS_NEGOCIADAS, porGrupo } from "./empresas.ts";
 import * as f from "./formato.ts";
 import { conUltimo } from "./ultimos.ts";
 
@@ -23,9 +23,21 @@ export function seccionRepartir(): Seccion {
   const titular = h("h2", { id: "t-repartir", "aria-live": "polite" }), cuerpo = h("div", {}), primera = h("b", {});
   const listas = ["Segunda empresa", "Tercera empresa", "Cuarta empresa"].map((rotulo) => h("select", { "aria-label": rotulo }) as HTMLSelectElement);
   let ultimo: Contexto | null = null, otras: string[] | null = null;
-  listas.forEach((s) => s.addEventListener("change", () => { otras = listas.map((x) => x.value).filter((t) => t !== NADIE); if (ultimo) pintar(ultimo); }));
+  const trayendo = h("p", { class: "trayendo", role: "status" });
+  listas.forEach((s) => s.addEventListener("change", () => {
+    const previas = otras, c = ultimo!, nueva = s.value;
+    otras = listas.map((x) => x.value).filter((t) => t !== NADIE);
+    trayendo.replaceChildren();
+    if (nueva === NADIE || c.copia.series[nueva]) return pintar(c);
+    trayendo.replaceChildren(`Trayendo los precios de ${empresa(nueva).nombre}…`);
+    c.completar().then(() => trayendo.replaceChildren(), () => {
+      otras = previas;
+      pintar(ultimo!);
+      trayendo.replaceChildren(`No pudimos traer los precios de ${empresa(nueva).nombre}. Podés elegirla de nuevo.`);
+    });
+  }));
   const nodo = h("section", { class: "seccion ancho", id: "repartir", "aria-labelledby": "t-repartir" }, titular,
-    h("div", { class: "desde" }, h("span", {}, "Reparto entre ", primera, " y"), ...listas), cuerpo,
+    h("div", { class: "desde" }, h("span", {}, "Reparto entre ", primera, " y"), ...listas), trayendo, cuerpo,
     h("div", { class: "detalles" }, plegable("Cómo hicimos la cuenta", h("ul", { class: "puntos" },
       h("li", {}, "Ponés la misma plata en cada empresa el día de la compra y no tocás nada más. Con el tiempo, la que más sube pasa a pesar más."),
       h("li", {}, "Todas se comparan entre las mismas fechas. Si de una hay precios desde más tarde, la cuenta empieza ese día para todas."),
@@ -40,9 +52,10 @@ export function seccionRepartir(): Seccion {
     const demas = valen.length ? valen : sugeridas(elegida, hay), todas = [elegida, ...demas];
     primera.replaceChildren(c.empresa.nombre);
     listas.forEach((s, i) => {
-      const libres = EMPRESAS.filter((e) => hay(e.ticker) && (e.ticker === demas[i] || !todas.includes(e.ticker))).map((e) => [e.ticker, e.nombre] as const);
-      const opciones = [...(i || !demas[0] ? [[NADIE, "ninguna más"] as const] : []), ...libres];
-      if (opciones.map((o) => o[0]).join() !== [...s.options].map((o) => o.value).join()) s.replaceChildren(...opciones.map(([v, t]) => new Option(t, v)));
+      const libres = porGrupo((t) => (hay(t) || c.copia.mas.includes(t)) && (t === demas[i] || !todas.includes(t))), ninguna = i || !demas[0];
+      if ([...(ninguna ? [NADIE] : []), ...libres.flatMap((g) => g.empresas.map((e) => e.ticker))].join() !== [...s.options].map((o) => o.value).join()) {
+        s.replaceChildren(...(ninguna ? [new Option("ninguna más", NADIE)] : []), ...grupos(libres.map((g) => ({ grupo: g.grupo, opciones: g.empresas.map((e) => [e.ticker, e.nombre]) }))));
+      }
       s.value = demas[i] ?? NADIE;
       s.hidden = i > demas.length;
     });
@@ -71,7 +84,7 @@ export function seccionRepartir(): Seccion {
         h("figure", {}, h("figcaption", {}, "Cuánto tendrías hoy, en pesos"), h("div", { class: "barras" }, ...filas.map((x) => barra(x.clase, x.nombre, f.plata(c.monto * x.hoy), x.hoy / max)),
           barra("inflacion", "Hace falta para comprar lo mismo que entonces", f.plata(c.monto * inflacion), inflacion / max)))),
       h("p", { class: "medio" }, `Repartir siempre queda en el medio: con todo en ${mejor.nombre} hoy tendrías más, y con todo en ${peor.nombre}, menos. Cuál iba a ser cada una recién se sabe ahora.`),
-      h("p", { class: "aviso" }, h("strong", {}, "Repartir no te salva de una caída general. "), "Las 16 empresas son argentinas y suelen caer juntas: el 12 de agosto de 2019 bajaron todas el mismo día. Tampoco están las que dejaron de cotizar, y con ellas a algunos repartos les habría ido peor."),
+      h("p", { class: "aviso" }, h("strong", {}, "Repartir no te salva de una caída general. "), "Son todas empresas argentinas y suelen caer juntas: el 12 de agosto de 2019 bajaron el mismo día todas las que ya cotizaban. Tampoco están las que dejaron de cotizar, y con ellas a algunos repartos les habría ido peor."),
       h("p", { class: "nota" }, `La peor caída mira del ${f.dia(compra)} al ${f.dia(j.fechas.at(-1)!)}. Lo que tendrías hoy usa ${alDia ? `el último precio que informaba data912 el ${f.momento(u.hora)}` : `los precios del ${f.dia(hasta)}`}.`));
   }
   return { nodo, pintar };

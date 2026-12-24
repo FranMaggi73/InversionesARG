@@ -12,7 +12,17 @@ npm ci
 npm run demo
 ```
 
-Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con pausas: tarda unos 15 segundos.
+Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con pausas: tarda cerca de un minuto.
+
+## Los apartados
+
+| Archivo | Qué hace |
+|---|---|
+| `src/instrumentos.ts` | La lista del menú. Un apartado aparece solo cuando existe `src/<id>/index.ts` con `crear(): HTMLElement`, y se baja recién al abrirlo |
+| `src/rutas.ts` | Qué abre cada dirección: `#letras` y `#letras-riesgo` abren Letras; lo demás (`#esperar`, `#adivinar`) son secciones de Acciones, como siempre |
+| `src/acciones/` | Lo que antes era toda la página. Se abre por defecto |
+
+Las noticias y la economía están abajo de todos. Lo que sigue es sobre Acciones.
 
 ## Qué responde
 
@@ -30,13 +40,27 @@ Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con 
 
 Son de [data912.com](https://data912.com), el proyecto gratuito de una persona. No es una fuente oficial. Para no cargarlo:
 
-- `scripts/copia.ts` arma al compilar una copia de las 16 empresas (`src/copia/datos.json`, unos 110 KB comprimida). No se sube al repositorio. Si tiene menos de 12 horas no pide nada, y si la descarga falla queda la anterior y avisa. Con `npm run copia -- --forzar` se renueva igual.
-- **Todas terminan en la misma rueda.** data912 carga cada día de a poco, y por un rato unas empresas lo tienen y otras no. La copia se corta en la última rueda que tienen todas. Una empresa con más de 5 ruedas sin precio está suspendida o dejó de cotizar: queda afuera y no atrasa al resto. Las dos cosas se avisan en la consola. Desde 2020 hubo una sola rueda en la que faltó el precio de una de las 16, así que con 5 de margen no se saca a ninguna por un hueco suelto.
+- `scripts/copia.ts` arma al compilar una copia de las 41 empresas, con pausas de un segundo: `src/copia/datos.json`, con las 16 principales (unos 110 KB comprimida), y `mas.json`, con las otras 25 (unos 117 KB). La página abre solo con la primera; la segunda se baja, una vez, cuando alguien elige una de esas empresas o pide sumarlas a la lista. No se suben al repositorio. Si tiene menos de 12 horas no pide nada, y si la descarga falla queda la anterior y avisa. Con `npm run copia -- --forzar` se renueva igual.
+- **Todas terminan en la misma rueda.** data912 carga cada día de a poco, y por un rato unas empresas lo tienen y otras no. La copia se corta en la última rueda que tienen todas. Una empresa con más de 5 ruedas sin precio está suspendida o dejó de cotizar: queda afuera y no atrasa al resto. Las dos cosas se avisan en la consola. En el último año, en 5 de 250 ruedas le faltó el precio a alguna de las 41, así que con 5 de margen no se saca a ninguna por un hueco suelto.
 - La página abre con esa copia. Si tiene más de un día, pide una sola vez el último precio de todas (`data912.com/live/arg_stocks`, unos 3 KB) y la historia de la empresa elegida (unos 138 KB). La lista queda una hora en el navegador y la historia, un día. No hay ninguna tarea programada ni pedidos repetidos.
 - La inflación, el dólar y la tasa del plazo fijo hasta hoy son un pedido por serie al Banco Central, que comparten la lista y la empresa elegida.
 - Si data912 no contesta en 12 segundos o manda algo raro, queda la copia y se dice, con el motivo y la fecha.
 
 Antes de usar una respuesta se revisan la forma, las fechas, los ceros y los saltos, y que coincida con la copia (`src/data912.ts`). Se descartan los días corruptos conocidos, como el 03/08/2023. Las divisiones de acciones siguen la regla de `modules/splits.py`: se corrigen las confirmadas, y una empresa con un salto sin explicar no se muestra.
+
+### Qué empresas están
+
+La regla está en `scripts/elegir.ts` y se escribió antes de bajar los precios. Es la misma para todas las de `data912.com/live/arg_stocks`: en pesos, 5 años de precios o más, negociada en 95 de cada 100 ruedas (en 5 años y en el último), menos de 2 % de filas sin precio y ningún salto propio sin explicar desde 2006. El 24/12/2026, de 72 pasaron las 16 de siempre y otras 25.
+
+- **Las que estaban excluidas en `config.py`.** Entran Macro, BYMA y Comercial del Plata: el problema era con los precios de IOL, y en data912 tienen la historia completa, con los splits confirmados. ECOG sigue afuera: data912 no tiene su historia. `config.py` no cambia, porque el programa usa IOL.
+- **Mirgor entra.** El [comunicado 19010 de BYMA](https://www.byma.com.ar/en/comunicados/opciones-split-mirgor-cambio-de-valor-nominal) confirma el 10 a 1: la opción de $ 20.000 por 100 acciones pasó a $ 2.000 por 1.000.
+- **Morixe entra.** Pagó en acciones 609,466 % del capital en septiembre de 2025, según su aviso ante la [CNV](https://www.cnv.gov.ar/SitioWeb/Empresas/Empresa/30525346389): 7,0947 a 1.
+- **Un salto sin explicar:** AUSO, CADO, CELU, FERR, FIPL, GCDI, GCLA, LONG, PATA, SAMI y SEMI. Para PATA y SEMI hay páginas que hablan de una división, pero no encontramos una fuente oficial. Otras pueden ser subas o bajas de verdad: la regla no distingue, y no se adivina.
+- **Molinos (MOLI) pasaba la regla y se sacó** al revisar a mano las bajas de 18 a 33 %: ver `APARTADAS`.
+- **Se negocian poco:** GARO, GBAN, GRIM, INTR, RIGO y ROSE. **Poca historia o ninguna:** A3, ECOG, EDLH, EDSH, HSAT, IEB, INAG, RAGH, REGE, REIT y VALO. **Demasiadas filas sin precio:** DOME y POLL.
+- Una división de menos de 18 % puede haber pasado sin que la veamos.
+
+Cada grupo calibra el rango con sus propias empresas y tiene su propia medición, publicada en [RESULTADOS.md](../investigacion/RESULTADOS.md#las-otras-25-empresas-de-la-página). De las que mueven menos de $ 100 millones en un día común (la mediana de 63 ruedas al armar la copia), la página avisa que se negocian poco.
 
 ### El último precio de todas
 
@@ -76,14 +100,14 @@ Es la serie 1190 del Banco Central, «Tasa de interés de depósitos a plazo fij
 Está en `src/repartir.ts`. Partes iguales el día de la compra y nada más: no se vuelve a repartir, así que el conjunto es el promedio de lo que se multiplicó cada una.
 
 - **Mismas fechas para todas:** desde el mes elegido en la sección anterior, o desde el primer día con precio de todas. Si no llegó el último precio de alguna, todas terminan en la copia. La peor caída usa solo la historia, que tiene fechas.
-- **Ejemplo inicial.** La empresa elegida y las dos más negociadas de otro rubro, según precio por cantidad en data912 entre el 24/12/2025 y el 23/12/2026 (`MAS_NEGOCIADAS`). La regla no mira resultados. Con Galicia da YPF y Pampa, y repartir sale mejor en las dos cosas; con YPF da menos plata, y con Pampa, una caída mayor.
+- **Ejemplo inicial.** La empresa elegida y las dos más negociadas de otro rubro, según precio por cantidad en data912 entre el 24/12/2025 y el 23/12/2026 (`MAS_NEGOCIADAS`), de las que ya están cargadas. La regla no mira resultados. Con Galicia da YPF y Pampa, y repartir sale mejor en las dos cosas; con YPF da menos plata, y con Pampa, una caída mayor.
 - El titular compara contra poner todo en la empresa elegida. Menos de 2 puntos de caída o de 5 % de plata se dice como «casi igual».
 
 ## Los balances
 
-Están en `src/balances.json`, un archivo fijo y revisado: cada año con su signo, el campo, el informe de origen y con qué se cruzó. La página no le pide nada a la SEC. `npm run balances` vuelve a bajar los datos (11 consultas, con pausas), avisa las diferencias y termina en error si hay alguna; con `-- --escribir` las guarda para revisarlas con `git diff`. Hace falta una vez por año, después de abril y de octubre.
+Están en `src/balances.json`, un archivo fijo y revisado: cada año con su signo, el campo, el informe de origen y con qué se cruzó. La página no le pide nada a la SEC. `npm run balances` vuelve a bajar los datos (13 consultas, con pausas), avisa las diferencias y termina en error si hay alguna; con `-- --escribir` las guarda para revisarlas con `git diff`. Hace falta una vez por año, después de abril y de octubre.
 
-**La regla, igual para las 11** (`scripts/balances.ts`):
+**La regla, igual para las 13** (`scripts/balances.ts`):
 
 1. El dato es `ProfitLoss`, el resultado final de toda la empresa. Si el informe no lo trae, `ProfitLossAttributableToOwnersOfParent`, la parte de los dueños de las acciones. Pasa en Transportadora de Gas del Sur.
 2. Se miran todos los informes anuales (20-F y 20-F/A) que traen el año, porque cada uno lo repite con otro monto. Solo importa el signo.
@@ -94,11 +118,13 @@ Están en `src/balances.json`, un archivo fijo y revisado: cada año con su sign
 | | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 |
 |---|---|---|---|---|---|---|---|---|
 | BBVA Argentina | ganó | perdió | ganó | ganó | ganó | ganó | ganó | ganó |
+| Banco Macro | ganó | perdió | ganó | ganó | ganó | ganó | ganó | ganó |
 | Central Puerto | ganó | ganó | ganó \* | ganó \* | perdió | ganó | ganó | ganó |
 | Cresud | ? | ganó | perdió | ganó \* | perdió \* | ganó | ganó | ganó |
 | Edenor | ganó | ganó \* | ganó \* | perdió \* | perdió | perdió | ganó | ganó |
 | Galicia | ganó | perdió | ganó | ganó | ganó | ganó | ganó | ganó |
 | IRSA | ? | ganó | perdió | ganó | perdió | ganó | ganó | perdió |
+| Loma Negra | ganó | ganó | ganó | ganó | ganó | ganó | ganó | ganó |
 | Pampa Energía | ganó | ganó | ganó | perdió | ganó | ganó | ganó | ganó |
 | Supervielle | perdió | perdió | perdió | ganó | perdió | perdió | ganó | ganó |
 | Telecom | ganó | ganó | perdió | perdió | ganó | perdió | perdió | ganó |
@@ -121,7 +147,7 @@ Para tener en cuenta:
 - **Inflación.** Casi todos los informes la descuentan, y eso puede dar vuelta el signo: Supervielle anunció ganancias en 2017, sin ajustar, y acá figura con pérdida. YPF no ajusta, porque lleva sus cuentas en dólares.
 - **2025 no se muestra**, aunque el servicio ya lo traiga para algunas: las empresas se comparan con los mismos años.
 - **Cresud e IRSA cierran en junio:** su 2024 termina en junio de 2024.
-- **Aluar, Metrogas, Transener, Ternium y Transportadora de Gas del Norte** no están en estos datos, y la página lo dice. La matriz de Ternium sí presenta informes, pero es otra empresa.
+- **Las otras 28** no están en estos datos, y la página lo dice. La matriz de Ternium sí presenta informes, pero es otra empresa.
 
 ## Vista previa del enlace
 
@@ -129,12 +155,12 @@ Las etiquetas están en `index.html` y la imagen es `public/compartir.png`. No l
 
 ## Límites
 
-- Las 16 empresas son las que hoy siguen cotizando. Faltan las que dejaron de hacerlo, y eso mejora la historia.
+- Las 41 empresas son las que hoy siguen cotizando. Faltan las que dejaron de hacerlo, y eso mejora la historia.
 - No cuenta dividendos, impuestos ni comisiones.
 - La tasa del plazo fijo es un promedio: cada banco paga distinto.
 - El dólar minorista del Banco Central empieza en junio de 2010. Durante el cepo no cualquiera podía comprarlo.
 - El CER sigue a la inflación oficial, que entre 2007 y 2015 fue muy cuestionada por baja.
-- El rango se midió con las 16 empresas juntas. En 2025 y 2026 el precio terminó por debajo más veces de lo esperado.
+- El rango se midió por grupo, no por empresa: en la que menos acertó, a un mes, quedó adentro 72 de cada 100 veces. En 2025 y 2026 el precio terminó por debajo más veces de lo esperado.
 
 ## Seguridad
 

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { emparejar } from "../scripts/copia.ts";
-import { interpretarBcra, interpretarTasa, leerCopia, VERSION, sumarCola, type Copia } from "../src/copia.ts";
+import { interpretarBcra, interpretarTasa, leerCopia, VERSION, sumarCola, sumarMas, type Copia } from "../src/copia.ts";
 import { codificar, distancias } from "../src/codigo.ts";
 import { plazoFijo, sumarDias } from "../src/cuentas.ts";
 import { aSerie, direccion, interpretar, revisar, type Fila } from "../src/data912.ts";
@@ -153,7 +153,7 @@ test("si falla solo la tasa, lo demás se actualiza y el plazo fijo no se invent
 });
 
 // ---------- El último precio de todas ----------
-const { conUltimo, pedirUltimos, revisarUltimos, ultimosGuardados } = await import("../src/ultimos.ts");
+const { conUltimo, otraVez, pedirUltimos, revisarUltimos, ultimosGuardados } = await import("../src/ultimos.ts");
 const { CONFIRMADOS } = await import("../src/splits.ts");
 const { hoyAca } = await import("../src/formato.ts");
 const ultimo = (c: Copia, t: string) => c.series[t]!.cierres.at(-1)!;
@@ -214,7 +214,24 @@ test("la lista se pide una vez, comparte el Banco Central con la empresa elegida
   assert.deepEqual(pedidos.map((x) => x.split("?")[0]!.split("/").at(-1)).sort(), ["1190", "30", "4", "GGAL", "arg_stocks"], "un pedido por serie");
   assert.equal(ultimosGuardados(copiaDe(31)), null, "no se mezcla con otra copia");
   const sano = guardado.ultimos!;
-  for (const roto of ["{", "null", sano.replace(/"hora":\d+/, `"hora":${Date.now() - 3_600_001}`), sano.replace(/"GGAL":[\d.]+/, '"GGAL":"9"'), sano.replace(/"GGAL":[\d.]+/, '"OTRA":9')]) { guardado.ultimos = roto; assert.equal(ultimosGuardados(c), null); }
+  for (const roto of ["{", "null", sano.replace(/"hora":\d+/, `"hora":${Date.now() - 3_600_001}`), sano.replace(/"lista":\[.*?\]/, '"lista":null'), sano.replace(/"lista":\[.*?\]/, '"lista":[]')]) { guardado.ultimos = roto; assert.equal(ultimosGuardados(c), null); }
+});
+
+test("las otras empresas se suman a la copia abierta y usan la misma lista, sin otro pedido", async () => {
+  const c = copiaDe(30), otras = precios(7, 300, "2026-12-18"), v = { version: VERSION, bajada: new Date(c.bajada).toISOString(), precios: { LOMA: codificar(otras.cierres) }, plata: { LOMA: 5e6 } };
+  c.mas.push("LOMA");
+  conBanco(() => Response.json([...vivo(c), { symbol: "LOMA", c: otras.cierres.at(-1)! * 1.03 }, { symbol: "GGALD", c: 3 }]));
+  const u = await pedirUltimos(c), antes = pedidos.length;
+  assert.ok("precios" in u && !("LOMA" in u.precios) && !u.lista.some((x) => x.symbol === "GGALD"));
+  for (const roto of [null, {}, { ...v, version: 2 }, { ...v, bajada: "2026-01-01T00:00:00Z" }, { ...v, precios: {} }, { ...v, precios: { LOMA: [1] } }]) {
+    assert.throws(() => sumarMas(c, roto));
+    assert.equal("LOMA" in c.series, false, "a medias no se suma nada");
+  }
+  sumarMas(c, v);
+  assert.deepEqual([c.series.LOMA!.fechas, c.plata], [c.fechas, { LOMA: 5e6 }]);
+  const x = otraVez(u, c);
+  assert.ok(Math.abs(x.precios.LOMA! / ultimo(c, "LOMA") - 1.03) < 1e-3 && x.precios.GGAL === u.precios.GGAL);
+  assert.deepEqual([ultimosGuardados(c), pedidos.length], [x, antes]);
 });
 
 test("lista caída, lenta o rara, o sin inflación reciente: no se usa nada y se dice por qué", async () => {

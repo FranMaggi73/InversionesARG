@@ -1,7 +1,7 @@
-/** 3. ¿Y si hubiera comprado y esperado? Contra la inflación, un plazo fijo y el dólar oficial, para las 16 empresas. */
+/** 3. ¿Y si hubiera comprado y esperado? Contra la inflación, un plazo fijo y el dólar oficial, para todas las empresas. */
 import { comienzos, esperar, perdidas, plazoFijo } from "./cuentas.ts";
 import type { Contexto, Seccion } from "./contexto.ts";
-import { barra, h, icono, plegable, ubicar } from "./dom.ts";
+import { barra, boton, h, icono, plegable, ubicar } from "./dom.ts";
 import { empresa } from "./empresas.ts";
 import * as f from "./formato.ts";
 import { conUltimo } from "./ultimos.ts";
@@ -39,7 +39,15 @@ function opciones(s: HTMLSelectElement, lista: [valor: string, texto: string][],
 const juntas = new Intl.ListFormat("es-AR");
 
 export function seccionEsperar(alElegir: (mes: string) => void): Seccion {
-  const titular = h("h2", { id: "t-esperar", "aria-live": "polite" }), cuerpo = h("div", {}), cuantas = h("h3", {}), lista = h("div", {}), panel = plegable(cuantas, lista), nota = h("p", { class: "nota" });
+  const titular = h("h2", { id: "t-esperar", "aria-live": "polite" }), cuerpo = h("div", {}), cuantas = h("h3", {}), lista = h("div", {}), faltaron = h("p", { class: "error", role: "status" }), panel = plegable(cuantas, lista, faltaron), nota = h("p", { class: "nota" });
+  let traer: Contexto["completar"] | null = null;
+  const sumar = boton("", () => {
+    sumar.disabled = true;
+    faltaron.replaceChildren();
+    // El botón se va al terminar: el foco vuelve al título de la lista
+    traer!().then(() => panel.querySelector("summary")!.focus(), () => faltaron.replaceChildren("No pudimos traer las otras empresas. Probá de nuevo.")).finally(() => { sumar.disabled = false; });
+  }, "secundario");
+  panel.append(sumar);
   const selMes = h("select", { id: "desde-mes", "aria-label": "Mes de la compra" }) as HTMLSelectElement, selAnio = h("select", { id: "desde-anio", "aria-label": "Año de la compra" }) as HTMLSelectElement;
   for (const s of [selMes, selAnio]) s.addEventListener("change", () => alElegir(`${selAnio.value}-${selMes.value}`));
   const nodo = h("section", { class: "seccion ancho", id: "esperar", "aria-labelledby": "t-esperar" }, titular,
@@ -49,7 +57,7 @@ export function seccionEsperar(alElegir: (mes: string) => void): Seccion {
       h("li", {}, "El plazo fijo usa la tasa promedio que los bancos les pagaron a las personas, según el Banco Central. Cada 30 días se renueva todo, con los intereses, a la tasa de ese día. El último se cuenta por los días que pasaron. La tasa junta plazos fijos de distinta duración."),
       h("li", {}, "La inflación sale del CER, un índice oficial que publica el Banco Central. Entre 2007 y 2015 la inflación oficial fue muy cuestionada por marcar menos que otras mediciones: en compras de esos años, ganarle era más fácil de lo que parece."),
       h("li", {}, "El dólar es el oficial para el público que informa el Banco Central, desde junio de 2010. No suma lo que esos dólares podrían haber rendido."),
-      h("li", {}, "Son 16 empresas que hoy siguen en la bolsa. Las que quebraron o se fueron no están, y eso hace ver la historia mejor de lo que fue.")))), nota);
+      h("li", {}, "Son empresas que hoy siguen en la bolsa. Las que quebraron o se fueron no están, y eso hace ver la historia mejor de lo que fue.")))), nota);
 
   function pintar(c: Contexto) {
     const u = c.ultimos, { cer, dolar, tasa } = u ?? c.precios, propio = u?.precios[c.empresa.ticker], serie = u && propio ? conUltimo(c.precios.serie, u.dia, propio) : c.precios.serie;
@@ -80,6 +88,10 @@ export function seccionEsperar(alElegir: (mes: string) => void): Seccion {
         x.dolar ? "Durante el cepo, cuando comprar dólares estaba limitado, no cualquiera conseguía el dólar oficial." : "El dólar oficial no aparece porque el Banco Central publica ese dato desde junio de 2010."),
       h("p", { class: "aviso" }, h("strong", {}, "El momento cambia todo. "), `Probamos comprar ${c.empresa.nombre} al empezar cada mes desde ${f.mes(inicios[0]!)}. De ${p.total} comienzos, en ${p.perdio} hoy estarías perdiendo contra la inflación.`));
 
+    const otrasMas = c.copia.mas.filter((t) => !c.copia.series[t]).length;
+    traer = c.completar;
+    sumar.hidden = !otrasMas;
+    sumar.replaceChildren(`Sumar las otras ${otrasMas} empresas`);
     // Las demás salen de la copia, con el último precio si llegó y se pudo comprobar
     const otras = Object.entries(c.copia.series).flatMap(([t, s]) => {
       const propia = t === c.empresa.ticker, p = u?.precios[t], y = s.fechas[0]!.slice(0, 7) > desde.slice(0, 7) ? null : propia ? x : u && p ? esperar(conUltimo(s, u.dia, p), cer, dolar, desde, u.dia) : esperar(s, c.copia.cer, c.copia.dolar, desde, c.copia.hasta);

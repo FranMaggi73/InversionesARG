@@ -15,7 +15,7 @@ export function seccionAdivinar(): HTMLElement {
         h("p", {}, `Lo pusimos a prueba ${FECHAS} veces, con precios reales de 2010 a 2024. También intentamos ${VARIANTES} formas de mejorarlo y ninguna alcanzó. Por eso esta página no te dice qué va a pasar.`)),
       h("figure", {}, h("figcaption", {}, "De cada 100 veces, cuántas acertó"), grupo(corto), grupo(mes))),
     h("div", { class: "detalles" }, plegable("Ver los números de la prueba",
-      h("p", {}, "El programa usa XGBoost, un método que aprende de ejemplos. Se lo probó solo en fechas que no había visto."),
+      h("p", {}, "El programa usa XGBoost, un método que aprende de ejemplos. Se lo probó solo en fechas que no había visto, con 16 de las empresas de esta página."),
       tabla("Aciertos del programa", ["", ...HISTORICO.map((m) => `A ${m.plazo}`)], [
         ["El programa acertó", ...HISTORICO.map((m) => f.pct(m.modelo))], ["Decir siempre «sube» acertó", ...HISTORICO.map((m) => f.pct(m.sube))],
         ["Diferencia, en puntos", ...HISTORICO.map((m) => f.puntos(m.diferencia.pp))], ["Margen de error", ...HISTORICO.map((m) => `de ${f.puntos(m.diferencia.min)} a ${f.puntos(m.diferencia.max)}`)]]),

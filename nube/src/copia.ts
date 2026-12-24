@@ -9,21 +9,36 @@ import type { Serie, Series } from "./splits.ts";
 
 export const UN_DIA = 86_400_000;
 export interface Banco { cer: Serie; dolar: Serie; /** Plazo fijo de personas, % nominal anual. */ tasa: Serie }
-export interface Copia extends Banco { bajada: number; series: Series; hasta: string }
-export const VERSION = 2;
+/**
+ * `series` empieza con las 16 principales; `sumarMas` le agrega las otras. `mas` dice cuáles hay para pedir.
+ * `plata` es cuánto se negocia en un día común, en pesos, de cada una de las otras.
+ */
+export interface Copia extends Banco { bajada: number; series: Series; hasta: string; fechas: string[]; mas: string[]; plata: Record<string, number> }
+export const VERSION = 3;
 /** `alDia` es falso si hubo que quedarse con la copia; `motivo` dice por qué. */
 export interface Precios extends Banco { serie: Serie; alDia: boolean; motivo?: string }
 
+/** Los precios de una empresa, con un lugar por cada fecha de la copia. */
+function leerSerie(fechas: string[], codigo: Codigo): Serie {
+  if (codigo.length !== fechas.length) throw new Error("copia incompleta");
+  const valores = decodificar(codigo), con = valores.flatMap((x, i) => (x === null ? [] : [i]));
+  return { fechas: con.map((i) => fechas[i]!), cierres: con.map((i) => valores[i]!) };
+}
 export function leerCopia(v: any): Copia {
   if (v?.version !== VERSION || !Array.isArray(v.dias) || Number.isNaN(Date.parse(v.bajada))) throw new Error("copia desconocida");
-  const fechas = fechasDe(v.inicio, v.dias), serie = (codigo: Codigo): Serie => {
-    if (codigo.length !== fechas.length) throw new Error("copia incompleta");
-    const valores = decodificar(codigo), con = valores.flatMap((x, i) => (x === null ? [] : [i]));
-    return { fechas: con.map((i) => fechas[i]!), cierres: con.map((i) => valores[i]!) };
-  };
-  return { bajada: Date.parse(v.bajada), hasta: fechas.at(-1)!, cer: serie(v.cer), dolar: serie(v.dolar), tasa: serie(v.tasa), series: Object.fromEntries(Object.entries<any>(v.precios).map(([t, x]) => [t, serie(x)])) };
+  const fechas = fechasDe(v.inicio, v.dias), serie = (codigo: Codigo) => leerSerie(fechas, codigo);
+  return { bajada: Date.parse(v.bajada), hasta: fechas.at(-1)!, fechas, mas: v.mas ?? [], plata: {}, cer: serie(v.cer), dolar: serie(v.dolar), tasa: serie(v.tasa), series: Object.fromEntries(Object.entries<any>(v.precios).map(([t, x]) => [t, serie(x)])) };
 }
 export const bajarCopia = async (url: string) => leerCopia(await bajarJson(url, 3_000_000));
+
+/** Suma las otras empresas a la copia que ya está abierta. Las dos partes tienen que ser de la misma descarga. */
+export function sumarMas(c: Copia, v: any) {
+  if (v?.version !== VERSION || Date.parse(v.bajada) !== c.bajada) throw new Error("es de otra copia");
+  const nuevas = c.mas.map((t) => [t, leerSerie(c.fechas, v.precios[t])] as const);
+  Object.assign(c.plata, v.plata);
+  Object.assign(c.series, Object.fromEntries(nuevas));
+}
+export const bajarMas = async (url: string, c: Copia) => sumarMas(c, await bajarJson(url, 3_000_000));
 
 /** Agrega al final lo que `nueva` trae después de la copia, llevado a la misma escala. */
 export function sumarCola(base: Serie, nueva: Serie): Serie {

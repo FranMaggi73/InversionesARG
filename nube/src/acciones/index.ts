@@ -4,24 +4,25 @@ import { seccionBalances } from "../balances.ts";
 import { seccionCaida } from "../caida.ts";
 import type { Contexto } from "../contexto.ts";
 import URL_COPIA from "../copia/datos.json?url";
-import { alInstante, bajarCopia, pedir, type Copia, type Precios } from "../copia.ts";
+import URL_MAS from "../copia/mas.json?url";
+import { alInstante, bajarCopia, bajarMas, pedir, type Copia, type Precios } from "../copia.ts";
 import { calibrar, sumarDias, type Cuantiles } from "../cuentas.ts";
-import { banda, boton, esperando, h, selector } from "../dom.ts";
-import { EMPRESAS, empresa } from "../empresas.ts";
+import { banda, boton, esperando, grupos, h, selector } from "../dom.ts";
+import { empresa, porGrupo, PRINCIPALES } from "../empresas.ts";
 import { seccionEsperar } from "../esperar.ts";
 import * as f from "../formato.ts";
-import { HISTORICO } from "../historico.ts";
+import { HISTORICO, PRUEBA_MAS, PRUEBA_PRINCIPALES } from "../historico.ts";
 import { seccionIdeas } from "../ideas.ts";
 import { seccionRepartir } from "../repartir.ts";
 import { seccionRiesgo } from "../riesgo.ts";
 import { irA } from "../rutas.ts";
-import { copiaVieja, pedirUltimos, ultimosGuardados, type Ultimos } from "../ultimos.ts";
+import { copiaVieja, otraVez, pedirUltimos, ultimosGuardados, type Ultimos } from "../ultimos.ts";
 
 const DEMORA_MS = 400, INICIAL = "GGAL";
 
 function armar(raiz: HTMLElement, copia: Copia) {
-  const disponibles = EMPRESAS.filter((e) => copia.series[e.ticker]), cuantiles = new Map<number, Cuantiles>(HISTORICO.map((m) => [m.ruedas, calibrar(copia.series, m.ruedas, sumarDias(copia.hasta, 1))]));
-  let ticker = copia.series[INICIAL] ? INICIAL : disponibles[0]!.ticker, monto = f.MONTO_INICIAL, medicion = HISTORICO[1], precios: Precios = alInstante(copia, ticker);
+  const principales = PRINCIPALES.filter((e) => copia.series[e.ticker]), cuantiles = new Map<string, Cuantiles>();
+  let ticker = copia.series[INICIAL] ? INICIAL : principales[0]!.ticker, monto = f.MONTO_INICIAL, medicion = HISTORICO[1], precios: Precios = alInstante(copia, ticker);
   let ultimos: Ultimos | null = ultimosGuardados(copia), motivo: string | undefined;
   // Los diez años se cuentan desde hoy, para que el mes no cambie solo cuando llegan precios nuevos
   let desde = sumarDias(f.hoyAca(), -3652).slice(0, 7);
@@ -30,16 +31,34 @@ function armar(raiz: HTMLElement, copia: Copia) {
   const pedidos = new Map<string, Precios>();
 
   const campo = h("input", { id: "monto", type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 20, value: f.entero(monto), "aria-describedby": "error-monto" }) as HTMLInputElement;
-  const error = h("p", { id: "error-monto", class: "error", role: "status" }), lista = h("select", { id: "empresa" }, ...disponibles.map((e) => h("option", { value: e.ticker, ...(e.ticker === ticker && { selected: "" }) }, `${e.nombre} (${e.rubro})`))) as HTMLSelectElement;
+  const error = h("p", { id: "error-monto", class: "error", role: "status" }), lista = h("select", { id: "empresa" }, ...grupos(porGrupo((t) => !!copia.series[t] || copia.mas.includes(t)).map((g) => ({ grupo: g.grupo, opciones: g.empresas.map((e) => [e.ticker, `${e.nombre} (${e.rubro})`]) })))) as HTMLSelectElement;
+  lista.value = ticker;
+  const trayendo = h("p", { class: "trayendo", role: "status" });
   const formulario = h("form", { id: "elegir", autocomplete: "off" },
     h("div", { class: "campo" }, h("label", { for: "monto" }, "Pongo"), h("div", { class: "con-signo" }, h("span", { "aria-hidden": "true" }, "$"), campo)),
     h("div", { class: "campo" }, h("label", { for: "empresa" }, "en acciones de"), lista),
-    h("div", { class: "campo" }, h("span", { "aria-hidden": "true" }, "y miro a"), selector("plazo", "Plazo", HISTORICO.map((m) => [String(m.ruedas), m.plazo]), String(medicion.ruedas), (v) => { medicion = HISTORICO.find((m) => String(m.ruedas) === v)!; pintar(); })), error);
+    h("div", { class: "campo" }, h("span", { "aria-hidden": "true" }, "y miro a"), selector("plazo", "Plazo", HISTORICO.map((m) => [String(m.ruedas), m.plazo]), String(medicion.ruedas), (v) => { medicion = HISTORICO.find((m) => String(m.ruedas) === v)!; pintar(); })), error, trayendo);
   const estado = h("p", { class: "nota estado", role: "status" });
   const historia = [seccionEsperar((mes) => { desde = mes; pintarHistoria(); }), seccionRepartir()], balances = seccionBalances(), ideas = seccionIdeas();
   const secciones = [seccionRiesgo(formulario, estado), seccionCaida(), ...historia, balances, ideas];
 
-  const contexto = (): Contexto => ({ empresa: empresa(ticker), monto, desde, medicion, cuantiles: cuantiles.get(medicion.ruedas)!, precios, copia, ultimos, ...(motivo && { motivo }) });
+  /** El rango se calibra con el grupo en el que se lo probó: las 16 principales o las otras. */
+  function calibrado(mas: boolean): Cuantiles {
+    const clave = `${mas} ${medicion.ruedas}`, previo = cuantiles.get(clave);
+    if (previo) return previo;
+    const q = calibrar(Object.fromEntries(Object.entries(copia.series).filter(([t]) => !!empresa(t).mas === mas)), medicion.ruedas, sumarDias(copia.hasta, 1));
+    cuantiles.set(clave, q);
+    return q;
+  }
+  let bajando: Promise<void> | undefined;
+  /** Las empresas que no vinieron con la primera carga: se bajan todas juntas, una sola vez. */
+  function completar(): Promise<void> {
+    return bajando ??= bajarMas(new URL(URL_MAS, document.baseURI).href, copia).then(() => {
+      if (ultimos) try { ultimos = otraVez(ultimos, copia); } catch { /* las nuevas quedan con el precio de la copia */ }
+      pintar();
+    }, (e) => { bajando = undefined; throw e; });
+  }
+  const contexto = (): Contexto => ({ empresa: empresa(ticker), monto, desde, medicion, cuantiles: calibrado(!!empresa(ticker).mas), prueba: empresa(ticker).mas ? PRUEBA_MAS : PRUEBA_PRINCIPALES, completar, precios, copia, ultimos, ...(motivo && { motivo }) });
   function pintar() {
     const c = contexto();
     for (const s of secciones) s.pintar(c);
@@ -85,7 +104,20 @@ function armar(raiz: HTMLElement, copia: Copia) {
   }
 
   formulario.addEventListener("submit", (e) => { e.preventDefault(); campo.blur(); });
-  lista.addEventListener("change", () => { ticker = lista.value; traer(DEMORA_MS); });
+  /** Cambia de empresa. Si sus precios todavía no están, sigue la anterior hasta que lleguen. */
+  function elegir() {
+    const t = lista.value;
+    trayendo.replaceChildren();
+    if (copia.series[t]) { ticker = t; traer(DEMORA_MS); return; }
+    trayendo.replaceChildren(`Trayendo los precios de ${empresa(t).nombre}…`);
+    completar().then(() => { if (lista.value === t) elegir(); }, (e) => {
+      console.error(e);
+      if (lista.value !== t) return;
+      lista.value = ticker;
+      trayendo.replaceChildren(`No pudimos traer los precios de ${empresa(t).nombre}. Seguís viendo ${empresa(ticker).nombre}. `, boton("Probar de nuevo", () => { lista.value = t; elegir(); lista.focus(); }, "enlace"));
+    });
+  }
+  lista.addEventListener("change", elegir);
   campo.addEventListener("input", () => {
     const v = f.leerMonto(campo.value), malo = v === null || v < f.MONTO_MINIMO || v > f.MONTO_MAXIMO;
     monto = v === null || v < f.MONTO_MINIMO ? f.MONTO_INICIAL : Math.min(v, f.MONTO_MAXIMO);

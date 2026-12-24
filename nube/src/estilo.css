@@ -17,6 +17,7 @@
 /* ---------- Base ----------
    Sin el atajo «font» junto a font-stretch: el minificador los une en algo inválido. */
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
 body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--fondo); color: var(--tinta); font: 1.125rem/1.5 Asap, system-ui, sans-serif; }
 main { flex: 1; outline: 0; }
@@ -71,7 +72,6 @@ thead th { color: var(--tenue); font-size: .95rem; }
 .marca { font-weight: 700; font-stretch: 75%; font-size: 1.5rem; text-decoration: none; }
 .marca i { font-style: normal; color: var(--accion); }
 #menu { display: flex; align-self: stretch; gap: .25rem; margin-inline: auto 1rem; font-family: Saira, system-ui, sans-serif; }
-#menu[hidden] { display: none; }
 #menu a { display: flex; align-items: center; padding: 4px 1rem 0; border-bottom: 4px solid transparent; color: var(--tenue); font-weight: 600; font-stretch: 87%; font-size: 1.15rem; text-decoration: none; white-space: nowrap; }
 #menu a:hover { color: var(--tinta); }
 #menu [aria-current] { color: var(--tinta); font-weight: 700; border-color: var(--accion); }
@@ -90,11 +90,15 @@ input[type=text] { width: 11rem; padding: .2rem .7rem .2rem 2rem; font-variant-n
 input[aria-invalid=true] { border-color: var(--mal); }
 #empresa { width: 25rem; }
 select { max-width: 100%; appearance: none; padding: .2rem 2.6rem .2rem .7rem; background-image: linear-gradient(45deg, transparent 50%, var(--tinta) 50%), linear-gradient(-45deg, transparent 50%, var(--tinta) 50%); background-size: 8px 8px; background-position: right 1.35rem center, right .85rem center; background-repeat: no-repeat; text-overflow: ellipsis; }
-option { font-size: 1.1rem; font-weight: 500; }
+option, optgroup { font-size: 1.1rem; font-weight: 500; }
+optgroup { color: var(--tenue); font-weight: 700; }
+option { color: var(--tinta); }
 .con-signo { position: relative; }
 .con-signo > span { position: absolute; left: .75rem; top: 50%; transform: translateY(-50%); font-weight: 700; font-size: 1.6rem; }
 .error { flex-basis: 100%; color: var(--mal); font-family: Asap, system-ui, sans-serif; font-weight: 600; }
-.error:empty { display: none; }
+:is(.error, .trayendo):empty { display: none; }
+.trayendo { flex-basis: 100%; font-family: Asap, system-ui, sans-serif; font-weight: 600; }
+.desde + .trayendo { margin-top: .8rem; }
 .selector { display: flex; height: 3.1rem; box-shadow: inset 0 -3px var(--linea); }
 .selector label { position: relative; height: 100%; cursor: pointer; }
 .selector input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
@@ -153,6 +157,7 @@ option { font-size: 1.1rem; font-weight: 500; }
 #esperar .detalles > details:first-child > div { max-width: none; }
 summary h3 { font-size: 1.3rem; }
 .detalles + .nota { margin-top: 1rem; }
+.todas + .error { margin-top: 1rem; }
 .todas { columns: 2; column-gap: 4rem; margin-top: 1.1rem; }
 .todas li { display: grid; grid-template-columns: 1.25rem 1fr auto; align-items: center; gap: .2rem .6rem; padding: .45rem 0; break-inside: avoid; }
 .todas b { font-family: Saira, system-ui, sans-serif; font-weight: 700; font-stretch: 80%; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
@@ -226,7 +231,7 @@ figcaption { margin-top: 1.1rem; font-weight: 600; }
   .entrada { font-size: 1rem; line-height: 1.42; }
   #elegir { gap: .7rem .9rem; margin: .8rem 0 1.2rem; }
   .campo:nth-child(2) { order: 3; flex-basis: 100%; }
-  .error { order: 4; }
+  :is(.error, .trayendo) { order: 4; }
   .campo > :is(label, span) { font-size: .95rem; }
   input[type=text], select { min-height: 2.9rem; }
   .selector { height: 2.9rem; }

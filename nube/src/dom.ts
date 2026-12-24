@@ -45,6 +45,9 @@ export function selector(nombre: string, rotulo: string, opciones: [valor: strin
 
 export const plegable = (titulo: string | HTMLElement, ...hijos: Hijo[]) => h("details", {}, h("summary", {}, titulo, icono("abrir")), ...hijos);
 
+/** Opciones de una lista, juntas por grupo. */
+export const grupos = (lista: { grupo: string; opciones: [valor: string, texto: string][] }[]) => lista.map((g) => h("optgroup", { label: g.grupo }, ...g.opciones.map(([value, texto]) => h("option", { value }, texto))));
+
 /** Una barra con su rótulo y su cifra; `parte` va de 0 a 1. */
 export const barra = (clase: string, rotulo: string, cifra: string, parte: number) => h("div", { class: `barra-h ${clase}` }, h("span", {}, rotulo), h("b", {}, cifra),
   h("div", { class: "pista", "aria-hidden": "true" }, ubicar(h("i", {}), { width: `${Math.max(0.5, parte * 100)}%` })));

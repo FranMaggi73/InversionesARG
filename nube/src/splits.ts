@@ -12,6 +12,8 @@ export const CONFIRMADOS: readonly Split[] = [
   { ticker: "YPFD", fecha: "2026-08-03", proporcion: 10, fuente: "https://www.cronista.com/economia-politica/que-es-un-split-y-por-que-ypf-hizo-uno/" },
   { ticker: "BYMA", fecha: "2025-05-26", proporcion: 2, fuente: "https://www.byma.com.ar/newsroom/byma-anuncia-pago-en-acciones" },
   { ticker: "COME", fecha: "2025-08-13", proporcion: 2.2443, fuente: "https://scp.com.ar/pdf/HR%20-%20AGO%20-%20Dividendos%20en%20Efectivo%20y%20en%20Acciones..pdf" },
+  { ticker: "MIRG", fecha: "2026-08-03", proporcion: 10, fuente: "https://www.byma.com.ar/en/comunicados/opciones-split-mirgor-cambio-de-valor-nominal" },
+  { ticker: "MORI", fecha: "2025-09-05", proporcion: 7.0947, fuente: "https://www.cnv.gov.ar/SitioWeb/Empresas/Empresa/30525346389" },
 ];
 export const SALTO = Math.log(1.5);
 const MINIMO_OTRAS = 3;

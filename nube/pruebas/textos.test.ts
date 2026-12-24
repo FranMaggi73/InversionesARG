@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { EMPRESAS, empresa } from "../src/empresas.ts";
+import { EMPRESAS, empresa, GRUPOS, porGrupo } from "../src/empresas.ts";
 import { veredicto } from "../src/esperar.ts";
 import { respuesta, sugeridas } from "../src/repartir.ts";
 
@@ -32,7 +32,16 @@ test("las empresas del comienzo salen de una regla fija: las más negociadas de 
     const s = sugeridas(ticker, () => true);
     assert.equal(new Set([rubro, ...s.map((t) => empresa(t).rubro)]).size, 3, ticker);
   }
-  assert.deepEqual(sugeridas("GGAL", (t) => t !== "PAMP"), ["YPFD", "TRAN"], "si una no se puede mostrar, sigue la próxima");
+  assert.deepEqual(sugeridas("GGAL", (t) => t !== "PAMP"), ["YPFD", "TRAN"], "Macro también es un banco: si una no se puede mostrar, sigue la próxima");
+});
+
+test("la lista agrupa a todas por rubro, sin perder ni repetir ninguna", () => {
+  const g = porGrupo(() => true);
+  assert.deepEqual(g.map((x) => x.grupo), GRUPOS);
+  assert.deepEqual(g.flatMap((x) => x.empresas.map((e) => e.ticker)).sort(), EMPRESAS.map((e) => e.ticker).sort());
+  const nombres = EMPRESAS.map((e) => e.nombre);
+  assert.deepEqual(nombres, [...nombres].sort((a, b) => a.localeCompare(b, "es")), "en orden alfabético");
+  assert.deepEqual(porGrupo((t) => t === "LOMA").map((x) => x.empresas.length), [1], "un rubro vacío no aparece");
 });
 
 test("vista previa del enlace: etiquetas completas, dirección absoluta e imagen de 1200 × 630", () => {

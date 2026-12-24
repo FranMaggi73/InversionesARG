@@ -27,6 +27,10 @@ CONFIRMADOS = [
     Split('BYMA', '2025-05-26', 2, 'https://www.byma.com.ar/newsroom/byma-anuncia-pago-en-acciones'),
     # También pago en acciones: el capital pasó de 3.119.012.720 a 7.000.000.000. Fecha de divvydiary.com
     Split('COME', '2025-08-13', 2.2443, 'https://scp.com.ar/pdf/HR%20-%20AGO%20-%20Dividendos%20en%20Efectivo%20y%20en%20Acciones..pdf'),
+    # Comunicado 19010 de BYMA: la opción de $ 20.000 por 100 acciones pasó a ser de $ 2.000 por 1.000
+    Split('MIRG', '2026-08-03', 10, 'https://www.byma.com.ar/en/comunicados/opciones-split-mirgor-cambio-de-valor-nominal'),
+    # Pago en acciones de 609,466365012 % del capital: aviso de la empresa del 03/09/2025 ante la CNV
+    Split('MORI', '2025-09-05', 7.0947, 'https://www.cnv.gov.ar/SitioWeb/Empresas/Empresa/30525346389'),
 ]
 
 # Una suba propia de 50 % o una caída de 33 % que el resto del panel no acompaña es sospechosa: el split

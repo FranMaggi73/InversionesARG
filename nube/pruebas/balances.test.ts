@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { armar, decidir, DUENIOS, informes, REVISADOS, TOTAL, type Dato, type Hechos } from "../scripts/balances.ts";
 import { ANIOS, BALANCES, CIK, resumen, type Signo } from "../src/balances.ts";
-import { EMPRESAS } from "../src/empresas.ts";
+import { PRINCIPALES } from "../src/empresas.ts";
 
 const EPS = "BasicEarningsLossPerShare", ANTES = "ProfitLossBeforeTax", IMPUESTO = "IncomeTaxExpenseContinuingOperations";
 /** Un informe por entrada: qué trae cada campo sobre 2020. */
@@ -48,7 +48,7 @@ test("los años revisados a mano: una resolución siempre tiene su documento", (
 
 test("el archivo: cada empresa, cada año", () => {
   const signos: Record<string, string> = {
-    BBAR: "+-++++++", CEPU: "++++-+++", CRES: "?+-+-+++", EDN: "+++---++", GGAL: "+-++++++", IRSA: "?+-+-++-",
+    BBAR: "+-++++++", BMA: "+-++++++", CEPU: "++++-+++", CRES: "?+-+-+++", EDN: "+++---++", GGAL: "+-++++++", IRSA: "?+-+-++-", LOMA: "++++++++",
     PAMP: "+++-++++", SUPV: "---+--++", TECO2: "++--+--+", TGSU2: "++++++++", YPFD: "++--?+-+",
   }, letra: Record<Signo, string> = { gano: "+", perdio: "-", "sin confirmar": "?" };
   assert.deepEqual(Object.fromEntries(Object.entries(BALANCES).map(([t, l]) => [t, l.map((a) => letra[a.signo]).join("")])), signos);
@@ -62,7 +62,7 @@ test("el archivo: cada empresa, cada año", () => {
       assert.ok(a.signo !== "sin confirmar" || a.motivo);
     }
   }
-  assert.deepEqual(EMPRESAS.filter((e) => !BALANCES[e.ticker]).map((e) => e.ticker), ["ALUA", "METR", "TXAR", "TRAN", "TGNO4"]);
+  assert.deepEqual(PRINCIPALES.filter((e) => !BALANCES[e.ticker]).map((e) => e.ticker), ["ALUA", "METR", "TXAR", "TRAN", "TGNO4"]);
 });
 
 test("el titular cuenta solo lo confirmado", () => {

@@ -1,5 +1,6 @@
 /**
- * Arma la copia de precios que se sirve con la página, al compilar: src/copia/datos.json. Si la última
+ * Arma la copia de precios que se sirve con la página, al compilar: src/copia/datos.json, con las
+ * 16 principales, y mas.json, con las otras. Si la última
  * tiene menos de 12 horas no pide nada. Todas las empresas terminan en la misma rueda. Si algo falla, deja la que había y avisa.
  * Uso: node scripts/copia.ts [--forzar]
  */
@@ -10,11 +11,11 @@ import { lugar, sumarDias, TASA_VENCE, valorAl } from "../src/cuentas.ts";
 import { aSerie, DESDE, direccion, interpretar } from "../src/data912.ts";
 import { BCRA, CER, DOLAR, TASA } from "../src/bcra.ts";
 import { VERSION } from "../src/copia.ts";
-import { EMPRESAS } from "../src/empresas.ts";
-import { corregirSplits, type Serie, type Series } from "../src/splits.ts";
+import { EMPRESAS, PRINCIPALES } from "../src/empresas.ts";
+import { corregirSplits, mediana, type Serie, type Series } from "../src/splits.ts";
 
-const CARPETA = join(import.meta.dirname, "../src/copia"), DATOS = join(CARPETA, "datos.json");
-const PAUSA_MS = 700, HORAS = 12, PARADA = 5, MAX_AFUERA = 4;
+const CARPETA = join(import.meta.dirname, "../src/copia"), DATOS = join(CARPETA, "datos.json"), MAS = join(CARPETA, "mas.json");
+const PAUSA_MS = 1000, HORAS = 12, PARADA = 5, MAX_AFUERA = 4, RUEDAS_PLATA = 63;
 
 const pausa = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function json(url: string): Promise<any> {
@@ -54,11 +55,14 @@ export function emparejar(crudas: Series): { series: Series; hasta: string; ulti
 }
 
 async function armar() {
-  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }), crudas: Series = {};
+  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }), crudas: Series = {}, plata: Record<string, number> = {};
   const banco = Promise.all([serieBcra(CER, hoy), serieBcra(DOLAR, hoy), serieBcra(TASA, hoy)]);
   banco.catch(() => {}); // se espera más abajo
   for (const { ticker } of EMPRESAS) {
-    crudas[ticker] = aSerie(interpretar(await json(direccion(ticker)), hoy));
+    const filas = interpretar(await json(direccion(ticker)), hoy);
+    crudas[ticker] = aSerie(filas);
+    // Dos cifras: es para tener una idea de cuánto se negocia en un día común
+    plata[ticker] = Number(mediana(filas.slice(-RUEDAS_PLATA).map((x) => x.c * x.v)).toPrecision(2));
     await pausa(PAUSA_MS);
   }
   const { series: parejas, hasta, ultima, atrasadas, paradas } = emparejar(crudas);
@@ -70,21 +74,26 @@ async function armar() {
   if (excluidas.length + paradas.length > MAX_AFUERA) throw new Error("demasiadas empresas sin precios que sirvan");
 
   const [cer, dolar, tasa] = await banco;
-  const fechas = [...new Set(Object.values(series).flatMap((s) => s.fechas))].sort();
+  const principales = PRINCIPALES.map((e) => e.ticker).filter((t) => series[t]), mas = EMPRESAS.filter((e) => e.mas && series[e.ticker]).map((e) => e.ticker);
+  // Un día en que solo tiene precio alguna de las menos negociadas no cuenta como día de bolsa
+  const fechas = [...new Set(principales.flatMap((t) => series[t]!.fechas))].sort(), bajada = new Date().toISOString();
+  const precios = (tickers: string[]) => Object.fromEntries(tickers.map((t) => { const s = series[t]!, mapa = new Map(s.fechas.map((f, i) => [f, s.cierres[i]!])); return [t, codificar(fechas.map((f) => mapa.get(f) ?? null))]; }));
   mkdirSync(CARPETA, { recursive: true });
+  escribir(MAS, { version: VERSION, bajada, precios: precios(mas), plata: Object.fromEntries(mas.map((t) => [t, plata[t]])) });
   escribir(DATOS, {
-    version: VERSION, bajada: new Date().toISOString(), inicio: fechas[0], dias: distancias(fechas), cer: codificar(fechas.map((f) => valorAl(cer, f))), dolar: codificar(fechas.map((f) => valorAl(dolar, f))),
+    version: VERSION, bajada, mas, inicio: fechas[0], dias: distancias(fechas), cer: codificar(fechas.map((f) => valorAl(cer, f))), dolar: codificar(fechas.map((f) => valorAl(dolar, f))),
     // Si la serie se corta, la copia no sigue repitiendo la última tasa
     tasa: codificar(fechas.map((f) => (tasa.fechas.some((d) => d <= f && d >= sumarDias(f, -TASA_VENCE)) ? valorAl(tasa, f) : null))),
-    precios: Object.fromEntries(Object.entries(series).map(([t, s]) => { const mapa = new Map(s.fechas.map((f, i) => [f, s.cierres[i]!])); return [t, codificar(fechas.map((f) => mapa.get(f) ?? null))]; })),
+    precios: precios(principales),
   });
   console.log(`copia: ${Object.keys(series).length} empresas, precios al ${fechas.at(-1)}`);
 }
 
 if (import.meta.main) {
   // Una copia de otra versión no le sirve a esta página: es como no tener ninguna. Una despareja se renueva aunque sea reciente
-  const guardada = existsSync(DATOS) ? JSON.parse(readFileSync(DATOS, "utf8")) : null, previa = guardada?.version === VERSION ? Date.parse(guardada.bajada) : null;
-  const pareja = previa !== null && Object.values<Codigo>(guardada.precios).every((x) => x.at(-1) !== null);
+  const guardada = existsSync(DATOS) && existsSync(MAS) ? JSON.parse(readFileSync(DATOS, "utf8")) : null, previa = guardada?.version === VERSION ? Date.parse(guardada.bajada) : null;
+  const otras = previa !== null ? JSON.parse(readFileSync(MAS, "utf8")) : null;
+  const pareja = previa !== null && otras.bajada === guardada.bajada && Object.values<Codigo>({ ...guardada.precios, ...otras.precios }).every((x) => x.at(-1) !== null);
   if (previa === null || !pareja || process.argv.includes("--forzar") || Date.now() - previa > HORAS * 3_600_000) {
     try { await armar(); } catch (e) {
       if (previa === null) throw e;

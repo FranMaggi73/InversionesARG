@@ -9,6 +9,16 @@
     {"anio":2023,"signo":"gano","cierre":"2023-12-31","campo":"ProfitLoss","informe":"0001628280-25-016788","presentado":"2025-04-04","cruce":["BasicEarningsLossPerShare","antes de impuestos menos impuestos"]},
     {"anio":2024,"signo":"gano","cierre":"2024-12-31","campo":"ProfitLoss","informe":"0001628280-25-016788","presentado":"2025-04-04","cruce":["BasicEarningsLossPerShare","antes de impuestos menos impuestos"]}
   ],
+  "BMA": [
+    {"anio":2017,"signo":"gano","cierre":"2017-12-31","campo":"ProfitLoss","informe":"0001193125-20-144107","presentado":"2020-05-15","cruce":["ProfitLossAttributableToOwnersOfParent","BasicEarningsLossPerShare","antes de impuestos menos impuestos"]},
+    {"anio":2018,"signo":"perdio","cierre":"2018-12-31","campo":"ProfitLoss","informe":"0001193125-21-140667","presentado":"2021-04-29","cruce":["ProfitLossAttributableToOwnersOfParent","BasicEarningsLossPerShare","antes de impuestos menos impuestos"]},
+    {"anio":2019,"signo":"gano","cierre":"2019-12-31","campo":"ProfitLoss","informe":"0001193125-22-127903","presentado":"2022-04-28","cruce":["ProfitLossAttributableToOwnersOfParent","BasicEarningsLossPerShare","antes de impuestos menos impuestos"]},
+    {"anio":2020,"signo":"gano","cierre":"2020-12-31","campo":"ProfitLoss","informe":"0001193125-23-126614","presentado":"2023-04-28","cruce":["ProfitLossAttributableToOwnersOfParent","BasicEarningsLossPerShare","antes de impuestos menos impuestos"]},
+    {"anio":2021,"signo":"gano","cierre":"2021-12-31","campo":"ProfitLoss","informe":"0001193125-24-122871","presentado":"2024-04-29","cruce":["ProfitLossAttributableToOwnersOfParent","BasicEarningsLossPerShare","antes de impuestos menos impuestos"]},
+    {"anio":2022,"signo":"gano","cierre":"2022-12-31","campo":"ProfitLoss","informe":"0001193125-25-087225","presentado":"2025-04-21","cruce":["ProfitLossAttributableToOwnersOfParent","BasicEarningsLossPerShare","antes de impuestos menos impuestos"]},
+    {"anio":2023,"signo":"gano","cierre":"2023-12-31","campo":"ProfitLoss","informe":"0001193125-25-087225","presentado":"2025-04-21","cruce":["ProfitLossAttributableToOwnersOfParent","BasicEarningsLossPerShare","antes de impuestos menos impuestos"]},
+    {"anio":2024,"signo":"gano","cierre":"2024-12-31","campo":"ProfitLoss","informe":"0001193125-25-087225","presentado":"2025-04-21","cruce":["ProfitLossAttributableToOwnersOfParent","BasicEarningsLossPerShare","antes de impuestos menos impuestos"]}
+  ],
   "CEPU": [
     {"anio":2017,"signo":"gano","cierre":"2017-12-31","campo":"ProfitLoss","informe":"0001654954-20-004595","presentado":"2020-04-29","cruce":["ProfitLossAttributableToOwnersOfParent","BasicAndDilutedEarningsLossPerShare"]},
     {"anio":2018,"signo":"gano","cierre":"2018-12-31","campo":"ProfitLoss","informe":"0001654954-21-004609","presentado":"2021-04-26","cruce":["ProfitLossAttributableToOwnersOfParent","BasicAndDilutedEarningsLossPerShare"]},
@@ -58,6 +68,16 @@
     {"anio":2022,"signo":"gano","cierre":"2022-06-30","campo":"ProfitLoss","informe":"0001654954-24-013232","presentado":"2024-10-23","cruce":["ProfitLossAttributableToOwnersOfParent","BasicEarningsLossPerShare","antes de impuestos menos impuestos"]},
     {"anio":2023,"signo":"gano","cierre":"2023-06-30","campo":"ProfitLoss","informe":"0001654954-25-012190","presentado":"2025-10-24","cruce":["ProfitLossAttributableToOwnersOfParent","BasicEarningsLossPerShare","antes de impuestos menos impuestos"]},
     {"anio":2024,"signo":"perdio","cierre":"2024-06-30","campo":"ProfitLoss","informe":"0001654954-25-012190","presentado":"2025-10-24","cruce":["ProfitLossAttributableToOwnersOfParent","BasicEarningsLossPerShare","antes de impuestos menos impuestos"]}
+  ],
+  "LOMA": [
+    {"anio":2017,"signo":"gano","cierre":"2017-12-31","campo":"ProfitLoss","informe":"0001193125-20-128113","presentado":"2020-04-30","cruce":["ProfitLossAttributableToOwnersOfParent","BasicAndDilutedEarningsLossPerShare","antes de impuestos menos impuestos"]},
+    {"anio":2018,"signo":"gano","cierre":"2018-12-31","campo":"ProfitLoss","informe":"0001193125-21-143966","presentado":"2021-04-30","cruce":["ProfitLossAttributableToOwnersOfParent","BasicAndDilutedEarningsLossPerShare"]},
+    {"anio":2019,"signo":"gano","cierre":"2019-12-31","campo":"ProfitLoss","informe":"0001193125-22-133658","presentado":"2022-04-29","cruce":["ProfitLossAttributableToOwnersOfParent"]},
+    {"anio":2020,"signo":"gano","cierre":"2020-12-31","campo":"ProfitLoss","informe":"0001711375-23-000005","presentado":"2023-04-27","cruce":["ProfitLossAttributableToOwnersOfParent","BasicEarningsLossPerShare"]},
+    {"anio":2021,"signo":"gano","cierre":"2021-12-31","campo":"ProfitLoss","informe":"0001711375-24-000031","presentado":"2024-04-29","cruce":["ProfitLossAttributableToOwnersOfParent","antes de impuestos menos impuestos"]},
+    {"anio":2022,"signo":"gano","cierre":"2022-12-31","campo":"ProfitLoss","informe":"0001711375-25-000032","presentado":"2025-04-29","cruce":["ProfitLossAttributableToOwnersOfParent","antes de impuestos menos impuestos"]},
+    {"anio":2023,"signo":"gano","cierre":"2023-12-31","campo":"ProfitLoss","informe":"0001711375-25-000032","presentado":"2025-04-29","cruce":["ProfitLossAttributableToOwnersOfParent","antes de impuestos menos impuestos"]},
+    {"anio":2024,"signo":"gano","cierre":"2024-12-31","campo":"ProfitLoss","informe":"0001711375-25-000032","presentado":"2025-04-29","cruce":["ProfitLossAttributableToOwnersOfParent","antes de impuestos menos impuestos"]}
   ],
   "PAMP": [
     {"anio":2017,"signo":"gano","cierre":"2017-12-31","campo":"ProfitLoss","informe":"0001292814-20-001571","presentado":"2020-04-30","cruce":["ProfitLossAttributableToOwnersOfParent","BasicAndDilutedEarningsLossPerShare"]},

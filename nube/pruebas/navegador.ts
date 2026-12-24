@@ -13,16 +13,17 @@ import { preview } from "vite";
 import { decodificar, distancias, fechasDe } from "../src/codigo.ts";
 import { BALANCES, resumen } from "../src/balances.ts";
 import { calibrar, esperar, juntar, peorCaida, plazoFijo, rango, sumarDias, valorAl, volatilidades } from "../src/cuentas.ts";
-import { EMPRESAS } from "../src/empresas.ts";
+import { EMPRESAS, empresa, PRINCIPALES } from "../src/empresas.ts";
 import * as f from "../src/formato.ts";
 import type { Serie, Series } from "../src/splits.ts";
 import { copiaFija } from "./copia-fija.ts";
 
 const RAIZ = join(import.meta.dirname, ".."), CAPTURAS = process.env.CAPTURAS, URL_BASE = "http://127.0.0.1:4181/";
 if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
-const cruda: any = process.env.COPIA ? JSON.parse(readFileSync(process.env.COPIA, "utf8")) : copiaFija(), FECHAS = fechasDe(cruda.inicio, cruda.dias), HASTA = FECHAS.at(-1)!;
+const leer = (ruta: string) => JSON.parse(readFileSync(ruta, "utf8")), { datos: cruda, mas: otras }: { datos: any; mas: any } = process.env.COPIA ? { datos: leer(process.env.COPIA), mas: leer(join(process.env.COPIA, "../mas.json")) } : copiaFija(), FECHAS = fechasDe(cruda.inicio, cruda.dias), HASTA = FECHAS.at(-1)!;
 const armarSerie = (x: (number | null)[]): Serie => { const v = decodificar(x), con = v.flatMap((y, i) => (y === null ? [] : [i])); return { fechas: con.map((i) => FECHAS[i]!), cierres: con.map((i) => v[i]!) }; };
-const series: Series = Object.fromEntries(Object.entries<any>(cruda.precios).map(([t, x]) => [t, armarSerie(x)])), cer = armarSerie(cruda.cer), dolar = armarSerie(cruda.dolar), tasa = armarSerie(cruda.tasa);
+const series: Series = Object.fromEntries(Object.entries<any>({ ...cruda.precios, ...otras.precios }).map(([t, x]) => [t, armarSerie(x)])), cer = armarSerie(cruda.cer), dolar = armarSerie(cruda.dolar), tasa = armarSerie(cruda.tasa);
+const grupo = (mas: boolean): Series => Object.fromEntries(EMPRESAS.filter((e) => !!e.mas === mas).map((e) => [e.ticker, series[e.ticker]!]));
 const servidor = await preview({ root: RAIZ, configFile: join(RAIZ, "vite.config.ts"), preview: { port: 4181, strictPort: true }, logLevel: "error" });
 const navegador: Browser = await chromium.launch({ channel: process.env.CANAL ?? "msedge" });
 
@@ -33,7 +34,7 @@ const RSS = { status: "ok", items: [{ title: "<img src=x onerror=\"window.pwned=
 type Data912 = "bien" | "caido" | "lento" | "roto" | "salto";
 /** `raro`: YPF no viene, Edenor en cero, Aluar en texto y Galicia dividida por diez. */
 type Vivo = "bien" | "caido" | "lento" | "roto" | "raro";
-interface Opciones extends BrowserContextOptions { data912?: Data912; /** La lista de últimos precios; si no se dice, igual que la historia. */ vivo?: Vivo; sinRed?: boolean; /** El Banco Central manda todo menos la tasa del plazo fijo. */ sinTasa?: boolean; /** Horas de la copia. */ horas?: number; cambiar?: (c: any) => void; hash?: string }
+interface Opciones extends BrowserContextOptions { data912?: Data912; /** La lista de últimos precios; si no se dice, igual que la historia. */ vivo?: Vivo; sinRed?: boolean; /** El Banco Central manda todo menos la tasa del plazo fijo. */ sinTasa?: boolean; /** Horas de la copia. */ horas?: number; cambiar?: (c: any) => void; /** El archivo con las otras 25 no llega hasta que esto diga que sí. */ hayMas?: () => boolean; hash?: string }
 /** Tres ruedas más que la copia, en precios de la fuente. */
 function respuesta(t: string, modo: Data912) {
   const s = series[t]!, u = s.cierres.at(-1)!, nuevas = [1, 2, 3].map((i) => ({ date: sumarDias(HASTA, i), c: u * (modo === "salto" ? 0.2 : 1 + i / 100) }));
@@ -44,7 +45,7 @@ const lista = (modo: Vivo) => Object.entries(series).filter(([t]) => modo !== "r
   const c = s.cierres.at(-1)! * 1.04;
   return { symbol, v: 0, pct_change: 0, c: modo !== "raro" ? c : symbol === "EDN" ? 0 : symbol === "ALUA" ? String(c) : symbol === "GGAL" ? c / 10 : c };
 });
-async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : data912, sinRed, sinTasa, horas = 1, cambiar, hash = "", ...contexto }: Opciones = {}) {
+async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : data912, sinRed, sinTasa, horas = 1, cambiar, hayMas = () => true, hash = "", ...contexto }: Opciones = {}) {
   const c = await navegador.newContext({ locale: "es-AR", viewport: { width: 1280, height: 900 }, ...contexto }), p = await c.newPage(), errores: string[] = [], pedidos: string[] = [];
   p.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") errores.push(m.text()); });
   p.on("pageerror", (e) => errores.push(String(e)));
@@ -55,6 +56,7 @@ async function abrir({ data912 = "bien", vivo = data912 === "salto" ? "bien" : d
   await p.clock.setFixedTime(ahora);
   const permitir = { "access-control-allow-origin": "*" };
   await c.route(/assets\/datos-.*\.json/, (r) => r.fulfill({ json: copia }));
+  await c.route(/assets\/mas-.*\.json/, (r) => (hayMas() ? r.fulfill({ json: { ...otras, bajada: copia.bajada } }) : r.abort()));
   await c.route((u) => u.origin !== new URL(URL_BASE).origin, async (r) => {
     const u = r.request().url();
     if (sinRed) return r.abort();
@@ -83,7 +85,7 @@ const texto = async (p: Page, donde: string) => (await p.innerText(donde)).repla
 
 /** Lo que tiene que decir la página para una empresa, calculado aparte con las funciones ya probadas. */
 function esperado(t: string, monto: number, ruedas: number, desde: string) {
-  const s = series[t]!, r = rango(volatilidades(s.cierres).at(-1)!, ruedas, calibrar(series, ruedas, sumarDias(HASTA, 1))), x = peorCaida(s.cierres)!, e = esperar(s, cer, dolar, desde, HASTA)!, y = peorCaida(s.cierres.map((v, i) => v / valorAl(cer, s.fechas[i]!)!))!;
+  const s = series[t]!, r = rango(volatilidades(s.cierres).at(-1)!, ruedas, calibrar(grupo(!!empresa(t).mas), ruedas, sumarDias(HASTA, 1))), x = peorCaida(s.cierres)!, e = esperar(s, cer, dolar, desde, HASTA)!, y = peorCaida(s.cierres.map((v, i) => v / valorAl(cer, s.fechas[i]!)!))!;
   return { rango: [r.abajo, r.arriba].map((v) => n(f.plata(monto * (1 + v)))), caida: [n(f.plata(monto * (1 + x.cambio))), n(f.plata(-monto * x.cambio)), n(f.pct(-x.cambio * 100)), n(f.plata(-monto * y.cambio))],
     espera: [e.accion, e.inflacion, plazoFijo(tasa, e.desde, e.hasta), e.dolar].filter((v) => v !== null).sort((a, b) => b - a).map((v) => n(f.plata(monto * v))), real: n(f.plata(monto * e.accion / e.inflacion)), volvio: x.vuelta === null ? /no se recuperó/ : new RegExp(f.lapso(s.fechas[x.pico]!, s.fechas[x.vuelta]!)) };
 }
@@ -123,16 +125,17 @@ const pruebas: Record<string, () => Promise<void>> = {
       await c.close();
     })));
   },
-  async "cada cifra sale de los datos, en las 16 empresas, los dos plazos y otro monto"() {
+  async "cada cifra sale de los datos, en las 41 empresas, los dos plazos y otro monto"() {
     const { c, p, errores } = await abrir();
     await p.fill("#monto", "250000");
     for (const { ticker, nombre } of EMPRESAS) {
       await p.selectOption("#empresa", ticker);
+      await p.waitForFunction((x) => document.querySelector("#riesgo .respuesta")!.textContent!.includes(` en ${x}. En las`), nombre);
       for (const [ruedas, plazo] of [[10, "2 semanas"], [21, "1 mes"]] as const) {
         await p.getByLabel(plazo, { exact: true }).check({ force: true });
         const anio = await p.inputValue("#desde-anio"), mes = await p.inputValue("#desde-mes"), e = esperado(ticker, 250_000, ruedas, `${anio}-${mes}-01`);
         assert.match(await texto(p, "h1"), new RegExp(`${ruedas === 21 ? "En un mes" : "En dos semanas"}.*entre ${e.rango.join(" y ").replace(/[$.]/g, "\\$&")}\\.$`), nombre);
-        assert.match(await texto(p, "#riesgo .aviso"), ruedas === 21 ? /De cada 100 veces, 22 / : /De cada 100 veces, 17 /);
+        assert.match(await texto(p, "#riesgo .aviso"), ruedas === 21 ? /De cada 100 veces, 22 / : empresa(ticker).mas ? /De cada 100 veces, 18 / : /De cada 100 veces, 17 /);
         const caida = await texto(p, "#caida");
         for (const v of e.caida) assert.ok(caida.includes(v), `${nombre}: falta ${v}`);
         assert.match(caida, e.volvio);
@@ -150,9 +153,18 @@ const pruebas: Record<string, () => Promise<void>> = {
     assert.match(await texto(p, "#t-esperar"), /Galicia y el plazo fijo perdieron contra la inflación/);
     const valores = await p.locator("#esperar .todas li").evaluateAll((l) => l.map((x) => [x.classList.contains("perdio"), x.querySelector(".quien")!.textContent]));
     assert.equal(valores.length, 16);
-    const perdieron = Object.values(series).filter((s) => { const x = esperar(s, cer, dolar, "2018-01-01", HASTA)!; return x.accion < x.inflacion; }).length;
+    const perdieron = Object.values(grupo(false)).filter((s) => { const x = esperar(s, cer, dolar, "2018-01-01", HASTA)!; return x.accion < x.inflacion; }).length;
     assert.equal(valores.filter(([v]) => v).length, perdieron);
     assert.ok(perdieron > 0 && (await texto(p, "#esperar summary h3")).includes(`De 16 empresas, ${perdieron} perdieron`));
+    // Con las otras 25: la lista crece sin perder el foco, y dice cuántas faltaban
+    await p.locator("#esperar summary").first().click();
+    await p.getByRole("button", { name: "Sumar las otras 25 empresas" }).click();
+    await p.waitForFunction(() => document.querySelectorAll("#esperar .todas li").length === 39);
+    const todas = Object.values(series).filter((s) => s.fechas[0]! < "2018-02").map((s) => esperar(s, cer, dolar, "2018-01-01", HASTA)!), pierden = todas.filter((x) => x.accion < x.inflacion).length;
+    assert.ok((await texto(p, "#esperar summary h3")).includes(`De 39 empresas, ${pierden} perdieron`));
+    assert.match(await texto(p, "#esperar > .nota"), /Faltan 2 empresas que todavía no estaban en la bolsa/);
+    assert.deepEqual([await p.getByRole("button", { name: /Sumar las otras/ }).count(), await p.evaluate(() => document.activeElement!.tagName)], [0, "SUMMARY"]);
+    await captura(p, "computadora-las-41");
     await p.selectOption("#desde-anio", "2009");
     assert.equal(await p.locator("#esperar .barra-h").count(), 2);
     assert.match(await texto(p, "#esperar"), /publica esa tasa para personas desde enero de 2010.*publica ese dato desde junio de 2010/);
@@ -207,7 +219,7 @@ const pruebas: Record<string, () => Promise<void>> = {
   },
   async "repartir: muestra también cuando no ayudó, y se maneja con el teclado"() {
     const { c, p } = await abrir({ viewport: { width: 390, height: 844 } }), vistos = new Set<string>();
-    for (const { ticker, nombre } of EMPRESAS) {
+    for (const { ticker, nombre } of PRINCIPALES) {
       await p.selectOption("#empresa", ticker);
       const cifras = (await p.locator("#repartir figure:nth-child(1) .barra-h b").allInnerTexts()).map((x) => Number(x.replace(/[^\d,]/g, "").replace(",", "."))), t = await texto(p, "#t-repartir");
       if (Math.abs(cifras[1]! - cifras[0]!) > 2.1) assert.match(t, cifras[0]! < cifras[1]! ? /caída habría sido menor/ : /caída habría sido mayor/, nombre);
@@ -219,15 +231,16 @@ const pruebas: Record<string, () => Promise<void>> = {
     const antes = await texto(p, "#repartir figure");
     await p.focus("#desde-anio");
     for (let i = 0; i < 12 && await p.evaluate(() => document.activeElement!.getAttribute("aria-label")) !== "Segunda empresa"; i++) await p.keyboard.press("Tab");
-    await p.keyboard.press("ArrowUp"); // YPF es la última de la lista
+    await p.keyboard.press("ArrowUp"); // YPF es la última de su rubro
     assert.notEqual(await texto(p, "#repartir figure"), antes);
     await c.close();
   },
-  async "¿la empresa gana plata?: las 16, con y sin datos, en teléfono y computadora"() {
+  async "¿la empresa gana plata?: las 41, con y sin datos, en teléfono y computadora"() {
     await Promise.all(([["computadora", 1280, 900], ["telefono", 390, 844], ["angosto", 320, 640]] as const).flatMap(([nombre, width, height]) => (["light", "dark"] as const).map(async (colorScheme) => {
       const { c, p, errores, pedidos } = await abrir({ viewport: { width, height }, colorScheme }), tema = colorScheme === "dark" ? "oscuro" : "claro";
       for (const { ticker, nombre: quien } of EMPRESAS) {
         await p.selectOption("#empresa", ticker);
+        await p.waitForFunction((x) => document.querySelector("#riesgo .respuesta")!.textContent!.includes(` en ${x}. En las`), quien);
         const anios = BALANCES[ticker], t = await texto(p, "#balances"), casillas = p.locator("#balances .anios li");
         assert.ok(t.startsWith("¿La empresa gana plata?"), t);
         assert.equal(await casillas.count(), anios ? 8 : 0, quien);
@@ -243,7 +256,7 @@ const pruebas: Record<string, () => Promise<void>> = {
         } else assert.match(t, new RegExp(`De ${quien} no tenemos ese dato\\. Que falte no dice nada malo de la empresa`));
         assert.doesNotMatch(t, /\$|millones|undefined|false/);
         await sinDesborde(p);
-        if (CAPTURAS && ["GGAL", "YPFD", "CRES", "TXAR"].includes(ticker)) { await p.evaluate(() => document.fonts.ready); await p.locator("#balances").screenshot({ path: join(CAPTURAS, `balances-${ticker}-${nombre}-${tema}.png`) }); }
+        if (CAPTURAS && ["GGAL", "YPFD", "CRES", "TXAR", "BMA", "HAVA"].includes(ticker)) { await p.evaluate(() => document.fonts.ready); await p.locator("#balances").screenshot({ path: join(CAPTURAS, `balances-${ticker}-${nombre}-${tema}.png`) }); }
       }
       // Con el teclado: del resumen a los enlaces
       await p.selectOption("#empresa", "EDN");
@@ -323,7 +336,7 @@ const pruebas: Record<string, () => Promise<void>> = {
       assert.ok(nota.includes(`el ${f.dia(hoy)} a las 12:00, que puede ser de ese día o del último día de bolsa.`), nota);
       assert.doesNotMatch(nota, /Las otras empresas|Con un precio anterior|No pudimos/);
       const valores = Object.fromEntries(await p.locator("#esperar .todas li").evaluateAll((l) => l.map((x) => [x.querySelector(".quien")!.textContent, x.querySelector("b")!.textContent])));
-      for (const { ticker, nombre: quien } of EMPRESAS) {
+      for (const { ticker, nombre: quien } of PRINCIPALES) {
         const e = esperar(series[ticker]!, cer, dolar, desde, HASTA);
         if (e && series[ticker]!.fechas[0]!.slice(0, 7) <= desde.slice(0, 7)) assert.equal(n(valores[quien] ?? "falta"), n(f.plata(100_000 * 1.04 * e.accion / e.inflacion)), quien);
       }
@@ -411,7 +424,7 @@ const pruebas: Record<string, () => Promise<void>> = {
     const { c, p, errores } = await abrir({ horas: 24 * 20, cambiar: (x) => { x.precios = { ...x.precios }; delete x.precios.YPFD; } });
     await p.getByText(`Precios de Galicia al ${f.dia(sumarDias(HASTA, 3))}`).waitFor();
     await p.locator("#esperar > .nota", { hasText: "último precio que informaba data912" }).waitFor();
-    assert.deepEqual([await p.locator("#empresa option").count(), await p.locator("option[value=YPFD]").count()], [15, 0]);
+    assert.deepEqual([await p.locator("#empresa option").count(), await p.locator("option[value=YPFD]").count()], [40, 0]);
     await p.selectOption("#desde-anio", "2018");
     assert.match(await texto(p, "#esperar summary h3"), /^De 15 empresas/);
     assert.match(await texto(p, "#repartir .bajada"), /entre Galicia, Pampa Energía y Transener/);
@@ -455,6 +468,57 @@ const pruebas: Record<string, () => Promise<void>> = {
       await p.waitForFunction(() => scrollY === 0 && !location.hash);
       await c.close();
     }
+  },
+  async "las otras 25: están en la lista por rubro, se bajan una sola vez al elegir una y dicen si se negocian poco"() {
+    for (const [nombre, width, height] of [["computadora", 1280, 900], ["telefono", 390, 844], ["angosto", 320, 640]] as const) {
+      const { c, p, pedidos, errores } = await abrir({ viewport: { width, height }, horas: 24 * 20 }), bajadas = () => pedidos.filter((u) => /assets\/mas-/.test(u)).length, lista = () => pedidos.filter((u) => u.includes("/live/")).length;
+      await p.getByText(`Precios de Galicia al ${f.dia(sumarDias(HASTA, 3))}`).waitFor();
+      assert.deepEqual([bajadas(), await p.locator("#empresa option").count(), await p.locator("#empresa optgroup").count()], [0, 41, 7], "la primera carga no las trae");
+      await p.focus("#empresa");
+      await p.keyboard.type("Havanna");
+      await p.waitForFunction(() => /en Havanna\. En las/.test(document.querySelector("#riesgo .respuesta")!.textContent!));
+      assert.match(await texto(p, "#riesgo"), /Se negocia poco\. En un día común, entre todos compran y venden unos \$ 12 millones en acciones de Havanna/);
+      await p.getByText(`Precios de Havanna al ${f.dia(sumarDias(HASTA, 3))}`).waitFor();
+      // La lista del último precio ya la tenía: no se vuelve a pedir
+      assert.match(await texto(p, "#esperar > .nota"), /último precio que informaba data912/);
+      assert.doesNotMatch(await texto(p, "#esperar > .nota"), /Con un precio anterior|Las otras empresas/);
+      assert.equal(await p.getByText("Trayendo").count(), 0);
+      await captura(p, `${nombre}-se-negocia-poco`, false);
+      await sinDesborde(p);
+      await p.locator("#riesgo details summary").click();
+      assert.match(await texto(p, "#riesgo details"), /con 25 empresas.*La prueba junta a 25 empresas.*a 1 mes, la que menos acertó quedó adentro 72 de cada 100 veces, y la que más, 85/);
+      await p.selectOption("#empresa", "BMA");
+      await p.waitForFunction(() => /en Banco Macro\. En las/.test(document.querySelector("#riesgo .respuesta")!.textContent!));
+      assert.equal(await p.getByText("Se negocia poco").isVisible(), false);
+      await p.reload();
+      await p.waitForSelector("#riesgo h1");
+      await p.getByLabel("Segunda empresa").selectOption("LOMA");
+      await p.locator("#repartir .bajada", { hasText: "Loma Negra" }).waitFor();
+      assert.match(await texto(p, "#repartir .bajada"), /entre Galicia, Loma Negra y Pampa Energía en noviembre de 2018.*no tenemos precios anteriores de Loma Negra/);
+      assert.deepEqual([bajadas(), lista(), errores], [2, 1, []], "una vez por visita");
+      await sinDesborde(p);
+      await c.close();
+    }
+  },
+  async "si las otras 25 no llegan: sigue la anterior, se dice y se puede probar de nuevo"() {
+    let hay = false;
+    const { c, p } = await abrir({ viewport: { width: 390, height: 844 }, hayMas: () => hay }), antes = await p.innerText("h1");
+    await p.selectOption("#empresa", "LOMA");
+    await p.getByText("No pudimos traer los precios de Loma Negra. Seguís viendo Galicia.").waitFor();
+    assert.deepEqual([await p.inputValue("#empresa"), await p.innerText("h1")], ["GGAL", antes]);
+    await captura(p, "telefono-sin-las-otras", false);
+    await sinDesborde(p);
+    await p.getByLabel("Tercera empresa").selectOption("HAVA");
+    await p.locator("#repartir .trayendo", { hasText: "No pudimos traer los precios de Havanna" }).waitFor();
+    assert.equal(await p.getByLabel("Tercera empresa").inputValue(), "PAMP");
+    await p.locator("#esperar summary").first().click();
+    await p.getByRole("button", { name: "Sumar las otras 25 empresas" }).click();
+    await p.getByText("No pudimos traer las otras empresas. Probá de nuevo.").waitFor();
+    hay = true;
+    await p.locator("#riesgo .trayendo button").click();
+    await p.waitForFunction(() => /en Loma Negra\. En las/.test(document.querySelector("#riesgo .respuesta")!.textContent!));
+    assert.equal(await p.locator("#riesgo .trayendo").innerText(), "");
+    await c.close();
   },
   async "direcciones viejas: #cuenta lleva al inicio sin romperse"() {
     for (const hash of ["#cuenta", "#demo", "#fiabilidad"]) {

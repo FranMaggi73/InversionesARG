@@ -71,6 +71,21 @@ nuevo. La página toma de acá sus cifras históricas. Intervalo de la diferenci
 H7 cumple el criterio en los dos plazos. Además los rangos son algo más angostos (27 contra 28 puntos
 a 10 ruedas; 43 contra 45 a 21). La cobertura por trimestre sigue variando mucho: 80 % es un promedio.
 
+### Las otras 25 empresas de la página
+
+Medido el 24/12/2026, solo para el rango. La página sumó 25 empresas con una regla escrita antes de bajar sus precios
+(`nube/scripts/elegir.ts`). Se repitió la prueba de arriba, calibrando solo con ellas. Porcentaje de veces que el
+precio terminó debajo, adentro y encima (se busca 10 / 80 / 10):
+
+| Plazo | 2010-2024 | 2025-2026 | Adentro por empresa, 2010-2024 |
+|---|---|---|---|
+| 2 semanas | 9,3 / 79,7 / 10,9 % | 18,3 / 76,4 / 5,3 % | 74 a 84 % |
+| 1 mes | 9,4 / 79,2 / 11,4 % | 22,1 / 73,0 / 4,9 % | 72 a 85 % |
+
+Con la calibración de las 16 de siempre también daba cerca de 80 % en 2010-2024 (79,5 y 78,0), pero peor en 2025-2026
+(75,0 y 69,3): por eso cada grupo usa la suya. Los casos se superponen y las empresas se mueven juntas, así que valen
+por muchos menos de los que parecen. No se midió si para estas 25 se puede adivinar si suben o bajan.
+
 ### "Sin señal" (H8)
 
 | | Resultado |
