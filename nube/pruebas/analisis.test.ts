@@ -69,7 +69,7 @@ test("acciones: los balances cuentan solo años confirmados", () => {
 });
 test("acciones: con otra fecha que la ficha, se dice", () => {
   const c = copia({ GGAL: serie(1, 1, 1, 2) }), x = contexto(c), a = acciones({ ...x, precios: { ...x.precios, serie: { fechas: [...DIAS, "2026-12-28"], cierres: [1, 1, 1, 2, 3] } } }, c, 1, {});
-  assert.match(a.ojo ?? "", /precios del 23\/12\/2026, y la cuenta de Galicia de más arriba, del 28\/12\/2026/);
+  assert.match(a.ojo ?? "", /precios del 23\/12\/2026, y la cuenta de Galicia sola, en la página, del 28\/12\/2026/);
   assert.equal(acciones(x, c, 1, {}).ojo, undefined);
 });
 

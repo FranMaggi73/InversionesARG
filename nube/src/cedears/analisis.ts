@@ -37,7 +37,7 @@ export function analizar(copia: Copia, n: Nuevos | null, monto: number, anios: n
       "«Contra la inflación» y «contra el plazo fijo» dicen cuánta más o menos plata tendrías hoy que si solo hubieras empatado con ellos.",
       "«Cambio en dólares» es lo que hizo la empresa o el fondo, sin el dólar. En pesos, las dos partes se multiplican.",
       `Las caídas son la mayor baja desde un precio alto hasta uno más bajo, dentro del período${n ? ` y hasta el ${f.dia(copia.hasta)}, la última fecha de la copia` : ""}. Por eso pueden ser distintas de la de cada CEDEAR, que mira toda su historia.`,
-      "Este período es el mismo para todos. La cuenta de un solo CEDEAR, más arriba, usa el mes que elegiste ahí.",
+      "Este período es el mismo para todos. La cuenta de un solo CEDEAR, en la página, usa el mes que elegiste ahí.",
       "Son los 20 que más plata movieron en el último año, de los que tienen al menos tres años de precios. Los más negociados suelen ser los que ya subieron: con otros, la historia podría verse peor.",
       "No cuenta dividendos, comisiones ni impuestos. El plazo fijo sí cuenta los intereses.", "Con otro período, el resultado puede ser muy distinto.",
     ],

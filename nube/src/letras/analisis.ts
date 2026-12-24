@@ -26,7 +26,7 @@ export function analizar(datos: Datos, monto: number, comision: number, hoy: str
   const quietas = filas.filter((y) => !y.x.negociada).map((y) => y.c.codigo);
   return {
     id: "letras", titulo: "Las letras, todas juntas", dia: datos.dia, conclusiones, referencias: [],
-    periodo: `Si ponés ${puse} ${con} y esperás hasta que venzan.`, datos: `Precios que informaba data912.com el ${f.momento(datos.hora)}: pueden ser de ese día o del último día de bolsa. Son los mismos que usa la cuenta de más arriba.`,
+    periodo: `Si ponés ${puse} ${con} y esperás hasta que venzan.`, datos: `Precios que informaba data912.com el ${f.momento(datos.hora)}: pueden ser de ese día o del último día de bolsa. Son los mismos que usa la cuenta de cada letra en la página.`,
     orden: "Por fecha de vencimiento.",
     columnas: [["Letra", "Letra"], ["Vence", "Vence"], ["Dura (días)", "Dura (días)"], ["Cobrás", "Cobrás (pesos)"], ["En total suma", "En total suma (%)"], ["Por mes", "Por mes (%)"], ["Contra un plazo fijo", "Contra un plazo fijo (pesos)"]].map(([titulo, planilla]) => ({ titulo: titulo!, planilla: planilla! })),
     filas: filas.map(({ c, x, total, mes, contraPlazo }) => [celda(c.codigo), celda(f.dia(c.vence)), { texto: String(x.d), valor: x.d }, { texto: enPesos(x.cobra), valor: Math.round(x.cobra) }, enPct(total / 100), enPct(mes / 100), x.plazo ? { texto: contraPlazo!, valor: Math.round(x.cobra - x.plazo) } : SIN_DATO]),

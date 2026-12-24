@@ -34,7 +34,7 @@ export function analizar(c: Contexto, copia: Copia, anios: number, balances: Bal
   return {
     id: "acciones", titulo: "Las acciones, todas juntas", dia: hasta,
     periodo: x ? `Del ${f.dia(x.desde)} al ${f.dia(x.hasta)}, las mismas fechas para todas.` : `Buscamos ${anios === 1 ? "1 año" : `${anios} años`} de precios.`, datos: u ? `El final es ${consultado(u)}.` : `Precios al ${f.dia(hasta)}, de data912.com.`,
-    ...(!u && ficha !== hasta && { ojo: `Este análisis usa precios del ${f.dia(hasta)}, y la cuenta de ${c.empresa.nombre} de más arriba, del ${f.dia(ficha)}. Pedir la historia nueva de cada empresa cargaría demasiado a data912, que es un proyecto chico.` }),
+    ...(!u && ficha !== hasta && { ojo: `Este análisis usa precios del ${f.dia(hasta)}, y la cuenta de ${c.empresa.nombre} sola, en la página, del ${f.dia(ficha)}. Pedir la historia nueva de cada empresa cargaría demasiado a data912, que es un proyecto chico.` }),
     conclusiones: x ? [...rindieron(filas, monto, EMPRESA), cayeron(filas, EMPRESA), segunBalances(filas.map((y) => y.ticker), balances)] : ["En este período no hay ninguna empresa con precios suficientes para comparar. Probá con uno más corto."],
     referencias: x ? [[`Inflación: para comprar lo mismo que con ${f.monto(monto)} de entonces, hoy hacen falta`, f.plata(monto * x.inflacion)], ...(plazo ? [["Plazo fijo renovado cada 30 días: hoy tendrías", f.plata(monto * plazo)] as [string, string]] : []), ...(x.dolar ? [["Dólares al precio oficial: hoy tendrías", f.plata(monto * x.dolar)] as [string, string]] : [])] : [],
     orden: "Por orden alfabético.",

@@ -62,7 +62,7 @@ const captura = async (p: Page, nombre: string, donde?: string) => {
   if (!CAPTURAS) return;
   await p.evaluate(() => document.fonts.ready);
   // La barra de arriba es fija y taparía la foto de una sección
-  if (donde) await p.addStyleTag({ content: ".barra { position: static !important }" }).catch(() => {});
+  if (donde) await p.evaluate(() => { document.querySelector<HTMLElement>(".barra")!.style.position = "static"; });
   const path = join(CAPTURAS, `${nombre}.png`);
   await (donde ? p.locator(donde).screenshot({ path }) : p.screenshot({ path, fullPage: true }));
 };
@@ -71,7 +71,13 @@ async function bajar(p: Page, boton: ReturnType<Page["locator"]>) {
   const [d] = await Promise.all([p.waitForEvent("download"), boton.click()]);
   return { nombre: d.suggestedFilename(), bytes: readFileSync(await d.path()) };
 }
-const copiar = async (p: Page, id: Id) => { await p.locator(`.ia button`).click(); await p.locator(".ia .dice", { hasText: "Copiado" }).waitFor(); return { texto: await p.evaluate(() => navigator.clipboard.readText()), id }; };
+/** Todas las pestañas del navegador de prueba comparten un portapapeles: se copia y se lee de a una por vez. */
+let turno: Promise<unknown> = Promise.resolve();
+const copiar = (p: Page, id: Id) => {
+  const mio = turno.then(async () => { await p.locator(".ia button").click(); await p.locator(".ia .dice", { hasText: "Copiado" }).waitFor(); return { texto: await p.evaluate(() => navigator.clipboard.readText()), id }; });
+  turno = mio.catch(() => {});
+  return mio;
+};
 const abrirTodo = (p: Page) => p.locator("#principal details").evaluateAll((d) => d.forEach((x) => { (x as HTMLDetailsElement).open = true; }));
 /** Las cifras de un texto: «102.107», «0,5», «23/12/2026». Una por una, para encontrarlas en la pantalla. */
 const cifras = (t: string) => [...new Set(t.match(/\d[\d.,/:]*\d|\d/g) ?? [])];
@@ -128,6 +134,7 @@ const pruebas: Record<string, () => Promise<void>> = {
     await p.selectOption("#empresa", "CRES");
     assert.match((await copiar(p, "acciones")).texto, /Balance de 2017, sin confirmar\./);
     await p.selectOption("#empresa", "TXAR");
+    await p.waitForFunction(() => /en Ternium\. En las/.test(document.querySelector("#riesgo .respuesta")!.textContent!)); // está entre las otras 25, que se bajan aparte
     assert.doesNotMatch(await opciones(), /balances/);
     assert.match((await copiar(p, "acciones")).texto, /De los balances de Ternium no tenemos datos/);
     assert.match(await opciones(), /plazo fijo/);

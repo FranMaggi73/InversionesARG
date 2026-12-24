@@ -141,9 +141,4 @@ export function vistaAnalisis(id: Analisis["id"], titulo: string, controles?: HT
   };
 }
 /** Del instrumento elegido al análisis de todos. */
-/** Queda a varias pantallas: llega de un salto, porque el desplazamiento suave se corta si mientras tanto cambia algo. */
-export function irAlAnalisis(id: Analisis["id"], texto: string) {
-  const a = h("a", { href: `#${id}-analisis` }, texto);
-  a.addEventListener("click", () => requestAnimationFrame(() => document.getElementById(`${id}-analisis`)?.scrollIntoView({ behavior: "instant" })));
-  return h("p", { class: "al-analisis" }, a);
-}
+export const irAlAnalisis = (id: Analisis["id"], texto: string) => h("p", { class: "al-analisis" }, h("a", { href: `#${id}-analisis` }, texto));
