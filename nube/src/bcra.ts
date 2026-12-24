@@ -1,7 +1,8 @@
 /** Datos oficiales del BCRA, leídos directo de su API pública. */
-import { aviso, h, insignia } from "./dom.ts";
+import { boton, esperando, h } from "./dom.ts";
 import * as f from "./formato.ts";
 import { bajarJson } from "./red.ts";
+import { datosEconomicos } from "./vista.ts";
 
 const URL_BCRA = "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias?categoria=Principales%20Variables&limit=100";
 /** Mismos números y textos que BCRAOficialClient en modules/data_fetcher.py. */
@@ -28,12 +29,15 @@ export function interpretar(v: unknown): Dato[] {
 }
 
 export function vistaBcra(): HTMLElement {
-  const zona = h("div", { role: "status" }, h("p", {}, "Consultando al Banco Central…"));
-  bajarJson(URL_BCRA, 200_000).then(interpretar).then((datos) => {
-    if (!datos.length) throw new Error("sin datos");
-    zona.replaceChildren(h("dl", { class: "grilla cifras" }, ...datos.map((d) => h("div", { class: "tarjeta" },
-      h("dt", {}, d.nombre), h("dd", {}, d.texto, h("small", {}, `al ${f.dia(d.fecha)}`))))));
-  }).catch(() => zona.replaceChildren(aviso("info", "Ahora no se pudo leer el Banco Central. El resto de la página funciona igual.")));
+  const zona = h("div", {});
+  const pedir = () => {
+    zona.replaceChildren(esperando("Consultando al Banco Central"));
+    bajarJson(URL_BCRA, 200_000).then(interpretar).then((datos) => {
+      if (!datos.length) throw new Error("sin datos");
+      zona.replaceChildren(datosEconomicos(datos));
+    }).catch(() => zona.replaceChildren(h("div", { class: "banda mal", role: "status" }, h("p", {}, "Ahora no se pudo leer el Banco Central."), boton("Probar de nuevo", pedir, "secundario"))));
+  };
+  pedir();
   return h("section", { id: "economia", "aria-labelledby": "t-economia" }, h("h2", { id: "t-economia" }, "Economía hoy"),
-    h("p", {}, insignia("bien", "Datos reales"), " Leídos ahora de la API pública del Banco Central. No entran en el entrenamiento de esta demo."), zona);
+    h("p", { class: "nota" }, "Datos reales del Banco Central, leídos ahora. No entran en esta demo."), zona);
 }

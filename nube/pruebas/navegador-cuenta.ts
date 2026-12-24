@@ -112,7 +112,7 @@ async function admin(ruta: string, o: RequestInit = {}) {
   assert.ok(r.ok, `${ruta}: ${r.status}`);
   return r.text();
 }
-const pegar = async (p: Page, t: string) => { await p.getByLabel("Token de acceso de IOL").fill(t); await p.getByRole("button", { name: "Bajar precios y entrenar" }).click(); };
+const pegar = async (p: Page, t: string) => { const ya = p.getByRole("button", { name: "Ya tengo el token" }); await ya.or(p.getByLabel("Token de acceso de IOL")).waitFor(); if (await ya.isVisible()) await ya.click(); await p.getByLabel("Token de acceso de IOL").fill(t); await p.getByRole("button", { name: "Bajar precios y entrenar" }).click(); };
 
 /** Busca los tokens en todo lo que la página pudo dejar escrito o mandar. */
 async function sinRastro({ p, consola, ajeno, c }: Sala, uid: string, ...tokens: string[]) {
@@ -137,8 +137,6 @@ const problemas = (consola: string[]) => consola.filter((x) => /^(error|warning)
 const pruebas: Record<string, () => Promise<void>> = {
   async "camino completo: ingresar, bajar, entrenar, guardar, abrir y borrar"() {
     const sala = await abrir(), { p, c, consola, aIol } = sala, uid = await ingresar(sala), t = token();
-    await p.getByText("Cómo conseguir el token").click();
-    await captura(p, "cuenta-escritorio");
     await p.getByRole("button", { name: "Copiar comando" }).click();
     await p.getByText("Copiado.", { exact: true }).waitFor();
     assert.equal(await p.evaluate(() => (window as unknown as { copiado: string }).copiado), COMANDO, "el botón copia el texto que se prueba en PowerShell");
@@ -150,10 +148,11 @@ const pruebas: Record<string, () => Promise<void>> = {
     assert.equal(aIol.length, 18, "lista, 16 empresas y una sola consulta de historia larga");
     assert.ok(aIol.every((x) => /^GET \/api\/v2\/(Cotizaciones\/acciones\/merval\/argentina|bCBA\/Titulos\/[A-Z0-9]+\/Cotizacion\/seriehistorica\/[\d-]{10}\/[\d-]{10}\/ajustada)$/.test(x)), aIol.join("\n"));
     const inicio = Date.now();
-    await p.getByRole("heading", { name: "Informe sin guardar" }).waitFor({ timeout: 170_000 });
+    await p.locator("#informe").getByText("Informe sin guardar").waitFor({ timeout: 170_000 });
     console.log(`  entrenó con 16 empresas simuladas en ${Math.round((Date.now() - inicio) / 1000)} s`);
-    assert.equal(await p.locator("#mio-predicciones tbody tr").count(), 16);
-    assert.match(await p.innerText("#mio-economia"), /Tasa BADLAR[\s\S]*Inflación|Inflación[\s\S]*Tasa BADLAR/);
+    assert.equal(await p.locator("#mio-predicciones .pizarra tbody tr").count(), 16);
+    await p.getByText("Economía al generar el informe").click();
+    assert.match(await p.innerText("#informe .economia"), /Tasa BADLAR[\s\S]*Inflación|Inflación[\s\S]*Tasa BADLAR/);
     assert.doesNotMatch(await p.innerText("#informe"), /FALTANTE/);
     await p.getByRole("button", { name: "Guardar informe" }).click();
     await p.getByText("Informe guardado.", { exact: true }).waitFor();
@@ -167,6 +166,7 @@ const pruebas: Record<string, () => Promise<void>> = {
     await p.emulateMedia({ colorScheme: "light" });
     await captura(p, "cuenta-informe-telefono-claro");
     await sinRastro(sala, uid, t);
+    await p.setViewportSize({ width: 1280, height: 900 });
 
     await p.reload();
     await p.getByRole("button", { name: /^Abrir el informe/ }).click();
@@ -175,8 +175,8 @@ const pruebas: Record<string, () => Promise<void>> = {
     await p.getByRole("button", { name: /^Borrar el informe/ }).click();
     await p.getByText("Informe borrado.").waitFor();
     assert.deepEqual(JSON.parse(await admin(`usuarios/${uid}/informes`)), {});
-    await p.getByRole("link", { name: "Predicciones" }).click();
-    assert.ok(await p.isVisible("#predicciones") && !(await p.isVisible("#cuenta")) && await p.isVisible("#franja"));
+    await p.getByRole("link", { name: "Demo" }).click();
+    assert.ok(await p.isVisible("#predicciones") && !(await p.isVisible("#cuenta")));
     assert.deepEqual(problemas(consola), []);
     await c.close();
   },
@@ -189,12 +189,36 @@ const pruebas: Record<string, () => Promise<void>> = {
     const inicio = Date.now();
     await p.getByText(/6 meses: configuración/).waitFor({ timeout: 200_000 });
     const larga = Date.now();
-    await p.getByRole("heading", { name: "Informe sin guardar" }).waitFor({ timeout: 400_000 });
+    await p.locator("#informe").getByText("Informe sin guardar").waitFor({ timeout: 400_000 });
     console.log(`  con historia larga entrenó en ${Math.round((Date.now() - inicio) / 1000)} s, ${Math.round((Date.now() - larga) / 1000)} s para 6 meses`);
     await p.locator("#mio-predicciones").getByLabel("6 meses").check({ force: true });
-    assert.equal(await p.locator("#mio-predicciones tbody tr").count(), 16);
-    assert.doesNotMatch(await p.innerText("#informe"), /sin estimación|No se midió/);
+    await captura(p, "cuenta-seis-meses");
+    assert.equal(await p.locator("#mio-predicciones .pizarra tbody tr").count(), 16);
+    assert.doesNotMatch(await p.innerText("#informe"), /Sin estimación|No se midió/);
     await sinRastro(sala, uid, t);
+    assert.deepEqual(problemas(consola), []);
+    await c.close();
+  },
+  async "un informe viejo se abre con su plazo real y sin lo que no se midió"() {
+    const sala = await abrir(), { p, c, consola } = sala, uid = await ingresar(sala), ms = Date.UTC(2026, 0, 10);
+    const { informe } = JSON.parse(readFileSync(join(RAIZ, "src/ejemplo/resultado.json"), "utf8"));
+    for (const [k, ruedas] of [["2w", 14], ["1m", 30], ["6m", 180]] as const) { informe.horizontes[k].ruedas = ruedas; delete informe.horizontes[k].curva; }
+    informe.generado_en = new Date(ms).toISOString();
+    const guardar = (id: number, contenido: object) => admin(`usuarios/${uid}/informes/${id}`, { method: "PATCH", body: JSON.stringify({ fields: { version: { integerValue: 2 },
+      generado_en: { timestampValue: new Date(id).toISOString() }, datos_hasta: { stringValue: informe.datos_hasta }, contenido: { stringValue: JSON.stringify(contenido) } } }) });
+    await guardar(ms, informe);
+    const nada = structuredClone(informe);
+    for (const z of Object.values<any>(nada.horizontes)) { z.evaluable = false; z.motivo = "historia insuficiente"; }
+    nada.generado_en = new Date(ms - 86_400_000).toISOString();
+    await guardar(ms - 86_400_000, nada);
+    await p.reload();
+    await p.getByRole("button", { name: /^Abrir el informe/ }).first().click();
+    assert.deepEqual(await p.locator("#mio-resultado .selector label").allInnerTexts(), ["3 semanas", "6 semanas"]);
+    assert.equal(await p.locator("#mio-resultado .barras .serie").count(), 2, "sin la curva muestra los totales");
+    await captura(p, "cuenta-informe-viejo");
+    await p.getByRole("button", { name: /^Abrir el informe/ }).nth(1).click();
+    await p.getByText("no se pudo medir el modelo").waitFor();
+    assert.equal(await p.locator("#mio-predicciones, #informe .selector").count(), 0);
     assert.deepEqual(problemas(consola), []);
     await c.close();
   },
@@ -280,7 +304,6 @@ const pruebas: Record<string, () => Promise<void>> = {
       await p.goto("about:blank");
       await p.goto(BASE);
       await ingresar(sala);
-      await p.getByText("Cómo conseguir el token").click();
       await sinDesborde(p);
       await captura(p, `cuenta-${n}-${modo}`);
       assert.deepEqual(problemas(consola), []);

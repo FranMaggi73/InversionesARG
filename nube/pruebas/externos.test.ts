@@ -52,7 +52,7 @@ test("la política de seguridad solo permite lo necesario", () => {
   // Rutas completas, no solo dominios: la página no puede llamar a otra parte de IOL ni por error.
   const directivas = Object.fromEntries(csp.split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1)]));
   assert.deepEqual(directivas, {
-    "default-src": ["'none'"], "worker-src": ["'self'"], "style-src": ["'self'"], "img-src": ["'self'", "data:"],
+    "default-src": ["'none'"], "worker-src": ["'self'"], "style-src": ["'self'"], "font-src": ["'self'"], "img-src": ["'self'", "data:"],
     "script-src": ["'self'", "'wasm-unsafe-eval'", "https://apis.google.com/js/api.js", "https://apis.google.com/_/scs/"],
     "connect-src": ["'self'", motor.cdn, "https://api.bcra.gob.ar", "https://api.rss2json.com/v1/api.json",
       "https://api.invertironline.com/api/v2/Cotizaciones/acciones/merval/argentina", "https://api.invertironline.com/api/v2/bCBA/Titulos/",

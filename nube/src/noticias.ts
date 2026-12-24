@@ -4,7 +4,7 @@
  * acepta las direcciones públicas de esta lista: nunca datos del visitante ni de IOL.
  */
 import EMPRESAS from "../../modules/empresas.json";
-import { aviso, h, insignia } from "./dom.ts";
+import { boton, esperando, h, plegable } from "./dom.ts";
 import * as f from "./formato.ts";
 import { enlaceSeguro } from "./informe.ts";
 import { bajarJson } from "./red.ts";
@@ -74,18 +74,34 @@ export async function buscar(): Promise<Nota[]> {
   return notas;
 }
 
-const lista = (notas: Nota[]) => h("ul", { class: "titulares" }, ...notas.map((n) => h("li", {},
-  h("a", { href: n.url, target: "_blank", rel: "noopener noreferrer" }, n.titulo),
-  h("small", {}, `${n.fuente}, ${f.fechaHora(n.fecha)}${n.empresas.length ? `. Menciona a ${n.empresas.join(", ")}` : ""}`))));
+const A_LA_VISTA = 4;
+
+function lista(notas: Nota[]): HTMLElement[] {
+  const filas = notas.map((n) => h("li", {}, h("a", { href: n.url, target: "_blank", rel: "noopener noreferrer" }, n.titulo),
+    h("small", {}, `${n.fuente}, ${f.fechaHora(n.fecha)}`, n.empresas.length > 0 && h("span", { class: "ficha" }, h("span", { class: "oculto" }, "Menciona a "), n.empresas.join(", ")))));
+  const resto = filas.length - A_LA_VISTA, ul = h("ul", { class: "titulares" });
+  if (resto <= 0) { ul.append(...filas); return [ul]; }
+  let abierta = false;
+  const b = boton("", () => { abierta = !abierta; pintar(); if (abierta) filas[A_LA_VISTA]!.querySelector("a")!.focus(); }, "secundario");
+  const pintar = () => {
+    ul.replaceChildren(...filas.slice(0, abierta ? undefined : A_LA_VISTA));
+    b.textContent = abierta ? "Ver menos" : `Ver ${resto} más`;
+    b.setAttribute("aria-expanded", String(abierta));
+  };
+  pintar();
+  return [ul, b];
+}
 
 export function vistaNoticias(): HTMLElement {
-  const zona = h("div", { role: "status" }, h("p", {}, "Buscando noticias…"));
-  buscar().then((notas) => {
-    const con = notas.filter((n) => n.empresas.length), sin = notas.filter((n) => !n.empresas.length);
-    zona.replaceChildren(...(con.length ? [h("h3", {}, "Sobre empresas que sigue el programa"), lista(con)] : []),
-      ...(sin.length ? [h("h3", {}, "Del mercado y la economía"), lista(sin)] : []));
-  }).catch(() => zona.replaceChildren(aviso("info", "Ahora no se pudieron leer las noticias. El resto de la página funciona igual.")));
+  const zona = h("div", {});
+  const pedir = () => {
+    zona.replaceChildren(esperando("Buscando noticias", 4));
+    // Primero las que nombran a una empresa que sigue el programa.
+    buscar().then((notas) => zona.replaceChildren(...lista([...notas.filter((n) => n.empresas.length), ...notas.filter((n) => !n.empresas.length)])))
+      .catch(() => zona.replaceChildren(h("div", { class: "banda mal", role: "status" }, h("p", {}, "Ahora no se pudieron leer las noticias."), boton("Probar de nuevo", pedir, "secundario"))));
+  };
+  pedir();
   return h("section", { id: "noticias", "aria-labelledby": "t-noticias" }, h("h2", { id: "t-noticias" }, "Noticias"),
-    h("p", {}, insignia("bien", "Datos reales"), " Son contexto: ", h("strong", {}, "no influyen en las predicciones"), "."), zona,
-    h("p", { class: "nota" }, "Los títulos llegan por un servicio externo, rss2json.com, que ve tu dirección IP como cualquier página que visitás. Se piden una vez y se guardan una hora en tu navegador."));
+    h("p", { class: "nota" }, "Son reales y van como contexto: no influyen en las estimaciones."), zona,
+    plegable("De dónde salen", h("p", {}, "Son los RSS de Ámbito y La Nación. Llegan por un servicio externo, rss2json.com, que ve tu dirección IP como cualquier página que visitás. Se piden una vez y se guardan una hora en tu navegador.")));
 }

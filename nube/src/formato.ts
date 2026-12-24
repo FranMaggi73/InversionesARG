@@ -7,6 +7,12 @@ const fDia = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, dateStyle: "shor
 export const SIN_DATO = "sin dato";
 export const entero = (v: number) => n0.format(v);
 export const decimal = (v: number | null) => (v === null ? SIN_DATO : conMenos(v, n2.format(Math.abs(v))));
+/** Sin decimales si es entero; para marcas de escala. */
+export const decimalCorto = (v: number) => conMenos(v, Number.isInteger(v) ? n0.format(Math.abs(v)) : n1.format(Math.abs(v)));
+/** Los precios altos no necesitan centavos. */
+export const pesosCortos = (v: number) => (v >= 1000 ? `$\u00a0${n0.format(v)}` : pesos(v));
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+export const mes = (iso: string) => `${MESES[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 export const pesos = (v: number) => `$\u00a0${n2.format(v)}`;
 const conMenos = (v: number, t: string, signo = false) => `${!/[1-9]/.test(t) ? "" : v < 0 ? "−" : signo ? "+" : ""}${t}`;
 

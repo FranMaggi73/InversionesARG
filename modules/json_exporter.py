@@ -64,6 +64,12 @@ def _horizonte(nombre: str, m: Dict[str, Any]) -> Dict[str, Any]:
             'demostrable': bool(m['ventaja_ic_min'] > 0 and m['ventaja_baja_ic_min'] > 0),
             'veredicto': veredicto(m),
         } if ok else None,
+        # Opcional: los informes anteriores a este campo no lo traen
+        'curva': {
+            'fechas': m['curva']['fechas'],
+            'modelo': [_numero(v) for v in m['curva']['modelo']],
+            'mantener': [_numero(v) for v in m['curva']['mantener']],
+        } if ok else None,
     }
 
 

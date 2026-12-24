@@ -223,12 +223,23 @@ def evaluar_cartera(
     pesos_bh.iloc[0] = disponibles.iloc[0] / disponibles.iloc[0].sum()
 
     comision = EvaluationConfig.COMISION_POR_OPERACION
-    modelo = calculate_trading_metrics(simular_cartera(precios, pesos, comision), horizonte)
-    buy_hold = calculate_trading_metrics(simular_cartera(precios, pesos_bh, comision), horizonte)
+    r_modelo, r_bh = (simular_cartera(precios, p, comision) for p in (pesos, pesos_bh))
+    modelo = calculate_trading_metrics(r_modelo, horizonte)
+    buy_hold = calculate_trading_metrics(r_bh, horizonte)
+
+    def acumulado(retornos: NDArray) -> List[float]:
+        return [0.0, *((np.cumprod(1 + retornos) - 1) * 100).tolist()]
+
     return {
         **modelo,
         **{f'bh_{k}': v for k, v in buy_hold.items()},
-        'n_periodos': len(pesos)
+        'n_periodos': len(pesos),
+        # En % desde el inicio de la prueba, en cada rebalanceo
+        'curva': {
+            'fechas': [d.strftime('%Y-%m-%d') for d in precios.index],
+            'modelo': acumulado(r_modelo),
+            'mantener': acumulado(r_bh),
+        }
     }
 
 

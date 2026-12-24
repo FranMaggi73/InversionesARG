@@ -10,11 +10,14 @@ export const MAXIMO_BYTES = 300_000;
 
 export interface Metricas { retorno_pct: number | null; accuracy_pct: number | null; sharpe: number | null; max_drawdown_pct: number | null }
 export interface Ventaja { pp: number; ic95_min_pp: number; ic95_max_pp: number; demostrable: boolean; veredicto: string }
+export interface Curva { fechas: string[]; modelo: number[]; mantener: number[] }
 export interface Horizonte {
   ruedas: number; evaluable: boolean; motivo: string | null;
   periodo_prueba: { desde: string; hasta: string } | null; n_periodos: number | null;
   modelo: Metricas; comprar_y_mantener: Metricas; siempre_sube_accuracy_pct: number | null;
   error_medio_pp: number | null; ventaja: Ventaja | null;
+  /** Rendimiento acumulado en %, de punta a punta de la prueba. null en informes que no lo traían. */
+  curva: Curva | null;
 }
 export interface Estimacion { retorno_pct: number | null; rango_pct: { pesimista: number; optimista: number } | null }
 export type Prediccion = { ticker: string; nombre: string; precio: number | null } & Record<Clave, Estimacion>;
@@ -86,6 +89,13 @@ const metricas = (v: unknown, donde: string): Metricas => {
   };
 };
 
+function curva(v: unknown, donde: string): Curva {
+  const d = objeto(v, donde), numeros = (clave: string) => lista(d, clave, donde, 400, (x, a) => { exigir(typeof x === "number" && Number.isFinite(x), a, "debe ser un número"); return x; });
+  const c = { fechas: lista(d, "fechas", donde, 400, (x, a) => fecha({ x }, "x", a)), modelo: numeros("modelo"), mantener: numeros("mantener") };
+  exigir(c.fechas.length > 1 && c.modelo.length === c.fechas.length && c.mantener.length === c.fechas.length, donde, "tiene series de distinto largo");
+  return c;
+}
+
 function horizonte(v: unknown, clave: Clave, v2: boolean): Horizonte {
   const donde = `horizontes.${clave}`, d = objeto(v, donde);
   const ruedas = numero(d, "ruedas", donde);
@@ -107,6 +117,7 @@ function horizonte(v: unknown, clave: Clave, v2: boolean): Horizonte {
       pp: numero(vd, "pp", dv), ic95_min_pp: numero(vd, "ic95_min_pp", dv), ic95_max_pp: numero(vd, "ic95_max_pp", dv),
       demostrable: booleano(vd, "demostrable", dv), veredicto: texto(vd, "veredicto", dv),
     },
+    curva: d.curva === undefined || d.curva === null ? null : curva(d.curva, `${donde}.curva`),
   };
 }
 
@@ -200,17 +211,29 @@ export function leer(contenido: string): Informe {
   return validar(datos);
 }
 
-export interface Lectura { tipo: "bien" | "mal" | "neutra"; titulo: string; detalle: string }
-
 /** Plazos que se pudieron medir. Los demás no se muestran en ningún lado. */
 export const plazosMedidos = (i: Informe) => CLAVES.filter((k) => i.horizontes[k].evaluable);
 
-/** Qué tan creíble es un horizonte, en palabras. Solo "bien" quita la marca de incierta. */
+/** Con esto se reemplaza todo el resultado cuando no se pudo medir ningún plazo. */
+export const SIN_PLAZOS = "Con esta historia de precios no se pudo medir el modelo, así que no hay predicciones.";
+
+export interface Lectura { tipo: "bien" | "mal" | "neutra"; titular: [string, string]; corto: string; detalle: string; consejo: string }
+
+/** Qué se puede decir de un plazo medido. El titular nunca festeja más de lo que la prueba permite. */
 export function lectura(z: Horizonte): Lectura {
   const modelo = z.modelo.retorno_pct, mantener = z.comprar_y_mantener.retorno_pct;
-  if (modelo === null || mantener === null) return { tipo: "neutra", titulo: "Sin comparación", detalle: "Faltan datos para comparar el modelo con comprar y mantener." };
-  if (modelo <= mantener) return { tipo: "mal", titulo: "Perdió contra comprar y mantener", detalle: "En la prueba convenía comprar todo y no tocarlo. Sus estimaciones no son confiables." };
-  if (z.ventaja && !z.ventaja.demostrable) return { tipo: "neutra", titulo: "Ganó, pero pudo ser azar", detalle: "Rindió más que comprar y mantener, pero no demostró acertar la dirección mejor que una regla fija." };
-  if (!z.ventaja) return { tipo: "neutra", titulo: "Ganó, sin medir el azar", detalle: "Rindió más que comprar y mantener, pero este informe no dice si pudo ser casualidad." };
-  return { tipo: "bien", titulo: "Le ganó a comprar y mantener", detalle: "Además acertó la dirección más que una regla fija. Eso no garantiza que se repita." };
+  if (modelo === null || mantener === null) {
+    return { tipo: "neutra", titular: ["Faltan datos.", "No se puede comparar."], corto: "Sin comparación.", detalle: "El informe no trae los datos para comparar el modelo con comprar y esperar.", consejo: "No hay forma de saber si son confiables." };
+  }
+  if (modelo <= mantener) {
+    const empate = modelo === mantener;
+    return { tipo: "mal", titular: [empate ? "El modelo empató." : "El modelo perdió.", empate ? "No alcanza." : "Y te lo decimos."], corto: empate ? "No le ganó a comprar y esperar." : "Perdió contra comprar y esperar.",
+      detalle: `En fechas que nunca había visto, comprar todo y no tocarlo rindió ${empate ? "lo mismo" : "más"}.`, consejo: "Sus estimaciones no son confiables para decidir." };
+  }
+  if (!z.ventaja?.demostrable) {
+    return { tipo: "neutra", titular: ["El modelo ganó.", "Pudo ser suerte."], corto: "Ganó, pero pudo ser suerte.", consejo: "Sus estimaciones no alcanzan para decidir.",
+      detalle: `En fechas que nunca había visto rindió más que comprar y esperar, pero ${z.ventaja ? "no demostró acertar la dirección mejor que una regla fija" : "este informe no dice si pudo ser casualidad"}.` };
+  }
+  return { tipo: "bien", titular: ["El modelo ganó.", "Falta que se repita."], corto: "Le ganó a comprar y esperar.", consejo: "Eso no garantiza que se repita.",
+    detalle: "En fechas que nunca había visto rindió más que comprar y esperar, y acertó la dirección más que una regla fija." };
 }

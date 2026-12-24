@@ -2,43 +2,48 @@ import "./estilo.css";
 import ejemplo from "./ejemplo/resultado.json";
 import { vistaAntes } from "./antes.ts";
 import { vistaBcra } from "./bcra.ts";
-import { $, aviso, h } from "./dom.ts";
+import { $, banda, h, icono } from "./dom.ts";
 import { panelEntrenar } from "./entrenar.ts";
 import { vistaNoticias } from "./noticias.ts";
 import { leerResultado, type Resultado } from "./resultado.ts";
 import { vistaInforme } from "./vista.ts";
 
 function mostrar(r: Resultado, segundos: number | null) {
-  $("resultados").replaceChildren(
-    aviso("info", h("strong", {}, segundos === null ? "Resultado de ejemplo ya calculado. " : "Entrenado recién en tu navegador. "),
-      segundos === null ? "Es una corrida real del programa sobre precios inventados. Podés repetirla con «Entrenar modelo»."
-        : `Tardó ${segundos} s y probó ${r.intentos} configuraciones por plazo. Puede diferir un poco del ejemplo, porque cada sistema sortea distinto.`),
-    vistaAntes(r), ...vistaInforme(r.informe));
+  const { portada, cuerpo } = vistaInforme(r.informe, {
+    prefijo: "", presentacion: "InversionesARG estima cuánto puede cambiar el precio de cada acción y muestra cómo le fue al probarse.",
+    origen: segundos === null ? "Datos de ejemplo, con empresas inventadas." : `Datos de ejemplo, con empresas inventadas. Entrenado recién en tu navegador, en ${segundos} s.`,
+  });
+  $("portada").replaceChildren(portada);
+  $("resultados").replaceChildren(cuerpo);
+  $("antes").replaceChildren(vistaAntes(r) ?? "");
 }
 
-function tema(t: string | undefined) {
-  const oscuro = t ? t === "oscuro" : matchMedia("(prefers-color-scheme: dark)").matches;
-  $("tema").textContent = oscuro ? "Modo claro" : "Modo oscuro";
-  return oscuro;
+const oscuro = () => (document.documentElement.dataset.tema ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "oscuro" : "claro")) === "oscuro";
+function pintarTema() {
+  $("tema").replaceChildren(icono(oscuro() ? "sol" : "luna"));
+  $("tema").setAttribute("aria-label", oscuro() ? "Usar modo claro" : "Usar modo oscuro");
 }
-tema(document.documentElement.dataset.tema);
+pintarTema();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", pintarTema);
 $("tema").addEventListener("click", () => {
-  const nuevo = tema(document.documentElement.dataset.tema) ? "claro" : "oscuro";
+  const nuevo = oscuro() ? "claro" : "oscuro";
   document.documentElement.dataset.tema = nuevo;
   try { localStorage.setItem("tema", nuevo); } catch { /* sin almacenamiento, dura lo que dure la página */ }
-  tema(nuevo);
+  pintarTema();
 });
 
 mostrar(leerResultado(ejemplo), null);
 $("entrenar").append(panelEntrenar(mostrar));
-$("reales").append(vistaBcra(), vistaNoticias());
+$("hoy").append(vistaNoticias(), vistaBcra());
 
 // «Mi cuenta» se descarga recién al abrirla, junto con Firebase.
 let cuenta: Promise<unknown> | null = null;
 function ubicar(alCambiar: boolean) {
   const privada = location.hash === "#cuenta";
   $("cuenta").hidden = !privada;
-  $("demo").hidden = $("franja").hidden = privada;
+  $("demo").hidden = privada;
+  $("ir-cuenta").setAttribute("aria-current", privada ? "page" : "false");
+  $("ir-demo").setAttribute("aria-current", privada ? "false" : "page");
   if (!privada) {
     // Al volver de la cuenta, el navegador no encontró el destino porque estaba oculto.
     if (alCambiar && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
@@ -46,7 +51,7 @@ function ubicar(alCambiar: boolean) {
   }
   scrollTo(0, 0);
   cuenta ??= import("./cuenta.ts").then((m) => m.iniciar($("cuenta"))).catch(() => {
-    $("cuenta").replaceChildren(h("h1", {}, "Mi cuenta"), aviso("error", "No se pudo abrir esta sección. Revisá la conexión y recargá la página."));
+    $("cuenta").replaceChildren(h("div", { class: "ancho puerta" }, h("h1", {}, "Mi cuenta"), banda("mal", "No se pudo abrir esta sección. Revisá la conexión y recargá la página.")));
   });
 }
 addEventListener("hashchange", () => ubicar(true));

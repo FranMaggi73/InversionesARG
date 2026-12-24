@@ -54,6 +54,10 @@ def test_periodos_sin_solaparse_y_modelo_alcista_replica_mercado(monkeypatch):
     assert m['n_periodos'] == 3
     assert m['cumulative_return'] == pytest.approx((1.01 ** 42 - 1) * 100)
     assert m['bh_cumulative_return'] == pytest.approx(m['cumulative_return'])
+    c = m['curva']
+    assert c['fechas'] == [f'{fechas[i]:%Y-%m-%d}' for i in (10, 24, 38, 52)]
+    assert c['modelo'][0] == 0 and c['modelo'][-1] == pytest.approx(m['cumulative_return'])
+    assert c['mantener'] == pytest.approx(c['modelo'])
 
 
 def test_baseline_siempre_sube():

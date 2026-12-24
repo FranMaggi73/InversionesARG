@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { escala } from "../src/escala.ts";
 import * as f from "../src/formato.ts";
+import { separar } from "../src/grafico.ts";
 import { CLAVES, enlaceSeguro, HORIZONTES, InformeInvalido, lectura, leer, MAXIMO_BYTES, nombrePlazo, plazosMedidos, validar } from "../src/informe.ts";
 
 const json = (ruta: string) => JSON.parse(readFileSync(new URL(ruta, import.meta.url), "utf8"));
@@ -15,7 +16,7 @@ test("acepta la versión 1, sin inventar lo que no traía", () => {
   const d = ejemplo();
   d.version = 1;
   for (const k of ["macro", "noticias", "ventas_en_corto"]) delete d[k];
-  for (const z of Object.values<Record<string, unknown>>(d.horizontes)) { delete z.ventaja; delete z.error_medio_pp; }
+  for (const z of Object.values<Record<string, unknown>>(d.horizontes)) { delete z.ventaja; delete z.error_medio_pp; delete z.curva; }
   for (const p of d.predicciones) for (const k of ["2w", "1m", "6m"]) delete p[k].rango_pct;
   const i = validar(d);
   assert.deepEqual([i.macro, i.noticias, i.ventas_en_corto, i.predicciones[0]!["2w"].rango_pct, i.horizontes["2w"].ventaja], [null, null, null, null, null]);
@@ -67,6 +68,21 @@ test("la lectura nunca da por bueno un horizonte dudoso", () => {
   const con = (modelo: number | null, mantener: number, demostrable: boolean) => lectura({ ...z, modelo: { ...z.modelo, retorno_pct: modelo },
     comprar_y_mantener: { ...z.comprar_y_mantener, retorno_pct: mantener }, ventaja: { ...z.ventaja!, demostrable } }).tipo;
   assert.deepEqual([con(1, 2, true), con(2, 2, true), con(3, 2, false), con(3, 2, true), con(null, 2, true)], ["mal", "mal", "neutra", "bien", "neutra"]);
+});
+
+test("la curva es opcional y tiene que venir completa", () => {
+  const d = ejemplo(), z = d.horizontes["2w"];
+  assert.equal(z.curva.modelo.at(-1), z.modelo.retorno_pct);
+  assert.equal(z.curva.fechas.length, z.n_periodos + 1);
+  z.curva.modelo.pop();
+  invalido(d, /distinto largo/);
+  delete z.curva;
+  assert.equal(validar(d).horizontes["2w"].curva, null);
+});
+
+test("los rótulos de un lado no se pisan", () => {
+  assert.deepEqual(separar([100, 110], 40), [85, 125]);
+  assert.deepEqual(separar([200, 100], 40), [200, 100]);
 });
 
 test("escala: incluye el cero y usa marcas redondas", () => {

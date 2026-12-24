@@ -50,7 +50,7 @@ def test_forma_del_json(tmp_path):
     for h in d['horizontes'].values():
         assert set(h) == {'ruedas', 'evaluable', 'motivo', 'periodo_prueba', 'n_periodos', 'modelo',
                           'comprar_y_mantener', 'siempre_sube_accuracy_pct',
-                          'error_medio_pp', 'ventaja'}
+                          'error_medio_pp', 'ventaja', 'curva'}
         assert set(h['modelo']) == set(h['comprar_y_mantener']) == CLAVES_BLOQUE
     dos, seis = d['horizontes']['2w'], d['horizontes']['6m']
     assert dos['motivo'] is None and dos['n_periodos'] == 20
@@ -62,6 +62,7 @@ def test_forma_del_json(tmp_path):
     assert seis['evaluable'] is False and seis['motivo']
     assert seis['periodo_prueba'] is seis['n_periodos'] is seis['siempre_sube_accuracy_pct'] is None
     assert dos['error_medio_pp'] == 8.0
+    assert dos['curva'] == METRICA['curva'] and seis['curva'] is None
     assert dos['ventaja'] == {'pp': -4.0, 'ic95_min_pp': -9.0, 'ic95_max_pp': 2.0, 'demostrable': False,
                               'veredicto': 'sin ventaja demostrable sobre "siempre sube"'}
     assert seis['error_medio_pp'] is seis['ventaja'] is None

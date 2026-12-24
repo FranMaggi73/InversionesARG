@@ -24,8 +24,8 @@ const RSS = { status: "ok", items: [{ title: MALA, link: "https://example.com/no
   { title: "Nota de prueba del mercado", link: "https://example.com/otra", pubDate: "2026-01-15 11:00:00", description: "" },
   { title: "Peligrosa", link: "javascript:window.pwned=1", pubDate: "2026-01-15 12:00:00" }] };
 
-interface Opciones extends BrowserContextOptions { sinRed?: boolean; corrupto?: boolean }
-async function abrir({ sinRed, corrupto, ...contexto }: Opciones = {}) {
+interface Opciones extends BrowserContextOptions { notas?: number; sinRed?: boolean; corrupto?: boolean }
+async function abrir({ notas, sinRed, corrupto, ...contexto }: Opciones = {}) {
   const c = await navegador.newContext({ locale: "es-AR", viewport: { width: 1280, height: 900 }, ...contexto });
   const p = await c.newPage(), errores: string[] = [], pedidos: string[] = [];
   p.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") errores.push(m.text()); });
@@ -36,12 +36,12 @@ async function abrir({ sinRed, corrupto, ...contexto }: Opciones = {}) {
     const u = r.request().url();
     if (sinRed) return r.abort();
     if (u.startsWith("https://api.bcra.gob.ar/")) return r.fulfill({ json: BCRA, headers: permitir });
-    if (u.startsWith("https://api.rss2json.com/")) return r.fulfill({ json: RSS, headers: permitir });
+    if (u.startsWith("https://api.rss2json.com/")) return r.fulfill({ json: notas ? { status: "ok", items: Array.from({ length: notas }, (_, i) => ({ title: `Nota ${i}`, link: `https://example.com/${i}`, pubDate: `2026-01-15 0${i}:00:00`, description: "" })) } : RSS, headers: permitir });
     if (corrupto && u.includes("numpy")) return r.fulfill({ body: Buffer.from("alterado"), headers: permitir });
     return r.continue();
   });
   await p.goto(URL_BASE);
-  await p.waitForSelector("#noticias .titulares, #noticias .aviso");
+  await p.waitForSelector("#noticias .titulares, #noticias .banda");
   return { c, p, errores, pedidos };
 }
 const captura = async (p: Page, nombre: string, entera = true) => { if (CAPTURAS) await p.screenshot({ path: join(CAPTURAS, `${nombre}.png`), fullPage: entera }); };
@@ -54,31 +54,57 @@ const pruebas: Record<string, () => Promise<void>> = {
       await sinDesborde(p);
       assert.deepEqual(errores, []);
       assert.ok(!pedidos.some((u) => /motor|jsdelivr/.test(u)), "no debe bajar Python antes de tocar el botón");
-      for (const id of ["antes", "evaluacion", "predicciones", "economia", "noticias"]) assert.ok(await p.isVisible(`#${id}`), id);
-      assert.match(await p.innerText(".franja"), /inventados/);
-      assert.equal(await p.innerText("#economia dl"), "Dólar oficial (minorista)\n$\u00a01.000,00\nal 14/01/2026");
+      for (const id of ["resultado", "entrenar", "predicciones", "correccion", "economia", "noticias"]) assert.ok(await p.isVisible(`#${id}`), id);
+      assert.match(await p.innerText("#resultado .origen"), /Datos de ejemplo, con empresas inventadas/);
+      assert.equal(await p.locator("#predicciones .pizarra tbody tr:visible").count(), n === "telefono" ? 4 : 8);
+      assert.deepEqual(await p.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter((x) => x.status === "loaded").map((x) => x.family).sort(); }), ["Asap", "Saira"], "las letras son propias");
+      assert.equal(await p.innerText("#economia dl"), "Dólar oficial (minorista)\nal 14/01/2026\n$\u00a01.000,00");
       await captura(p, `${n}-${colorScheme === "dark" ? "oscuro" : "claro"}`);
       await c.close();
     })));
   },
-  async "el interruptor muestra las cifras calculadas, antes y después"() {
+  async "el plazo cambia el titular, el gráfico y la tabla, y se llega con el teclado"() {
     const { c, p } = await abrir();
-    const cifra = (v: number) => `${v.toFixed(1).replace(".", ",")}\u00a0%`;
-    assert.equal(await p.innerText("#antes .cifra >> nth=0"), cifra(ejemplo.metodo_viejo["2w"].aciertos_pct));
-    await p.getByLabel("Después").check({ force: true });
-    assert.equal(await p.innerText("#antes .cifra >> nth=0"), cifra(ejemplo.informe.horizontes["2w"].modelo.accuracy_pct));
-    assert.equal(await p.getByLabel("6 meses").count(), 0);
-    assert.doesNotMatch(await p.innerText("#evaluacion"), /6 meses|No se pudo evaluar/);
+    const cifra = (v: number) => `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(1).replace(".", ",")}\u00a0%`, z = ejemplo.informe.horizontes;
+    const titulo = (k: string) => z[k].modelo.retorno_pct > z[k].comprar_y_mantener.retorno_pct ? /El modelo ganó\.[\s\S]*Pudo ser suerte/ : /El modelo perdió\.[\s\S]*Y te lo decimos/;
+    for (const [k, texto] of [["2w", "2 semanas"], ["1m", "1 mes"]] as const) {
+      await p.locator("#resultado").getByLabel(texto).check({ force: true });
+      assert.match(await p.innerText("h1:visible"), titulo(k));
+      assert.equal(await p.innerText("#resultado .fin.modelo b"), cifra(z[k].modelo.retorno_pct));
+      assert.equal(await p.innerText("#resultado .fin.mantener b"), cifra(z[k].comprar_y_mantener.retorno_pct));
+      assert.ok(await p.locator("#predicciones").getByLabel(texto).isChecked(), "los dos selectores van juntos");
+    }
+    await p.locator("#resultado .lienzo").focus();
+    await p.keyboard.press("ArrowRight");
+    assert.match(await p.innerText("#resultado .globo"), /Modelo 0,0/);
+    assert.equal(await p.getByText(/6 meses|No se pudo evaluar/).filter({ visible: true }).count(), 0);
+    for (const s of ["Ver la prueba completa", "Qué supone la prueba"]) await p.getByText(s).click();
+    assert.match(await p.innerText("#predicciones .detalles"), /Peor caída[\s\S]*No se midió el plazo de 6 meses/);
+    assert.match((await p.getAttribute("#correccion .pendiente", "aria-label"))!, new RegExp(`1 mes: antes ${ejemplo.metodo_viejo["1m"].aciertos_pct.toFixed(1).replace(".", ",")}`));
+    await c.close();
+  },
+  async "en el teléfono se despliegan las empresas y las noticias"() {
+    const { c, p } = await abrir({ viewport: { width: 390, height: 844 }, notas: 9 });
+    await p.getByRole("button", { name: "Ver las 8 empresas" }).click();
+    assert.equal(await p.locator("#predicciones .pizarra tbody tr:visible").count(), 8);
+    assert.equal(await p.locator("#noticias .titulares li").count(), 4);
+    await p.getByRole("button", { name: "Ver 5 más" }).click();
+    assert.equal(await p.locator("#noticias .titulares li").count(), 9);
+    await p.getByRole("button", { name: "Ver menos" }).click();
+    assert.equal(await p.locator("#noticias .titulares li").count(), 4);
+    await sinDesborde(p);
     await c.close();
   },
   async "sin internet, la demo funciona y lo explica"() {
     const { c, p } = await abrir({ sinRed: true });
-    assert.equal(await p.locator("#predicciones tbody tr").count(), 8);
+    assert.equal(await p.locator("#predicciones .pizarra tbody tr").count(), 8);
     assert.match(await p.innerText("#noticias"), /no se pudieron leer/);
-    await p.waitForSelector("#economia .aviso");
-    await p.getByRole("button", { name: "Entrenar modelo" }).click();
+    await p.waitForSelector("#economia .banda");
+    await p.locator("#noticias").getByRole("button", { name: "Probar de nuevo" }).click();
+    await p.waitForSelector("#noticias .banda");
+    await p.getByRole("button", { name: "Entrenar el modelo" }).click();
     await p.getByText("Falló la descarga").waitFor();
-    assert.equal(await p.locator("#predicciones tbody tr").count(), 8);
+    assert.equal(await p.locator("#predicciones .pizarra tbody tr").count(), 8);
     await c.close();
   },
   async "las noticias son texto, con enlaces seguros, y se piden una sola vez por hora"() {
@@ -86,7 +112,7 @@ const pruebas: Record<string, () => Promise<void>> = {
     assert.equal(await p.evaluate(() => (window as { pwned?: number }).pwned), undefined);
     assert.equal(await p.locator("#noticias img, #noticias script").count(), 0);
     assert.deepEqual(await p.locator("#noticias a").evaluateAll((a) => a.map((x) => x.getAttribute("href"))), ["https://example.com/nota-de-prueba", "https://example.com/otra"]);
-    assert.match(await p.innerText("#noticias"), /YPF sube & baja[\s\S]*Menciona a YPFD/);
+    assert.match(await p.textContent("#noticias") ?? "", /YPF sube & baja[\s\S]*Menciona a YPFD/);
     await p.reload();
     await p.waitForSelector("#noticias .titulares");
     assert.deepEqual(pedidos.filter((u) => u.includes("rss2json")).length, 2);
@@ -95,22 +121,22 @@ const pruebas: Record<string, () => Promise<void>> = {
   },
   async "un paquete alterado se rechaza"() {
     const { c, p } = await abrir({ corrupto: true });
-    await p.getByRole("button", { name: "Entrenar modelo" }).click();
+    await p.getByRole("button", { name: "Entrenar el modelo" }).click();
     await p.getByText("no coincidió con el esperado").waitFor({ timeout: 60_000 });
     await c.close();
   },
   async "se puede cancelar y volver a empezar"() {
     const { c, p } = await abrir();
-    await p.getByRole("button", { name: "Entrenar modelo" }).click();
+    await p.getByRole("button", { name: "Entrenar el modelo" }).click();
     await p.getByRole("button", { name: "Cancelar" }).click();
     await p.getByText("Entrenamiento cancelado").waitFor();
-    assert.ok(await p.getByRole("button", { name: "Entrenar modelo" }).isEnabled());
+    assert.ok(await p.getByRole("button", { name: "Entrenar el modelo" }).isEnabled());
     await c.close();
   },
   async "entrena de verdad en el navegador y coincide con la terminal"() {
     const { c, p, errores, pedidos } = await abrir({ viewport: { width: 390, height: 844 } });
     const inicio = Date.now();
-    await p.getByRole("button", { name: "Entrenar modelo" }).click();
+    await p.getByRole("button", { name: "Entrenar el modelo" }).click();
     await p.getByText(/configuración \d de 5/).waitFor({ timeout: 90_000 });
     await captura(p, "telefono-entrenando", false);
     await p.getByText("Entrenado recién en tu navegador").waitFor({ timeout: 120_000 });
@@ -118,7 +144,7 @@ const pruebas: Record<string, () => Promise<void>> = {
     assert.deepEqual(errores, []);
     const ajenos = new Set(pedidos.map((u) => new URL(u).origin));
     assert.deepEqual([...ajenos].sort(), ["http://127.0.0.1:4181", "https://api.bcra.gob.ar", "https://api.rss2json.com", "https://cdn.jsdelivr.net"]);
-    const visto = Number((await p.innerText("#antes .cifra >> nth=0")).replace(/[^\d,]/g, "").replace(",", "."));
+    const visto = Number(/2 semanas: antes ([\d,]+)/.exec((await p.getAttribute("#correccion .pendiente", "aria-label"))!)![1]!.replace(",", "."));
     assert.ok(Math.abs(visto - ejemplo.metodo_viejo["2w"].aciertos_pct) <= 2, `aciertos ${visto}`);
     await sinDesborde(p);
     await c.close();

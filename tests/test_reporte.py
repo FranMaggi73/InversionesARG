@@ -9,6 +9,7 @@ METRICA = {
     'bh_cumulative_return': 30.0, 'sharpe_ratio': float('nan'), 'bh_sharpe_ratio': 0.9,
     'max_drawdown': -12.0, 'bh_max_drawdown': -20.0, 'n_periodos': 20,
     'test_desde': '2024-01-02', 'test_hasta': '2024-12-30',
+    'curva': {'fechas': ['2024-01-02', '2024-12-30'], 'modelo': [0.0, 10.0], 'mantener': [0.0, 30.0]},
 }
 METRICAS = {'2w': METRICA, '6m': {'evaluable': False, 'motivo': 'solo entran 1 períodos (mínimo 6)'}}
 

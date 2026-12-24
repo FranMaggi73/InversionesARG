@@ -1,6 +1,6 @@
 /** Una corrida del entrenamiento: descarga de Python, avance, cancelación y errores. */
 import motor from "../motor.json";
-import { boton, h } from "./dom.ts";
+import { boton, h, selector } from "./dom.ts";
 import { entero } from "./formato.ts";
 import type { Bajado } from "./iol.ts";
 import type { Mensaje, Pedido } from "./mensajes.ts";
@@ -17,14 +17,8 @@ export const falta = () => typeof WebAssembly === "undefined" || typeof Worker =
 export const pocaMemoria = () => ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 4;
 
 /** Elección entre el modo rápido y el completo. */
-export function selectorIntentos(nombre: string, actual: number, elegir: (n: number) => void) {
-  const opcion = (n: number, texto: string) => {
-    const radio = h("input", { type: "radio", name: nombre, value: String(n), ...(n === actual ? { checked: "" } : {}) });
-    radio.addEventListener("change", () => elegir(n));
-    return h("label", {}, radio, h("span", {}, texto));
-  };
-  return h("fieldset", { class: "segmentos" }, h("legend", { class: "oculto" }, "Cuánto buscar"), opcion(5, "Rápido"), opcion(50, "Completo"));
-}
+export const selectorIntentos = (nombre: string, actual: number, elegir: (n: number) => void) =>
+  selector(nombre, "Cuánto buscar", [["5", "Rápido"], ["50", "Completo"]], String(actual), (v) => elegir(Number(v)));
 
 interface Fin {
   /** Lanza si el resultado no sirve. */
@@ -46,8 +40,9 @@ export function correr(panel: HTMLElement, intentos: number, fin: Fin, real?: Ba
 
   const barra = h("progress", { max: "100", value: "0", "aria-label": "Avance del entrenamiento" }) as HTMLProgressElement;
   const texto = h("p", { role: "status" }, "Empezando la descarga…");
-  panel.replaceChildren(h("h2", {}, "Entrenando"), barra, texto,
-    h("div", { class: "acciones" }, boton("Cancelar", () => { cortar(); fin.cancelada(); }, "secundario")));
+  const cancelar = boton("Cancelar", () => { cortar(); fin.cancelada(); }, "secundario");
+  panel.replaceChildren(h("h2", {}, "Entrenando"), h("div", { class: "avance" }, barra, texto), cancelar);
+  cancelar.focus({ preventScroll: true });
   vigilar();
 
   const w = trabajador = new Worker(new URL("./trabajador.ts", import.meta.url), { type: "module" });
