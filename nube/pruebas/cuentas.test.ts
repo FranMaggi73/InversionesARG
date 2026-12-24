@@ -125,6 +125,7 @@ test("la copia comprimida devuelve los precios con menos de 0,03 % de error, sin
 test("formato: plata, montos, tiempos y fechas", () => {
   const n = (t: string) => t.replaceAll("\u00a0", " ");
   assert.deepEqual([86_449, 121_550, 999.9, 12_345_678, 2_345_678_901, 85.27].map((v) => n(f.plata(v))), ["$ 86.400", "$ 122.000", "$ 1.000", "$ 12,3 millones", "$ 2.350 millones", "$ 85,3"]);
+  assert.deepEqual([999_400, 999_600, 1_000_000, 1_040_000, 1_060_000, 6_380_000, 9_960_000, 25_000_000, 203_456_789].map((v) => n(f.plata(v))), ["$ 999.000", "$ 1 millón", "$ 1 millón", "$ 1 millón", "$ 1,1 millones", "$ 6,4 millones", "$ 10 millones", "$ 25 millones", "$ 203 millones"]);
   assert.deepEqual([100_000, 1_234_567, 1e9, 12_345_678].map((v) => n(f.monto(v))), ["$ 100.000", "$ 1.234.567", "$ 1.000 millones", "$ 12.345.678"]);
   assert.deepEqual([f.lapso("2007-02-26", "2010-08-18"), f.lapso("2020-01-31", "2020-02-01"), f.lapso("2020-01-15", "2021-01-15"), f.lapso("2020-01-15", "2020-03-14")], ["3 años y 5 meses", "1 día", "1 año", "1 mes"]);
   assert.deepEqual([n(f.pct(-1.25)), n(f.pct(0.01)), f.puntos(-0.04), f.dia("2026-01-14"), f.mes("2018-09-03")], ["−1,3 %", "0,0 %", "0,0", "14/01/2026", "septiembre de 2018"]);

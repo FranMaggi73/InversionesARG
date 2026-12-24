@@ -1,15 +1,17 @@
 const ZONA = "America/Argentina/Buenos_Aires";
 const num = (d: number) => new Intl.NumberFormat("es-AR", { minimumFractionDigits: d, maximumFractionDigits: d });
-const n0 = num(0), n1 = num(1), n2 = num(2), n3 = new Intl.NumberFormat("es-AR", { maximumSignificantDigits: 3 });
+const n0 = num(0), n1 = num(1), n2 = num(2), n3 = new Intl.NumberFormat("es-AR", { maximumSignificantDigits: 3 }), nMillones = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
 const fFecha = new Intl.DateTimeFormat("es-AR", { timeZone: ZONA, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const fDia = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, dateStyle: "short" });
 
 export const entero = (v: number) => n0.format(v);
 export const pesos = (v: number) => `$\u00a0${n2.format(v)}`;
-/** Plata aproximada, con tres cifras: más detalle daría una precisión que estas cuentas no tienen. */
+/** Plata aproximada, con tres cifras: más detalle daría una precisión que estas cuentas no tienen. Desde un millón, siempre en millones y con un decimal como mucho. */
 export const plata = (v: number) => {
   const r = Number(v.toPrecision(3));
-  return r >= 1e7 ? `$\u00a0${n3.format(r / 1e6)}\u00a0millones` : `$\u00a0${n3.format(r)}`;
+  if (r < 1e6) return `$\u00a0${n3.format(r)}`;
+  const m = Math.round(r / 1e5) / 10;
+  return `$\u00a0${nMillones.format(m)}\u00a0${m === 1 ? "millón" : "millones"}`;
 };
 /** El monto tal como se escribió. */
 export const monto = (v: number) => (v >= 1e7 && v % 1e5 === 0 ? `$\u00a0${new Intl.NumberFormat("es-AR").format(v / 1e6)}\u00a0millones` : `$\u00a0${n0.format(v)}`);
