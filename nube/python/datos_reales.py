@@ -9,17 +9,18 @@ import json
 import logging
 import os
 import re
+from datetime import date
 from types import SimpleNamespace
 from urllib.parse import urlencode
 
 from config import DataConfig
 from modules import data_fetcher
-from modules.validators import validate_all_data
+from modules.validators import filtrar_validas, validate_all_data
 
 PANEL = '/api/v2/Cotizaciones/acciones/merval/argentina'
 # Sus avisos son para la terminal; acá lo que falta se cuenta en el informe o en el error
 REGISTROS = [logging.getLogger(f'modules.{m}') for m in ('data_fetcher', 'validators')]
-SERIE = re.compile(r'/api/v2/bCBA/Titulos/([A-Z0-9]+)/Cotizacion/seriehistorica/[\d-]+/[\d-]+/(ajustada|sinAjustar)')
+SERIE = re.compile(r'/api/v2/bCBA/Titulos/([A-Z0-9]+)/Cotizacion/seriehistorica/([\d-]+)/([\d-]+)/(ajustada|sinAjustar)')
 
 
 def _respuesta(texto):
@@ -44,7 +45,12 @@ class _Pedidos:
         if ruta == PANEL:
             return _respuesta(self.bajado['panel'])
         serie = SERIE.fullmatch(ruta)
-        return _respuesta(self.bajado['series'].get('/'.join(serie.groups())) if serie else None)
+        if not serie:
+            return _respuesta(None)
+        ticker, desde, hasta, ajuste = serie.groups()
+        dias = (date.fromisoformat(hasta) - date.fromisoformat(desde)).days
+        grupo = 'largas' if dias > data_fetcher.HISTORICAL_FETCH_DAYS else 'series'
+        return _respuesta(self.bajado.get(grupo, {}).get(f'{ticker}/{ajuste}'))
 
 
 def _validar(empresas, historicos, macro):
@@ -56,7 +62,7 @@ def _validar(empresas, historicos, macro):
 
 
 def obtener(bajado, pedir_publico):
-    """Devuelve (empresas, históricos, macro actual, series macro, empresas sin precios)."""
+    """Devuelve (empresas, históricos, macro actual, series macro, empresas sin precios, historia larga)."""
     originales = data_fetcher.requests, data_fetcher.time
     entorno = {k: os.environ.get(k) for k in ('IOL_USERNAME', 'IOL_PASSWORD')}
     for r in REGISTROS:
@@ -70,6 +76,7 @@ def obtener(bajado, pedir_publico):
         empresas = [e for e in empresas if e['ticker'] not in DataConfig.EXCLUDED_TICKERS]
         historicos = {t: d for t, d in historicos.items() if t not in DataConfig.EXCLUDED_TICKERS}
         _validar(empresas, historicos, macro)
+        largas = filtrar_validas(data_fetcher.fetch_long_history(empresas))
     finally:
         for r in REGISTROS:
             r.disabled = False
@@ -79,4 +86,4 @@ def obtener(bajado, pedir_publico):
                 del os.environ[k]
             else:
                 os.environ[k] = v
-    return empresas, historicos, macro, series, [e['ticker'] for e in empresas if e['ticker'] not in historicos]
+    return empresas, historicos, macro, series, [e['ticker'] for e in empresas if e['ticker'] not in historicos], largas

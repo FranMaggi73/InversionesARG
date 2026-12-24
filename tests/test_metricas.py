@@ -9,7 +9,7 @@ from modules import metrics as mm
 
 
 def test_metricas_no_aceptan_modelos():
-    assert list(inspect.signature(mm.calculate_metrics).parameters) == ['evaluacion', 'dataset']
+    assert list(inspect.signature(mm.calculate_metrics).parameters) == ['evaluacion', 'dataset', 'largo']
 
 
 def tabla(precios):

@@ -2,7 +2,7 @@
 import { aviso, h, insignia, tabla } from "./dom.ts";
 import { escala, type Escala } from "./escala.ts";
 import * as f from "./formato.ts";
-import { CLAVES, lectura, nombrePlazo, type Clave, type Horizonte, type Informe, type Prediccion } from "./informe.ts";
+import { CLAVES, lectura, nombrePlazo, plazosMedidos, type Clave, type Horizonte, type Informe, type Prediccion } from "./informe.ts";
 
 const enMoneda = (i: Informe) => (i.moneda === "ARS nominal" ? "pesos" : i.moneda);
 // En «Mi cuenta» los identificadores llevan un prefijo: la demo sigue en la misma página.
@@ -15,9 +15,9 @@ const ubicar = (e: HTMLElement, propiedades: Record<string, string>) => {
   return e;
 };
 
-export const vistaInforme = (i: Informe) => { prefijo = ""; return [evaluacion(i), predicciones(i), supuestos(i)]; };
+export const vistaInforme = (i: Informe) => { prefijo = ""; return [evaluacion(i), predicciones(i), supuestos(i)].filter((x) => x !== null); };
 /** Informe propio, con precios reales: suma la procedencia y los datos económicos usados. */
-export const vistaReal = (i: Informe) => { prefijo = "mio-"; return [procedencia(i), evaluacion(i), predicciones(i), contexto(i), supuestos(i)]; };
+export const vistaReal = (i: Informe) => { prefijo = "mio-"; return [procedencia(i), evaluacion(i), predicciones(i), contexto(i), supuestos(i)].filter((x) => x !== null); };
 
 function procedencia(i: Informe) {
   const dias = f.diasDesde(i.datos_hasta);
@@ -48,15 +48,17 @@ function contexto(i: Informe) {
 
 // ---------- Evaluación ----------
 function evaluacion(i: Informe) {
-  const medidos = CLAVES.filter((k) => i.horizontes[k].modelo.retorno_pct !== null && i.horizontes[k].comprar_y_mantener.retorno_pct !== null);
+  const claves = plazosMedidos(i);
+  if (!claves.length) return seccion("evaluacion", "¿Se le puede creer?", aviso("info", "Con esta historia de precios no se pudo medir el modelo, así que no hay predicciones."));
+  const medidos = claves.filter((k) => i.horizontes[k].modelo.retorno_pct !== null && i.horizontes[k].comprar_y_mantener.retorno_pct !== null);
   return seccion("evaluacion", "¿Se le puede creer?",
     h("p", {}, "Se probó el modelo en fechas que no vio al entrenarse y se lo comparó con lo más simple: comprar todas las acciones y no tocarlas."),
-    h("div", { class: "grilla" }, ...CLAVES.map((k) => {
+    h("div", { class: "grilla" }, ...claves.map((k) => {
       const l = lectura(i.horizontes[k]);
       return h("article", { class: "tarjeta" }, h("h3", {}, nombrePlazo(i.horizontes[k]), h("small", {}, `${i.horizontes[k].ruedas} ruedas de bolsa`)), insignia(l.tipo, l.titulo), h("p", {}, l.detalle));
     })),
     medidos.length > 0 && graficoRetornos(i, medidos),
-    ...CLAVES.filter((k) => i.horizontes[k].evaluable).map((k) => detalle(nombrePlazo(i.horizontes[k]), i.horizontes[k])));
+    ...claves.map((k) => detalle(nombrePlazo(i.horizontes[k]), i.horizontes[k])));
 }
 
 function graficoRetornos(i: Informe, claves: Clave[]) {
@@ -95,14 +97,16 @@ function detalle(plazo: string, z: Horizonte) {
 
 // ---------- Predicciones ----------
 function predicciones(i: Informe) {
+  const claves = plazosMedidos(i);
+  if (!claves.length) return null;
   const zona = h("div", { "aria-live": "polite" });
   const elegir = (k: Clave) => zona.replaceChildren(...tablaHorizonte(i, k));
-  const opciones = CLAVES.map((k, n) => {
+  const opciones = claves.map((k, n) => {
     const radio = h("input", { type: "radio", name: `${prefijo}plazo`, value: k, ...(n ? {} : { checked: "" }) });
     radio.addEventListener("change", () => elegir(k));
     return h("label", {}, radio, h("span", {}, nombrePlazo(i.horizontes[k])));
   });
-  elegir("2w");
+  elegir(claves[0]!);
   return seccion("predicciones", "Predicciones por empresa",
     h("p", {}, `Cuánto estima el modelo que cambiaría cada precio, en ${enMoneda(i)} (sin descontar inflación). El rango cubre el error habitual que tuvo en la prueba, dejando afuera el 10 % de los casos en cada punta; no es una probabilidad ni un límite.`),
     h("fieldset", { class: "segmentos" }, h("legend", { class: "oculto" }, "Plazo de la predicción"), ...opciones), zona);
@@ -144,6 +148,7 @@ function supuestos(i: Informe) {
         : i.ventas_en_corto === false ? "Compra las que estima en suba; el resto queda en pesos sin rendir." : ""),
       h("li", {}, `Cobra ${f.pct(i.comision_por_lado_pct, false)} de comisión por cada compra o venta. No cuenta impuestos ni la diferencia entre puntas.`),
       h("li", {}, `Los retornos son en ${enMoneda(i)}: no descuentan inflación ni devaluación.`),
-      h("li", {}, "Usa las empresas que hoy están en el panel, lo que mejora los resultados pasados del modelo y también los de comprar y mantener.")),
+      h("li", {}, "Usa las empresas que hoy están en el panel, lo que mejora los resultados pasados del modelo y también los de comprar y mantener."),
+      ...CLAVES.filter((k) => !i.horizontes[k].evaluable).map((k) => h("li", {}, `No se midió el plazo de ${nombrePlazo(i.horizontes[k])}: ${i.horizontes[k].motivo ?? "falta historia de precios"}.`))),
     h("p", { class: "nota" }, "Este informe se genera automáticamente y no es asesoramiento financiero. Invertir puede hacerte perder parte o todo el capital."));
 }

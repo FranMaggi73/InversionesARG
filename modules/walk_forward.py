@@ -6,9 +6,12 @@ Regla de purga: una fila entra al train de un bloque solo si
   2. su retorno objetivo ya se conocía antes del inicio del bloque
      (cubre tickers con ruedas faltantes, cuyo retorno termina más tarde).
 """
+import math
 import pandas as pd
-from typing import List, NamedTuple
+from typing import List, NamedTuple, Optional
 import numpy as np
+
+from config import DataConfig, EvaluationConfig
 
 
 class NoEvaluable(Exception):
@@ -19,6 +22,18 @@ class Bloque(NamedTuple):
     train: np.ndarray   # máscara booleana sobre las filas
     test: np.ndarray    # máscara booleana sobre las filas
     inicio_test: pd.Timestamp
+
+
+def ruedas_necesarias(horizon: str) -> int:
+    """Ruedas de precios para que entren los períodos de prueba que pide EvaluationConfig."""
+    h, cfg = DataConfig.HORIZONS[horizon], EvaluationConfig
+    # Las últimas h ruedas todavía no tienen resultado conocido
+    return math.ceil(cfg.MIN_PERIODOS_TEST * h / cfg.FRACCION_TEST) + h
+
+
+def datos_del_plazo(horizon: str, dataset: pd.DataFrame, largo: Optional[pd.DataFrame]) -> pd.DataFrame:
+    """La historia larga se usa solo en el plazo largo: los demás no cambian si existe."""
+    return largo if horizon == DataConfig.HORIZONTE_LARGO and largo is not None else dataset
 
 
 def dividir_por_fecha(

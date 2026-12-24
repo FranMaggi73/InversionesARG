@@ -47,8 +47,8 @@ console_handler.setFormatter(ColoredFormatter(LogConfig.FORMAT, LogConfig.DATE_F
 
 logger = logging.getLogger(__name__)
 
-from modules.data_fetcher import fetch_all_data
-from modules.validators import validate_all_data
+from modules.data_fetcher import fetch_all_data, fetch_long_history
+from modules.validators import filtrar_validas, validate_all_data
 from modules.news_searcher import fetch_news_data
 from modules.feature_engineering import build_features
 from modules.outlier_handler import detect_outliers
@@ -106,6 +106,7 @@ def run_pipeline(quick_mode: bool = False):
 
         logger.info("\n[3/8] Validando...")
         validate_all_data(companies, historical_data, macro_snapshot)
+        historia_larga = filtrar_validas(fetch_long_history(companies))
 
         logger.info("\n[4/8] Buscando noticias...")
         news_data = fetch_news_data(companies)
@@ -114,6 +115,9 @@ def run_pipeline(quick_mode: bool = False):
         # build_features ahora recibe bcra_series para el join histórico sin leakage
         dataset = build_features(companies, historical_data, macro_snapshot, bcra_series)
         dataset = detect_outliers(dataset)
+        largo = detect_outliers(
+            build_features(companies, historia_larga, macro_snapshot, bcra_series)
+        ) if historia_larga else None
 
         logger.info("\n[6/8] Entrenando modelos...")
         n_trials = 5 if quick_mode else 50
@@ -123,7 +127,9 @@ def run_pipeline(quick_mode: bool = False):
         except:
             use_gpu = False
 
-        models, best_params, evaluacion = train_models(dataset, n_trials=n_trials, use_gpu=use_gpu)
+        models, best_params, evaluacion = train_models(
+            dataset, n_trials=n_trials, use_gpu=use_gpu, largo=largo
+        )
 
         # Liberar VRAM entre fases
         try:
@@ -133,8 +139,8 @@ def run_pipeline(quick_mode: bool = False):
             pass
 
         logger.info("\n[7/8] Generando predicciones...")
-        predictions = make_predictions(models, dataset, companies, evaluacion)
-        metrics = calculate_metrics(evaluacion, dataset)
+        predictions = make_predictions(models, dataset, companies, evaluacion, largo)
+        metrics = calculate_metrics(evaluacion, dataset, largo)
 
         logger.info("\n[8/8] Generando PDF...")
         pdf_path = generate_pdf_report(
@@ -167,15 +173,14 @@ def run_pipeline(quick_mode: bool = False):
             print(f"  {linea}")
         print(f"  Comisión supuesta: {EvaluationConfig.COMISION_POR_OPERACION*100:.2f}% por operación")
 
-        print("\nTop 3 (2w):")
-        sorted_c = sorted(
-            companies,
-            key=lambda x: predictions.get(x['ticker'], {}).get('2w', {}).get('return_pred', -999),
-            reverse=True
-        )[:3]
-        for i, c in enumerate(sorted_c, 1):
-            p = predictions.get(c['ticker'], {}).get('2w')
-            print(f"  {i}. {c['ticker']}: " + (f"{p['return_pred']:+.1f}% (pesos nominales)" if p else "sin predicción"))
+        plazo = next(iter(models), None)
+        if plazo:
+            print(f"\nTop 3 ({plazo}):")
+            con_dato = [c for c in companies if plazo in predictions.get(c['ticker'], {})]
+            con_dato.sort(key=lambda c: predictions[c['ticker']][plazo]['return_pred'], reverse=True)
+            for i, c in enumerate(con_dato[:3], 1):
+                p = predictions[c['ticker']][plazo]
+                print(f"  {i}. {c['ticker']}: {p['return_pred']:+.1f}% (pesos nominales)")
 
         print("=" * 70)
         return True

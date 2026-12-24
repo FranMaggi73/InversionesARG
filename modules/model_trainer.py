@@ -14,12 +14,12 @@ import optuna
 from sklearn.metrics import mean_squared_error
 import pandas as pd
 import numpy as np
-from typing import Dict, Tuple, List
+from typing import Dict, Tuple, List, Optional
 import logging
 import warnings
 
 from config import DataConfig, EvaluationConfig, ModelConfig
-from modules.walk_forward import Bloque, NoEvaluable, dividir_por_fecha
+from modules.walk_forward import Bloque, NoEvaluable, datos_del_plazo, dividir_por_fecha
 
 warnings.filterwarnings('ignore')
 
@@ -235,10 +235,14 @@ def evaluar_y_entrenar(
 def train_models(
     dataset: pd.DataFrame,
     n_trials: int = 50,
-    use_gpu: bool = True
+    use_gpu: bool = True,
+    largo: Optional[pd.DataFrame] = None
 ) -> Tuple[Dict[str, xgb.XGBRegressor], Dict[str, Dict], Dict[str, Dict]]:
     """
     Entrenar y evaluar modelos para todos los horizontes
+
+    Args:
+        largo: mismas columnas con más años, solo para DataConfig.HORIZONTE_LARGO
     
     Returns:
         models: Dict {horizon: model} (solo horizontes evaluables)
@@ -255,9 +259,11 @@ def train_models(
     for horizon in DataConfig.HORIZONS:
         logger.info(f"\nEntrenando modelo {horizon}...")
         try:
-            model, params, oos = evaluar_y_entrenar(trainer, dataset, horizon)
+            model, params, oos = evaluar_y_entrenar(
+                trainer, datos_del_plazo(horizon, dataset, largo), horizon
+            )
         except NoEvaluable as e:
-            logger.warning(f"  {horizon}: NO EVALUABLE — {e}")
+            logger.info(f"  {horizon}: se omite, {e}")
             evaluacion[horizon] = {'motivo': str(e)}
             continue
         trainer.models[horizon] = model
@@ -273,7 +279,8 @@ def make_predictions(
     models: Dict[str, xgb.XGBRegressor],
     dataset: pd.DataFrame,
     companies: List[Dict],
-    evaluacion: Dict[str, Dict]
+    evaluacion: Dict[str, Dict],
+    largo: Optional[pd.DataFrame] = None
 ) -> Dict[str, Dict]:
     """
     Generar predicciones para todas las empresas
@@ -302,11 +309,13 @@ def make_predictions(
             logger.warning(f"  Sin datos para {ticker}")
             continue
         
-        X = preparar_features(company_data)
-        
         predictions[ticker] = {}
         for horizon, model in models.items():
-            pred = float(model.predict(X)[0])
+            datos = datos_del_plazo(horizon, dataset, largo)
+            fila = datos[datos['ticker'] == ticker].tail(1)
+            if len(fila) == 0:
+                continue  # sin historia larga para esta empresa
+            pred = float(model.predict(preparar_features(fila))[0])
             predictions[ticker][horizon] = {
                 'return_pred': pred * 100,  # En porcentaje
                 'rango_pesimista': (pred + errores[horizon][0]) * 100,

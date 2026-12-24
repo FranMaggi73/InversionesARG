@@ -16,14 +16,27 @@ from xml.sax.saxutils import escape
 import logging
 
 from config import DataConfig, EvaluationConfig
-from modules.metrics import formatear_sharpe, veredicto
+from modules.metrics import SIN_PLAZOS, formatear_sharpe, veredicto
 
 logger = logging.getLogger(__name__)
 
-HORIZON_LABELS = {
-    h: f"{nombre} ({DataConfig.HORIZONS[h]} ruedas)"
-    for h, nombre in {'2w': '2 Semanas', '1m': '1 Mes', '6m': '6 Meses'}.items()
-}
+HORIZON_NAMES = {'2w': '2 Semanas', '1m': '1 Mes', '6m': '6 Meses'}
+HORIZON_LABELS = {h: f"{nombre} ({DataConfig.HORIZONS[h]} ruedas)" for h, nombre in HORIZON_NAMES.items()}
+
+
+def _plazos(predictions: Dict[str, Dict]) -> List[str]:
+    """Plazos con al menos una predicción. Los que no se pudieron medir no se muestran."""
+    return [h for h in DataConfig.HORIZONS if any(h in p for p in predictions.values())]
+
+
+def _ordenar(companies: List[Dict], predictions: Dict[str, Dict]) -> List[Dict]:
+    """De mayor a menor en el primer plazo; las empresas sin dato, al final."""
+    plazo = next(iter(_plazos(predictions)), None)
+    return sorted(
+        companies,
+        key=lambda c: predictions.get(c['ticker'], {}).get(plazo, {}).get('return_pred', -999),
+        reverse=True
+    )
 
 
 class ReportGenerator:
@@ -141,21 +154,16 @@ class ReportGenerator:
     ):
         self.story.append(Paragraph("Resumen Ejecutivo", self.styles['CustomHeading']))
 
-        # Top 3 oportunidades
-        sorted_companies = sorted(
-            companies,
-            key=lambda x: predictions.get(x['ticker'], {}).get('2w', {}).get('return_pred', -999),
-            reverse=True
-        )[:3]
+        plazos = _plazos(predictions)
+        if plazos:
+            self.story.append(Paragraph(
+                f"<b>Top 3 Oportunidades — Horizonte {HORIZON_NAMES[plazos[0]].lower()}:</b>",
+                self.styles['CustomBody']
+            ))
 
-        self.story.append(Paragraph(
-            "<b>Top 3 Oportunidades — Horizonte 2 semanas:</b>",
-            self.styles['CustomBody']
-        ))
-
-        for i, company in enumerate(sorted_companies, 1):
+        for i, company in enumerate(_ordenar(companies, predictions)[:3], 1):
             ticker = company['ticker']
-            pred = predictions.get(ticker, {}).get('2w')
+            pred = predictions.get(ticker, {}).get(plazos[0]) if plazos else None
             if not pred:
                 continue
             ret = pred['return_pred']
@@ -177,16 +185,14 @@ class ReportGenerator:
             self.styles['CustomBody']
         ))
 
-        for horizon, m in metrics.items():
-            label = HORIZON_LABELS[horizon]
-            if not m['evaluable']:
-                self.story.append(Paragraph(
-                    f"<b>{label}: NO EVALUABLE.</b> Historia insuficiente: {escape(m['motivo'])}. "
-                    f"No se informan métricas ni predicciones.",
-                    self.styles['CustomBody']
-                ))
-                continue
+        if not any(m['evaluable'] for m in metrics.values()):
+            self.story.append(Paragraph(SIN_PLAZOS, self.styles['CustomBody']))
+            return
 
+        for horizon, m in metrics.items():
+            if not m['evaluable']:
+                continue
+            label = HORIZON_LABELS[horizon]
             self.story.append(Paragraph(
                 f"<b>{label}</b> — test {m['test_desde']} a {m['test_hasta']}, "
                 f"{m['n_periodos']} períodos sin solaparse, MAE {m['mae']*100:.2f}pp",
@@ -227,7 +233,11 @@ class ReportGenerator:
             f"cierre de la rueda de la señal; sin spread ni impuestos. El Sharpe no descuenta tasa "
             f"libre de riesgo. Los retornos son en pesos nominales: no descuentan inflación ni "
             f"devaluación. Se usan las empresas que hoy integran el panel, lo que favorece a los "
-            f"resultados históricos (sesgo de supervivencia), también al baseline.",
+            f"resultados históricos (sesgo de supervivencia), también al baseline."
+            + ''.join(
+                f" No se midió el plazo de {HORIZON_NAMES[h].lower()}: {escape(m['motivo'])}."
+                for h, m in metrics.items() if not m['evaluable']
+            ),
             self.styles['Disclaimer']
         ))
 
@@ -236,43 +246,32 @@ class ReportGenerator:
         predictions: Dict,
         companies: List[Dict]
     ):
+        plazos = _plazos(predictions)
+        if not plazos:
+            return
+        primero = HORIZON_NAMES[plazos[0]]
         self.story.append(Paragraph("Predicciones por Empresa", self.styles['CustomHeading']))
         self.story.append(Paragraph(
             "Retornos predichos por horizonte temporal, ordenados de mayor a menor oportunidad "
-            "a 2 semanas, en pesos nominales. El rango va del percentil 10 al 90 del error medido "
+            f"a {primero.lower()}, en pesos nominales. El rango va del percentil 10 al 90 del error medido "
             "fuera de muestra; no es una probabilidad.",
             self.styles['CustomBody']
         ))
 
-        sorted_companies = sorted(
-            companies,
-            key=lambda x: predictions.get(x['ticker'], {}).get('2w', {}).get('return_pred', -999),
-            reverse=True
-        )
+        data = [['Ticker', 'Empresa', *(HORIZON_NAMES[h] for h in plazos), f'Rango {primero}']]
 
-        data = [['Ticker', 'Empresa', '2 Semanas', '1 Mes', '6 Meses', 'Rango 2 Sem.']]
-
-        for company in sorted_companies:
+        for company in _ordenar(companies, predictions):
             ticker = company['ticker']
             pred = predictions.get(ticker, {})
-
-            def celda(horizon):
-                return f"{pred[horizon]['return_pred']:+.1f}%" if horizon in pred else 'n/e'
-
-            p2 = pred.get('2w')
+            p = pred.get(plazos[0])
             data.append([
                 ticker,
                 company['nombre'][:28],
-                celda('2w'),
-                celda('1m'),
-                celda('6m'),
-                f"{p2['rango_pesimista']:+.1f}% a {p2['rango_optimista']:+.1f}%" if p2 else 'n/e'
+                *(f"{pred[h]['return_pred']:+.1f}%" if h in pred else '-' for h in plazos),
+                f"{p['rango_pesimista']:+.1f}% a {p['rango_optimista']:+.1f}%" if p else '-'
             ])
 
-        table = Table(
-            data,
-            colWidths=[0.7*inch, 2.2*inch, 0.9*inch, 0.9*inch, 0.9*inch, 1.4*inch]
-        )
+        table = Table(data, colWidths=[0.7*inch, 2.2*inch, *([0.9*inch] * len(plazos)), 1.4*inch])
         table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2c3e50')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -290,7 +289,6 @@ class ReportGenerator:
         ]))
 
         self.story.append(table)
-        self.story.append(Paragraph("n/e: horizonte no evaluable.", self.styles['Disclaimer']))
         self.story.append(PageBreak())
 
     def add_macro_context(self, macro_data: Dict):
@@ -375,11 +373,7 @@ class ReportGenerator:
         self.story.append(Spacer(1, 0.15 * inch))
 
         # Ordenar igual que predicciones
-        sorted_companies = sorted(
-            companies,
-            key=lambda x: predictions.get(x['ticker'], {}).get('2w', {}).get('return_pred', -999),
-            reverse=True
-        )
+        sorted_companies = _ordenar(companies, predictions)
 
         for company in sorted_companies:
             ticker = company['ticker']

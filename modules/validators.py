@@ -211,3 +211,15 @@ def validate_all_data(
     validator.raise_if_errors()
     logger.info("[OK] VALIDACIÓN COMPLETADA")
     return True
+
+
+def filtrar_validas(historia: Dict[str, pd.DataFrame]) -> Dict[str, pd.DataFrame]:
+    """Con las mismas reglas de validate_all_data, saca las series dañadas en vez de cortar todo."""
+    validas = {}
+    for ticker, df in historia.items():
+        validator = DataValidator()
+        if validator._validate_single_historical(ticker, df):
+            validas[ticker] = df
+        else:
+            logger.warning(f"Historia larga descartada: {'; '.join(validator.errors)}")
+    return validas

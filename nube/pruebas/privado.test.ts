@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
-import { Descarga, direccion, EXCLUIDOS, FallaIol, revisarToken, SesionIol, type Consulta } from "../src/iol.ts";
+import { Descarga, direccion, EXCLUIDOS, FallaIol, LARGA, revisarToken, SesionIol, type Consulta } from "../src/iol.ts";
 
 const leer = (ruta: string) => readFileSync(new URL(ruta, import.meta.url), "utf8");
 const TOKEN = "SECRETO-".repeat(12), original = globalThis.fetch;
@@ -58,7 +58,9 @@ test("descarga: usa la serie sin ajustar si falta la otra y no pide excluidos ni
   const d = new Descarga(new Date(2026, 0, 14)), s = sesion();
   await d.seguir(s, () => {}, 0);
   assert.deepEqual(Object.keys(d.resultado!.series), ["GGAL/sinAjustar", "YPFD/ajustada"]);
-  assert.equal(pedidos.length, 6);
+  assert.equal(pedidos.length, 7, "la primera respuesta larga no alcanza y no se piden más");
+  assert.match(pedidos[6]!, /GGAL\/Cotizacion\/seriehistorica\/2016-01-17\/2026-01-14\/ajustada$/);
+  assert.equal(d.resultado!.largas, undefined);
   assert.match(pedidos[1]!, /GGAL\/Cotizacion\/seriehistorica\/2023-01-15\/2026-01-14\/ajustada$/);
   assert.ok(!JSON.stringify([d, d.resultado, s]).includes(TOKEN));
   s.olvidar();
@@ -71,7 +73,38 @@ test("descarga: si el token vence a mitad de camino, otro sigue desde ahí", asy
   assert.deepEqual([a.activa, d.hechas, d.total, d.resultado], [false, 1, 3, null]);
   await d.seguir(b, () => {}, 0);
   b.olvidar();
-  assert.equal(pedidos.length, 5, "no repite la lista ni la empresa ya bajada");
+  assert.equal(pedidos.length, 6, "no repite la lista ni la empresa ya bajada");
+  assert.equal(Object.keys(d.resultado!.series).length, 3);
+});
+
+const larga = (n: number) => Array.from({ length: n }, (_, i) => ({ fechaHora: `${new Date(Date.UTC(2016, 0, 1 + i)).toISOString().slice(0, 10)}T17:00:00`, ultimoPrecio: 1 }));
+const esLarga = (r: string) => /seriehistorica\/2016/.test(r);
+
+test("historia larga: mismos valores que config.py y solo se baja entera si la primera alcanza", async () => {
+  const config = leer("../../config.py"), dato = (n: string) => new RegExp(`${n} = (.+)`).exec(config)![1]!.trim();
+  assert.deepEqual([`365 * ${LARGA.dias / 365}`, `'${LARGA.sondeo}'`], [dato("DIAS_HISTORIA_LARGA"), dato("SONDEO_HISTORIA")]);
+  assert.equal(LARGA.ruedas, Math.ceil(Number(dato("MIN_PERIODOS_TEST")) * 126 / Number(dato("FRACCION_TEST"))) + 126);
+  const probar = async (ruedas: number, falla?: (n: number) => Response | undefined) => {
+    let n = 0;
+    const pedidos = simular((r) => esLarga(r) ? falla?.(++n) ?? Response.json(larga(ruedas)) : Response.json(r.includes("merval") ? PANEL : FILA));
+    const d = new Descarga(new Date(2026, 0, 14)), s = sesion(), vistos: number[] = [];
+    await d.seguir(s, () => vistos.push(d.largasHechas), 0);
+    s.olvidar();
+    return { largas: d.resultado!.largas, pedidas: pedidos.filter(esLarga).length, vistos: Math.max(...vistos) };
+  };
+  const bien = await probar(LARGA.ruedas);
+  assert.deepEqual([Object.keys(bien.largas!), bien.pedidas, bien.vistos], [["GGAL/ajustada", "YPFD/ajustada", "PAMP/ajustada"], 3, 3]);
+  assert.deepEqual(await probar(LARGA.ruedas - 1), { largas: undefined, pedidas: 1, vistos: 0 });
+  // Si se corta a mitad de camino, se entrena sin ese plazo en vez de con media historia
+  for (const estado of [401, 429]) {
+    assert.deepEqual(await probar(LARGA.ruedas, (n) => n === 2 ? new Response("", { status: estado }) : undefined), { largas: undefined, pedidas: 2, vistos: 1 });
+  }
+});
+
+test("historia larga: borrar el token la corta y los tres años quedan listos", async () => {
+  const s = sesion(), d = new Descarga(new Date(2026, 0, 14));
+  simular((r) => { if (esLarga(r)) s.olvidar(); return Response.json(r.includes("merval") ? PANEL : FILA); });
+  await assert.rejects(d.seguir(s, () => {}, 0), motivo("olvidado"));
   assert.equal(Object.keys(d.resultado!.series).length, 3);
 });
 

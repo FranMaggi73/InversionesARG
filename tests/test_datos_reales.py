@@ -48,9 +48,9 @@ def test_usa_la_serie_sin_ajustar_solo_si_falta_la_otra_y_excluye_igual_que_pred
             {'idVariable': 7, 'detalle': [{'fecha': f'{pd.Timestamp.now():%Y-%m-%d}', 'valor': 23.5}]}]})
 
     antes = data_fetcher.requests
-    empresas, historicos, macro, series, faltan = datos_reales.obtener(d, bcra)
+    empresas, historicos, macro, series, faltan, largas = datos_reales.obtener(d, bcra)
     assert data_fetcher.requests is antes
-    assert [e['ticker'] for e in empresas] == TICKERS[4:] and faltan == ['T01']
+    assert [e['ticker'] for e in empresas] == TICKERS[4:] and faltan == ['T01'] and largas == {}
     assert len(historicos['T00']) == 500 and historicos['T00']['date'].is_monotonic_increasing
     assert macro['tasa_badlar'] == 23.5 and set(series) == {'tasa_badlar'} and 'cer' in macro['problemas']
     assert all(u.startswith('https://api.bcra.gob.ar/estadisticas/v4.0/monetarias') for u in pedidos)

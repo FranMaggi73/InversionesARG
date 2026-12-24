@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { escala } from "../src/escala.ts";
 import * as f from "../src/formato.ts";
-import { CLAVES, enlaceSeguro, HORIZONTES, InformeInvalido, lectura, leer, MAXIMO_BYTES, nombrePlazo, validar } from "../src/informe.ts";
+import { CLAVES, enlaceSeguro, HORIZONTES, InformeInvalido, lectura, leer, MAXIMO_BYTES, nombrePlazo, plazosMedidos, validar } from "../src/informe.ts";
 
 const json = (ruta: string) => JSON.parse(readFileSync(new URL(ruta, import.meta.url), "utf8"));
 const ejemplo = () => json("../src/ejemplo/resultado.json").informe;
@@ -34,6 +34,15 @@ test("los plazos son los de config.py y los informes viejos muestran el que midi
   invalido(viejo, /ruedas: debe ser 10/);
 });
 
+test("solo se muestran los plazos que se pudieron medir, también en informes viejos", () => {
+  const d = ejemplo();
+  assert.deepEqual(plazosMedidos(validar(d)), ["2w", "1m"]);
+  d.version = 1;
+  assert.deepEqual(plazosMedidos(validar(d)), ["2w", "1m"]);
+  for (const z of Object.values<any>(d.horizontes)) z.evaluable = false;
+  assert.deepEqual(plazosMedidos(validar(d)), []);
+});
+
 test("rechaza informes mal formados y explica por qué", () => {
   const casos: [(d: any) => void, RegExp][] = [
     [(d) => { d.version = 3; }, /versiones 1 y 2/], [(d) => { delete d.horizontes["1m"]; }, /falta «1m»/],
@@ -58,7 +67,6 @@ test("la lectura nunca da por bueno un horizonte dudoso", () => {
   const con = (modelo: number | null, mantener: number, demostrable: boolean) => lectura({ ...z, modelo: { ...z.modelo, retorno_pct: modelo },
     comprar_y_mantener: { ...z.comprar_y_mantener, retorno_pct: mantener }, ventaja: { ...z.ventaja!, demostrable } }).tipo;
   assert.deepEqual([con(1, 2, true), con(2, 2, true), con(3, 2, false), con(3, 2, true), con(null, 2, true)], ["mal", "mal", "neutra", "bien", "neutra"]);
-  assert.equal(lectura({ ...z, evaluable: false }).tipo, "neutra");
 });
 
 test("escala: incluye el cero y usa marcas redondas", () => {

@@ -1,6 +1,6 @@
 # InversionesARG
 
-Predictor de acciones argentinas que muestra también cuándo no hay que creerle. Estima cuánto podría cambiar el precio de cada empresa a 2 semanas, 1 mes y 6 meses, y se mide contra lo más simple: comprar y esperar.
+Predictor de acciones argentinas que muestra también cuándo no hay que creerle. Estima cuánto podría cambiar el precio de cada empresa a 2 semanas y 1 mes (y a 6 meses, si hay historia suficiente), y se mide contra lo más simple: comprar y esperar.
 
 **Demo en línea:** <https://inversiones-arg-73.web.app>. También se puede [abrir en tu computadora](nube/README.md).
 
@@ -20,7 +20,7 @@ Al revisarlo se encontró ese error y otros más: columnas que usaban informaci�
 
 - mide solo en fechas que el modelo no vio, y descarta las filas cuyo resultado se conocería dentro de esa prueba;
 - cobra comisiones y compara con comprar y mantener y con decir siempre «sube»;
-- informa un rango a partir del error medido, y si la historia no alcanza dice «no evaluable» en lugar de dar un número.
+- informa un rango a partir del error medido, y si la historia no alcanza para medir un plazo, no lo muestra.
 
 La demo calcula las dos formas de medir sobre los mismos precios inventados al azar, donde no hay nada que adivinar. Con 20 series distintas (modo rápido), la mitad de las veces el acierto superó estos valores:
 
@@ -64,7 +64,7 @@ python predictor.py --quick
 
 - Usa las empresas que hoy están en el panel, lo que mejora los resultados pasados (sesgo de supervivencia).
 - Los retornos son en pesos nominales y no cuentan impuestos ni la diferencia entre puntas. La comisión supuesta es 0,6 % por operación (`EvaluationConfig` en `config.py`).
-- Con tres años de historia, el plazo de 6 meses no se puede evaluar.
+- El plazo de 6 meses pide al menos 2.016 ruedas de precios, unos ocho años. Se intenta con hasta diez años de IOL, solo para ese plazo; si no alcanzan, no aparece en el informe.
 - La serie ajustada de IOL y las del BCRA son las vigentes hoy, con sus correcciones posteriores.
 
 ## Pruebas

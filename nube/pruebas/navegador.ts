@@ -67,8 +67,8 @@ const pruebas: Record<string, () => Promise<void>> = {
     assert.equal(await p.innerText("#antes .cifra >> nth=0"), cifra(ejemplo.metodo_viejo["2w"].aciertos_pct));
     await p.getByLabel("Después").check({ force: true });
     assert.equal(await p.innerText("#antes .cifra >> nth=0"), cifra(ejemplo.informe.horizontes["2w"].modelo.accuracy_pct));
-    await p.getByLabel("6 meses").check({ force: true });
-    assert.match(await p.innerText("#predicciones"), /No se pudo evaluar/);
+    assert.equal(await p.getByLabel("6 meses").count(), 0);
+    assert.doesNotMatch(await p.innerText("#evaluacion"), /6 meses|No se pudo evaluar/);
     await c.close();
   },
   async "sin internet, la demo funciona y lo explica"() {

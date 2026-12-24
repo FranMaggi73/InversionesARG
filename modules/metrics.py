@@ -23,10 +23,11 @@ from sklearn.metrics import mean_squared_error, mean_absolute_error
 import pandas as pd
 import numpy as np
 from numpy.typing import NDArray
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional
 import logging
 
 from config import DataConfig, EvaluationConfig
+from modules.walk_forward import datos_del_plazo
 
 logger = logging.getLogger(__name__)
 
@@ -258,7 +259,8 @@ def intervalo_ventaja(
 
 def calculate_metrics(
     evaluacion: Dict[str, Dict],
-    dataset: pd.DataFrame
+    dataset: pd.DataFrame,
+    largo: Optional[pd.DataFrame] = None
 ) -> Dict[str, Dict[str, Any]]:
     """
     Calcular métricas OOS y baselines para cada horizonte
@@ -266,6 +268,7 @@ def calculate_metrics(
     Args:
         evaluacion: salida de train_models, {horizon: {'oos': df} | {'motivo': str}}
         dataset:    solo se usan sus precios de cierre para simular la cartera
+        largo:      lo mismo para el plazo largo, si se entrenó con más historia
 
     Returns:
         Dict {horizon: {'evaluable': True, métricas...} | {'evaluable': False, 'motivo'}}
@@ -291,7 +294,7 @@ def calculate_metrics(
         metrics['ventaja'] = metrics['accuracy'] - metrics['accuracy_siempre_sube']
         metrics['ventaja_ic_min'], metrics['ventaja_ic_max'] = map(float, intervalo_ventaja(oos, h))
         metrics['ventaja_baja_ic_min'] = float(intervalo_ventaja(oos, h, constante_sube=False)[0])
-        metrics.update(evaluar_cartera(oos, dataset, h))
+        metrics.update(evaluar_cartera(oos, datos_del_plazo(horizon, dataset, largo), h))
 
         metrics['n_samples'] = len(y_true)
         metrics['test_desde'] = oos['date'].min().strftime('%Y-%m-%d')
@@ -327,13 +330,15 @@ def veredicto(m: Dict[str, Any]) -> str:
     return 'sin ventaja demostrable sobre "siempre sube"'
 
 
+SIN_PLAZOS = 'Con esta historia de precios no se pudo medir el modelo, así que no hay predicciones.'
+
+
 def resumen_metricas(metrics: Dict[str, Dict[str, Any]]) -> List[str]:
     """Líneas de texto modelo vs baseline para la consola."""
     lineas = []
     for horizon, m in metrics.items():
         titulo = f"{horizon} ({DataConfig.HORIZONS[horizon]} ruedas)"
         if not m['evaluable']:
-            lineas.append(f"{titulo}: NO EVALUABLE — {m['motivo']}")
             continue
         lineas += [
             f"{titulo}: test {m['test_desde']} a {m['test_hasta']}, "
@@ -347,4 +352,4 @@ def resumen_metricas(metrics: Dict[str, Dict[str, Any]]) -> List[str]:
             f"{formatear_sharpe(m['bh_sharpe_ratio'])} | Drawdown máx: "
             f"{m['max_drawdown']:.1f}% vs {m['bh_max_drawdown']:.1f}%",
         ]
-    return lineas
+    return lineas or [SIN_PLAZOS]

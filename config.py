@@ -49,6 +49,14 @@ class DataConfig:
         '6m': 126
     }
 
+    # Los plazos cortos se entrenan con 3 años. En 3 años entran 2 períodos de 6 meses y la
+    # evaluación pide 6, así que ese plazo usa una historia propia, solo si IOL la tiene.
+    HORIZONTE_LARGO = '6m'
+    DIAS_HISTORIA_LARGA = 365 * 10
+    # Se pide primero la de este papel, que cotiza desde hace décadas: si no alcanza, no se
+    # baja el resto
+    SONDEO_HISTORIA = 'GGAL'
+
     SECTORES = {
         'Bancario': ['GGAL', 'BMA', 'BBAR', 'SUPV'],
         'Energético': ['YPFD', 'PAMP', 'TGSU2', 'TGNO4'],

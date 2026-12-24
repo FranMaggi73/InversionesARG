@@ -1,7 +1,7 @@
 import pytest
 
 from modules import report_generator as rg
-from modules.metrics import resumen_metricas
+from modules.metrics import SIN_PLAZOS, resumen_metricas
 
 METRICA = {
     'evaluable': True, 'accuracy': 51.0, 'accuracy_siempre_sube': 55.0, 'ventaja': -4.0,
@@ -23,7 +23,7 @@ def textos(story):
     return '\n'.join(out)
 
 
-def test_pdf_muestra_baseline_alertas_y_no_evaluable(tmp_path):
+def test_pdf_muestra_baseline_y_alertas_y_esconde_lo_que_no_se_midio(tmp_path):
     empresas = [{'ticker': 'A', 'nombre': 'Empresa A'}, {'ticker': 'B', 'nombre': 'Sin datos'}]
     preds = {'A': {'2w': {'return_pred': -2.0, 'rango_pesimista': -9.0, 'rango_optimista': 6.0}}}
     macro = {'fecha': '2024-12-30', 'problemas': {'cer': 'FALTANTE (HTTP <410>)'}}
@@ -35,16 +35,31 @@ def test_pdf_muestra_baseline_alertas_y_no_evaluable(tmp_path):
     t = textos(r.story)
     r.build()
     assert (tmp_path / 'x.pdf').stat().st_size > 1000
-    for esperado in ['Siempre sube', 'Comprar y mantener', 'NO EVALUABLE', 'pesos nominales',
-                     'ATENCIÓN', 'FALTANTE', '-9.0% a +6.0%', 'n/e', 'n/d']:
+    for esperado in ['Siempre sube', 'Comprar y mantener', 'pesos nominales',
+                     'ATENCIÓN', 'FALTANTE', '-9.0% a +6.0%', 'n/d']:
         assert esperado in t, esperado
-    assert 'Prob' not in t
+    assert 'Prob' not in t and 'EVALUABLE' not in t and 'n/e' not in t
+    # Solo una línea en los supuestos, y ninguna columna
+    assert t.lower().count('6 meses') == 1 and 'No se midió el plazo de 6 meses: solo entran 1' in t
 
 
-def test_consola_muestra_baseline_y_no_evaluable():
+def test_sin_ningun_plazo_medido_hay_un_solo_mensaje(tmp_path):
+    sin = {h: METRICAS['6m'] for h in ('2w', '1m', '6m')}
+    r = rg.ReportGenerator(str(tmp_path / 'x.pdf'))
+    r.add_executive_summary({'A': {}}, sin, [{'ticker': 'A', 'nombre': 'Empresa A'}])
+    r.add_predictions_table({'A': {}}, [{'ticker': 'A', 'nombre': 'Empresa A'}])
+    t = textos(r.story)
+    r.build()
+    assert t.count(SIN_PLAZOS) == 1
+    assert not any(x in t for x in ('Top 3', 'Predicciones por Empresa', 'semanas', 'meses'))
+    assert resumen_metricas(sin) == [SIN_PLAZOS]
+
+
+def test_consola_muestra_baseline_y_no_nombra_lo_que_no_se_midio():
     t = '\n'.join(resumen_metricas(METRICAS))
-    for esperado in ['siempre sube 55.0%', 'comprar y mantener +30.0%', 'nominales', 'NO EVALUABLE']:
+    for esperado in ['siempre sube 55.0%', 'comprar y mantener +30.0%', 'nominales']:
         assert esperado in t
+    assert '6m' not in t
 
 
 def test_noticias_con_simbolos_o_etiquetas_se_ven_como_texto(tmp_path):

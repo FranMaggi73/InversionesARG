@@ -63,8 +63,10 @@ export function correr(panel: HTMLElement, intentos: number, fin: Fin, real?: Ba
       barra.value = 42;
       texto.textContent = real ? "Abriendo las librerías y leyendo el Banco Central…" : "Abriendo las librerías…";
     } else if (m.tipo === "avance") {
-      barra.value = 45 + (["2w", "1m", "6m"].indexOf(m.plazo) + m.intentos / intentos) * 25;
-      texto.textContent = m.plazo === "6m" ? "Midiendo resultados…" : m.intentos < intentos
+      // El plazo de 6 meses solo se entrena si hay historia larga, y es el que más tarda
+      const larga = real?.largas !== undefined, desde = { "2w": 45, "1m": larga ? 55 : 70, "6m": larga ? 65 : 95 }[m.plazo] ?? 45;
+      barra.value = desde + m.intentos / intentos * (larga ? m.plazo === "6m" ? 33 : 10 : 25);
+      texto.textContent = m.plazo === "6m" && !m.intentos && !larga ? "Midiendo resultados…" : m.intentos < intentos
         ? `Plazo de ${PLAZO[m.plazo]}: configuración ${m.intentos + 1} de ${intentos}` : `Plazo de ${PLAZO[m.plazo]}: probando en fechas nuevas`;
     } else if (m.tipo === "error") {
       fallar(m.etapa === "bajar" ? "Falló la descarga o un archivo no coincidió con el esperado. Revisá la conexión y probá de nuevo."

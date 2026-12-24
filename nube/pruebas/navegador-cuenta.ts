@@ -33,10 +33,11 @@ const TICKERS = ["GGAL", "BMA", "YPFD", "PAMP", "ECOG", "COME", "BYMA", "TGSU2",
 const PANEL = { titulos: TICKERS.map((simbolo) => ({ simbolo, descripcion: `Empresa simulada ${simbolo}`, ultimoPrecio: 1000, volumenNominal: 5000, variacion: 0.5 })) };
 const dias = (n: number, paso = 1) => Array.from({ length: n }, (_, i) => new Date(Date.now() - (n - 1 - i) * paso * 86_400_000));
 const iso = (d: Date) => d.toISOString().slice(0, 10);
-function serie(ticker: string) {
+/** Papeles con tres años de historia, aunque se pidan diez. */
+function serie(ticker: string, corridos = 1095) {
   let semilla = [...ticker].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) >>> 0, precio = 500;
   const azar = () => (semilla = (semilla * 1664525 + 1013904223) >>> 0) / 2 ** 32;
-  return dias(1095).filter((d) => d.getUTCDay() % 6).map((d) => {
+  return dias(corridos).filter((d) => d.getUTCDay() % 6).map((d) => {
     precio *= 1 + (azar() + azar() + azar() - 1.5) * 0.03;
     return { fechaHora: `${iso(d)}T17:00:00`, apertura: precio, maximo: precio * 1.01, minimo: precio * 0.99, ultimoPrecio: precio, volumenNominal: 1000 };
   }).reverse();
@@ -55,6 +56,8 @@ let numero = 0;
 const token = () => `TOKEN${++numero}SECRETO${"aB3-".repeat(20)}`;
 type Iol = (ruta: string, token: string) => number | "corte" | object;
 const normal: Iol = (ruta) => ruta.includes("/merval/") ? PANEL : serie(ruta.split("/")[5]!);
+const larga = (ruta: string) => { const [desde, hasta] = ruta.split("/").slice(8, 10); return Date.parse(hasta!) - Date.parse(desde!) > 1200 * 86_400_000; };
+const conHistoria: Iol = (ruta, t) => !ruta.includes("/merval/") && larga(ruta) ? serie(ruta.split("/")[5]!, 3500) : normal(ruta, t);
 
 async function abrir(iol: Iol = normal, contexto: BrowserContextOptions = {}) {
   const c = await navegador.newContext({ locale: "es-AR", viewport: { width: 1280, height: 900 }, ...contexto });
@@ -144,7 +147,7 @@ const pruebas: Record<string, () => Promise<void>> = {
     await p.getByText(/Precios de \d+ de 16 empresas/).waitFor();
     await captura(p, "cuenta-bajando");
     await p.getByRole("heading", { name: "Entrenando" }).waitFor({ timeout: 30_000 });
-    assert.equal(aIol.length, 17);
+    assert.equal(aIol.length, 18, "lista, 16 empresas y una sola consulta de historia larga");
     assert.ok(aIol.every((x) => /^GET \/api\/v2\/(Cotizaciones\/acciones\/merval\/argentina|bCBA\/Titulos\/[A-Z0-9]+\/Cotizacion\/seriehistorica\/[\d-]{10}\/[\d-]{10}\/ajustada)$/.test(x)), aIol.join("\n"));
     const inicio = Date.now();
     await p.getByRole("heading", { name: "Informe sin guardar" }).waitFor({ timeout: 170_000 });
@@ -177,6 +180,24 @@ const pruebas: Record<string, () => Promise<void>> = {
     assert.deepEqual(problemas(consola), []);
     await c.close();
   },
+  async "con diez años de historia aparece el plazo de 6 meses"() {
+    const sala = await abrir(conHistoria), { p, c, aIol, consola } = sala, uid = await ingresar(sala), t = token();
+    await pegar(p, t);
+    await p.getByText(/Hay historia para el plazo de 6 meses: \d+ de 16/).waitFor({ timeout: 60_000 });
+    await p.getByRole("heading", { name: "Entrenando" }).waitFor({ timeout: 60_000 });
+    assert.equal(aIol.length, 33);
+    const inicio = Date.now();
+    await p.getByText(/6 meses: configuración/).waitFor({ timeout: 200_000 });
+    const larga = Date.now();
+    await p.getByRole("heading", { name: "Informe sin guardar" }).waitFor({ timeout: 400_000 });
+    console.log(`  con historia larga entrenó en ${Math.round((Date.now() - inicio) / 1000)} s, ${Math.round((Date.now() - larga) / 1000)} s para 6 meses`);
+    await p.locator("#mio-predicciones").getByLabel("6 meses").check({ force: true });
+    assert.equal(await p.locator("#mio-predicciones tbody tr").count(), 16);
+    assert.doesNotMatch(await p.innerText("#informe"), /sin estimación|No se midió/);
+    await sinRastro(sala, uid, t);
+    assert.deepEqual(problemas(consola), []);
+    await c.close();
+  },
   async "token vencido a mitad de descarga: otro sigue sin repetir"() {
     const a = token(), b = token();
     let n = 0;
@@ -187,7 +208,7 @@ const pruebas: Record<string, () => Promise<void>> = {
     await captura(p, "cuenta-vencido");
     await pegar(p, b);
     await p.getByRole("heading", { name: "Entrenando" }).waitFor({ timeout: 30_000 });
-    assert.equal(aIol.length, 18, "17 consultas y la que falló");
+    assert.equal(aIol.length, 19, "18 consultas y la que falló");
     await p.getByRole("button", { name: "Cancelar" }).click();
     await p.getByText("Los precios ya están bajados").waitFor();
     await sinRastro(sala, uid, a, b);

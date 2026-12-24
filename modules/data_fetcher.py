@@ -17,7 +17,7 @@ IDs de variables usados:
   30 → CER (Base 2.2.2002=1)
 
 Nota sobre ventana histórica:
-  Se usan 3 años (1095 días). Razones:
+  Se usan 3 años (1095 días), salvo para el plazo de 6 meses (ver fetch_long_history). Razones:
     1. Los indicadores técnicos más largos necesitan 180 días para estabilizarse.
        Con 3 años hay margen suficiente para features + targets.
     2. Argentina tiene regímenes macroeconómicos muy distintos cada pocos años.
@@ -40,6 +40,9 @@ from typing import Dict, List, Tuple, Optional
 import logging
 import time
 import os
+
+from config import DataConfig
+from modules.walk_forward import ruedas_necesarias
 
 logger = logging.getLogger(__name__)
 
@@ -270,6 +273,22 @@ class IOLDataFetcher:
 
         except Exception as e:
             logger.error(f"[ERROR] Obteniendo historicos de {ticker}: {str(e)}")
+            return pd.DataFrame()
+
+    def get_long_history(self, ticker: str) -> pd.DataFrame:
+        """
+        Hasta DIAS_HISTORIA_LARGA de precios, solo de la serie ajustada: en tantos años, una
+        sin ajustar traería saltos por splits. Vacío si no hay o si falla el pedido.
+        """
+        hasta = datetime.now()
+        desde = hasta - timedelta(days=DataConfig.DIAS_HISTORIA_LARGA)
+        try:
+            df = self._fetch_serie(
+                ticker, desde.strftime('%Y-%m-%d'), hasta.strftime('%Y-%m-%d'), 'ajustada'
+            )
+            return df if df.empty else self._drop_corrupt_rows(ticker, df)
+        except Exception as e:
+            logger.warning(f"[WARN] Historia larga de {ticker}: {str(e)}")
             return pd.DataFrame()
 
 
@@ -511,3 +530,27 @@ def fetch_all_data() -> Tuple[List[Dict], Dict[str, pd.DataFrame], Dict, Dict[st
 
     logger.info("[OK] FASE 1 COMPLETADA")
     return companies, historical_data, macro_snapshot, bcra_series
+
+
+def fetch_long_history(companies: List[Dict]) -> Dict[str, pd.DataFrame]:
+    """
+    Historia para el plazo de 6 meses, aparte de la que usan los demás plazos.
+
+    Primero pide la de un solo papel. Si con esas ruedas no se llega al mínimo de la
+    evaluación, devuelve {} sin bajar nada más y el plazo no aparece en el informe.
+    """
+    minimo = ruedas_necesarias(DataConfig.HORIZONTE_LARGO)
+    tickers = sorted((c['ticker'] for c in companies), key=lambda t: t != DataConfig.SONDEO_HISTORIA)
+    iol = IOLDataFetcher()
+    historia: Dict[str, pd.DataFrame] = {}
+    for i, ticker in enumerate(tickers):
+        time.sleep(0.5)
+        df = iol.get_long_history(ticker)
+        ruedas = 0 if df.empty else df['date'].dt.normalize().nunique()
+        if i == 0 and ruedas < minimo:
+            logger.info(f"  Historia larga: {ticker} tiene {ruedas} ruedas y hacen falta {minimo}, no se baja")
+            return {}
+        if ruedas:
+            historia[ticker] = df
+    logger.info(f"[OK] Historia larga: {len(historia)} empresas")
+    return historia

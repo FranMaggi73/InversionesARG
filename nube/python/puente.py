@@ -40,9 +40,10 @@ class _Avance(logging.Handler):
             self.avisar(self.plazo, self.intentos)
 
 
-def _entrenar(empresas, historicos, macro_actual, series, intentos, avisar):
+def _entrenar(empresas, historicos, macro_actual, series, intentos, avisar, largas=None):
     """Los pasos 5 a 7 de predictor.py. Devuelve (dataset, modelos, predicciones, métricas)."""
     dataset = detect_outliers(build_features(empresas, historicos, macro_actual, series))
+    largo = detect_outliers(build_features(empresas, largas, macro_actual, series)) if largas else None
 
     avance = _Avance(avisar)
     registros = [logging.getLogger('modules.model_trainer'), logging.getLogger('optuna')]
@@ -52,11 +53,12 @@ def _entrenar(empresas, historicos, macro_actual, series, intentos, avisar):
         r.propagate = False
     optuna.logging.disable_default_handler()
     try:
-        modelos, _, evaluacion = train_models(dataset, n_trials=intentos, use_gpu=False)
+        modelos, _, evaluacion = train_models(dataset, n_trials=intentos, use_gpu=False, largo=largo)
     finally:
         for r in registros:
             r.removeHandler(avance)
-    return dataset, modelos, make_predictions(modelos, dataset, empresas, evaluacion), calculate_metrics(evaluacion, dataset)
+    predicciones = make_predictions(modelos, dataset, empresas, evaluacion, largo)
+    return dataset, modelos, predicciones, calculate_metrics(evaluacion, dataset, largo)
 
 
 def entrenar_demo(intentos: int, avisar=lambda plazo, intentos: None, semilla: int = datos_ejemplo.SEMILLA) -> dict:
@@ -82,8 +84,8 @@ def entrenar_demo_json(intentos: int, avisar) -> str:
 
 def entrenar_real(bajado: dict, intentos: int, avisar, pedir_publico) -> dict:
     """Entrena con los precios que la página bajó de IOL. Devuelve el informe."""
-    empresas, historicos, macro_actual, series, sin_precios = datos_reales.obtener(bajado, pedir_publico)
-    dataset, _, predicciones, metricas = _entrenar(empresas, historicos, macro_actual, series, intentos, avisar)
+    empresas, historicos, macro_actual, series, sin_precios, largas = datos_reales.obtener(bajado, pedir_publico)
+    dataset, _, predicciones, metricas = _entrenar(empresas, historicos, macro_actual, series, intentos, avisar, largas)
     informe = armar_informe(empresas, predicciones, metricas, macro_actual, dataset['date'].max(), None)
     if sin_precios:
         informe['avisos'].insert(0, f"IOL no dio precios históricos de: {', '.join(sin_precios)}")

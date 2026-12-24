@@ -7,6 +7,9 @@
 const ORIGEN = "https://api.invertironline.com", MINUTO = 60_000;
 export const DURACION_MS = 15 * MINUTO;
 const EMPRESAS = 20, ANIOS_DIAS = 3 * 365, PAUSA_MS = 500, MAXIMO_RESPUESTA = 5_000_000;
+/** Historia aparte para el plazo de 6 meses, con los mismos valores que config.py y fetch_long_history(). */
+export const LARGA = { dias: 3650, ruedas: 2016, sondeo: "GGAL" };
+const MAXIMO_LARGA = 40_000_000;
 /** Los que config.py excluye por datos dudosos: no hace falta bajarlos. */
 export const EXCLUIDOS = ["BMA", "ECOG", "COME", "BYMA"];
 
@@ -97,13 +100,13 @@ export class SesionIol {
   }
 
   /** Texto JSON de la respuesta, o null si IOL no tiene ese dato. */
-  async bajar(c: Consulta, reintento = true): Promise<string | null> {
+  async bajar(c: Consulta, espera = 20_000, reintento = true): Promise<string | null> {
     const url = direccion(c), token = this.#exigir();
     let estado: number, texto: string;
     try {
       const r = await fetch(url, {
         method: "GET", headers: { Authorization: `Bearer ${token}` }, credentials: "omit", referrerPolicy: "no-referrer",
-        redirect: "error", cache: "no-store", signal: AbortSignal.any([this.#corte.signal, AbortSignal.timeout(20_000)]),
+        redirect: "error", cache: "no-store", signal: AbortSignal.any([this.#corte.signal, AbortSignal.timeout(espera)]),
       });
       estado = r.status;
       texto = r.ok ? await r.text() : "";
@@ -119,7 +122,7 @@ export class SesionIol {
     if (estado === 429) throw new FallaIol("limite");
     if (estado >= 500 && reintento) {
       await this.pausa(PAUSA_MS * 2);
-      return this.bajar(c, false);
+      return this.bajar(c, espera, false);
     }
     if (estado !== 200) return null;
     this.#funciono = true;
@@ -130,9 +133,11 @@ export class SesionIol {
 }
 
 /** Lo que recibe Python: respuestas de precios tal como llegaron, sin token. */
-export interface Bajado { panel: string; series: Record<string, string> }
+export interface Bajado { panel: string; series: Record<string, string>; /** Solo si alcanza para 6 meses. */ largas?: Record<string, string> }
 
 const dia = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+const contarRuedas = (filas: unknown[]) => new Set(filas.map((x) => String((x as { fechaHora?: unknown } | null)?.fechaHora).slice(0, 10))).size;
 
 /** Descarga que se puede cortar y seguir con otro token sin repetir lo que ya bajó. */
 export class Descarga {
@@ -140,18 +145,28 @@ export class Descarga {
   #tickers: string[] = [];
   readonly #series: Record<string, string> = {};
   readonly #vistos = new Set<string>();
+  /** null = todavía no se intentó; false = no alcanza o no se pudo. */
+  #largas: Record<string, string> | false | null = null;
+  #largasHechas = 0;
   readonly #desde: string;
+  readonly #desdeLarga: string;
   readonly #hasta: string;
 
   constructor(ahora = new Date()) {
     this.#hasta = dia(ahora);
-    this.#desde = dia(new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - ANIOS_DIAS));
+    const hace = (dias: number) => dia(new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - dias));
+    this.#desde = hace(ANIOS_DIAS);
+    this.#desdeLarga = hace(LARGA.dias);
   }
 
   get total() { return this.#tickers.length; }
   get hechas() { return this.#vistos.size; }
+  /** Empresas con historia larga ya pedida; 0 mientras no se sepa si alcanza. */
+  get largasHechas() { return this.#largasHechas; }
+  /** Con los precios de tres años ya se puede entrenar, aunque la historia larga no haya llegado. */
   get resultado(): Bajado | null {
-    return this.#panel !== null && this.hechas === this.total ? { panel: this.#panel, series: this.#series } : null;
+    if (this.#panel === null || this.hechas < this.total) return null;
+    return { panel: this.#panel, series: this.#series, ...(this.#largas && { largas: this.#largas }) };
   }
 
   async seguir(sesion: SesionIol, avisar: () => void, pausaMs = PAUSA_MS) {
@@ -179,5 +194,34 @@ export class Descarga {
       this.#vistos.add(ticker);
       avisar();
     }
+    if (this.#largas !== null) return;
+    try {
+      this.#largas = await this.#bajarLargas(sesion, avisar, pausaMs) ?? false;
+    } catch (e) {
+      // El informe sale igual, sin el plazo de 6 meses. Solo se corta si la persona borró el token.
+      if (!(e instanceof FallaIol) || e.motivo === "olvidado") throw e;
+      this.#largas = false;
+    } finally {
+      this.#largasHechas = 0;
+    }
+  }
+
+  /** Pide primero la de un papel; si no llega al mínimo de ruedas, no baja el resto. */
+  async #bajarLargas(sesion: SesionIol, avisar: () => void, pausaMs: number) {
+    const series: Record<string, string> = {};
+    let peso = 0;
+    for (const ticker of this.#tickers.toSorted((a, b) => Number(b === LARGA.sondeo) - Number(a === LARGA.sondeo))) {
+      await sesion.pausa(pausaMs);
+      const texto = await sesion.bajar({ tipo: "serie", ticker, desde: this.#desdeLarga, hasta: this.#hasta, ajuste: "ajustada" }, 40_000);
+      const filas: unknown = texto === null ? null : JSON.parse(texto), hay = Array.isArray(filas) && filas.length > 0;
+      if (!this.#largasHechas && (!hay || contarRuedas(filas) < LARGA.ruedas)) return null;
+      if (hay) {
+        series[`${ticker}/ajustada`] = texto!;
+        if ((peso += texto!.length) > MAXIMO_LARGA) return null;
+      }
+      this.#largasHechas++;
+      avisar();
+    }
+    return series;
   }
 }

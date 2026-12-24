@@ -121,8 +121,9 @@ export function panelReales(alInforme: (i: Informe) => void) {
     const barra = h("progress", { max: "100", value: "0", "aria-label": "Avance de la descarga" }) as HTMLProgressElement;
     const texto = h("p", { role: "status" });
     const pintar = () => {
-      barra.value = d.total ? d.hechas / d.total * 100 : 0;
-      texto.textContent = d.total ? `Precios de ${d.hechas} de ${d.total} empresas` : "Pidiendo la lista de empresas…";
+      barra.value = d.total ? (d.largasHechas || d.hechas) / d.total * 100 : 0;
+      texto.textContent = d.largasHechas ? `Hay historia para el plazo de 6 meses: ${d.largasHechas} de ${d.total} empresas`
+        : d.total ? `Precios de ${d.hechas} de ${d.total} empresas` : "Pidiendo la lista de empresas…";
     };
     pintar();
     trabajando("Bajando precios de IOL", barra, texto, h("div", { class: "acciones" }, boton("Olvidar token", olvidar, "secundario")));

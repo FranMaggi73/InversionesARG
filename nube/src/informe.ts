@@ -202,9 +202,11 @@ export function leer(contenido: string): Informe {
 
 export interface Lectura { tipo: "bien" | "mal" | "neutra"; titulo: string; detalle: string }
 
+/** Plazos que se pudieron medir. Los demás no se muestran en ningún lado. */
+export const plazosMedidos = (i: Informe) => CLAVES.filter((k) => i.horizontes[k].evaluable);
+
 /** Qué tan creíble es un horizonte, en palabras. Solo "bien" quita la marca de incierta. */
 export function lectura(z: Horizonte): Lectura {
-  if (!z.evaluable) return { tipo: "neutra", titulo: "No se pudo evaluar", detalle: `Sin historia suficiente${z.motivo ? `: ${z.motivo}` : ""}. No se predice este horizonte.` };
   const modelo = z.modelo.retorno_pct, mantener = z.comprar_y_mantener.retorno_pct;
   if (modelo === null || mantener === null) return { tipo: "neutra", titulo: "Sin comparación", detalle: "Faltan datos para comparar el modelo con comprar y mantener." };
   if (modelo <= mantener) return { tipo: "mal", titulo: "Perdió contra comprar y mantener", detalle: "En la prueba convenía comprar todo y no tocarlo. Sus estimaciones no son confiables." };

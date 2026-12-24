@@ -36,7 +36,7 @@ Sin internet funciona todo menos economía, noticias y el entrenamiento, que nec
 
 Se ingresa con Google y hace falta estar en la lista de autorizados. Firebase se descarga recién al abrir la sección. Desde ahí se puede:
 
-- **Entrenar con precios reales.** Se pega un token de acceso de InvertirOnline (IOL), la página baja tres años de precios de las mismas empresas que `predictor.py` y entrena. `python/datos_reales.py` lee las respuestas con el código de `modules/data_fetcher.py`, y las series del Banco Central se piden en el momento.
+- **Entrenar con precios reales.** Se pega un token de acceso de InvertirOnline (IOL), la página baja tres años de precios de las mismas empresas que `predictor.py` y entrena. Después prueba si IOL tiene historia para el plazo de 6 meses (hasta diez años): si la primera respuesta no llega a 2.016 ruedas, no baja más y ese plazo no aparece. `python/datos_reales.py` lee las respuestas con el código de `modules/data_fetcher.py`, y las series del Banco Central se piden en el momento.
 - **Guardar informes** en Firestore, y listarlos, abrirlos o borrarlos. Cada uno ocupa hasta 300 KB. Las demás cuentas no los ven, pero quien administra el proyecto de Firebase sí puede verlos en la consola.
 
 ### El token de IOL
