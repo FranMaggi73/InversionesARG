@@ -149,6 +149,21 @@ Para tener en cuenta:
 - **Cresud e IRSA cierran en junio:** su 2024 termina en junio de 2024.
 - **Las otras 28** no están en estos datos, y la página lo dice. La matriz de Ternium sí presenta informes, pero es otra empresa.
 
+## Letras
+
+Está en `src/letras/`: «si pongo $ 100.000 en esta letra, ¿cuánto cobro y qué día?». Solo hace la cuenta de las de tasa fija en pesos (LECAP y BONCAP). De las ajustadas por inflación, atadas al dólar o de tasa variable dice que existen, sin prometer un monto.
+
+- **El pago final** es 100 × (1 + tasa mensual) ^ (días / 30), con meses de 30 días y años de 360. La tasa sale del resultado de la primera licitación, y las fechas, del llamado o la resolución. Cada letra lleva sus enlaces en `condiciones.ts`.
+- **El 31.** La norma dice «30/360» sin aclarar cómo cuenta un vencimiento el 31. Vale 31, salvo que se haya emitido un 30 o un 31. Es lo que implica la reapertura oficial del T31Y7 del 27/08/2026 ($ 1.240 y 30,69 % anual): 151,567, contra 151,563 así y 151,443 contando 30. El S31G7 usa la misma regla, pero todavía no tuvo una reapertura con qué confirmarla.
+- **El precio** es el de la última operación en data912, por cada 100 de valor nominal, sin fecha. No se usa uno en cero, repetido, o a más de 10 % de lo que darían las demás. Si no sirve ni la mitad, queda la copia. Con más de un día, la página pide una vez `live/arg_notes` y `live/arg_bonds` (unos 28 KB), y lo guarda una hora.
+- **La comisión**, 0,5 %, es un ejemplo editable, no un dato.
+- **El plazo fijo** es uno solo, por los mismos días y a la última tasa de la serie 1190. No se renueva, porque la tasa futura no se conoce.
+- **Una letra desaparece** cuando ya no da el tiempo para comprarla: la compra se completa el día hábil siguiente (no mira feriados).
+
+**Cuando el Tesoro emite nuevas**, la página nombra las que no conoce y no dice cuánto pagan. Al compilar también se avisa en la consola. `node scripts/letras.ts --condiciones` lee las últimas licitaciones en argentina.gob.ar (hasta 9 consultas, con pausas) y muestra emisión, vencimiento, tasa y enlaces. No escribe nada: hay que revisar los enlaces, cargarlas en `condiciones.ts` y cambiar `REVISADAS`. Conviene hacerlo antes de cada publicación.
+
+`npm run test:letras` la prueba suelta en el navegador, con la red simulada. Para verla: `npm run dev` y `/pruebas/letras.html`, que no se publica.
+
 ## Vista previa del enlace
 
 Las etiquetas están en `index.html` y la imagen es `public/compartir.png`. No llevan cifras, para que no envejezcan. Si cambia el diseño, se vuelve a dibujar con `node scripts/imagen.ts`.
@@ -164,7 +179,7 @@ Las etiquetas están en `index.html` y la imagen es `public/compartir.png`. No l
 
 ## Seguridad
 
-- La CSP de `firebase.json` permite, además del propio sitio, solo estas direcciones: `data912.com/historical/stocks/`, `data912.com/live/arg_stocks`, `api.bcra.gob.ar/estadisticas/v4.0/` y `api.rss2json.com/v1/api.json`.
+- La CSP de `firebase.json` permite, además del propio sitio, solo estas direcciones: `data912.com/historical/stocks/`, `data912.com/live/arg_stocks`, `data912.com/live/arg_notes`, `data912.com/live/arg_bonds`, `api.bcra.gob.ar/estadisticas/v4.0/` y `api.rss2json.com/v1/api.json`.
 - `firestore.rules` niega todo. La página ya no usa la base; lo que había quedó guardado y se ve desde la consola de Firebase.
 - Los textos externos se insertan como texto y los enlaces solo pueden ser http o https.
 - En el navegador quedan el tema elegido, las noticias y la lista de últimos precios por una hora, y la historia de cada empresa elegida por un día.
