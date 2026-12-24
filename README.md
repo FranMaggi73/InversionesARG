@@ -2,7 +2,7 @@
 
 Predictor de acciones argentinas que muestra también cuándo no hay que creerle. Estima cuánto podría cambiar el precio de cada empresa a 2 semanas, 1 mes y 6 meses, y se mide contra lo más simple: comprar y esperar.
 
-**Demo en línea:** pendiente de publicar. Mientras tanto se puede [abrir en tu computadora](nube/README.md).
+**Demo en línea:** <https://inversiones-arg-73.web.app>. También se puede [abrir en tu computadora](nube/README.md).
 
 ![Portada de la demo, con el botón para entrenar el modelo](nube/capturas/escritorio.png)
 
