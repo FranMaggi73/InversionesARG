@@ -8,5 +8,6 @@ dist/
 !package-lock.json
 !tsconfig.json
 !firebase.json
+!src/balances.json
 # Precios de data912: se bajan al compilar
 src/copia/

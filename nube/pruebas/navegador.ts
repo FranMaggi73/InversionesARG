@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright-core";
 import { preview } from "vite";
 import { decodificar, distancias, fechasDe } from "../src/codigo.ts";
+import { BALANCES, resumen } from "../src/balances.ts";
 import { calibrar, esperar, juntar, peorCaida, plazoFijo, rango, sumarDias, valorAl, volatilidades } from "../src/cuentas.ts";
 import { EMPRESAS } from "../src/empresas.ts";
 import * as f from "../src/formato.ts";
@@ -88,7 +89,7 @@ const pruebas: Record<string, () => Promise<void>> = {
   async "se ve completa en teléfono y computadora, claro y oscuro, con contraste AA"() {
     await Promise.all(([["computadora", 1280, 900], ["telefono", 390, 844]] as const).flatMap(([nombre, width, height]) => (["light", "dark"] as const).map(async (colorScheme) => {
       const { c, p, errores, pedidos } = await abrir({ viewport: { width, height }, colorScheme }), tema = colorScheme === "dark" ? "oscuro" : "claro";
-      for (const id of ["riesgo", "caida", "esperar", "repartir", "adivinar", "ideas", "noticias", "economia"]) assert.ok(await p.isVisible(`#${id}`), id);
+      for (const id of ["riesgo", "caida", "esperar", "repartir", "balances", "adivinar", "ideas", "noticias", "economia"]) assert.ok(await p.isVisible(`#${id}`), id);
       assert.ok((await p.locator("#riesgo .casillas").boundingBox())!.y + 40 < height, "la respuesta entra en la primera pantalla");
       await captura(p, `${nombre}-${tema}-primera`, false);
       await captura(p, `${nombre}-${tema}`);
@@ -218,6 +219,41 @@ const pruebas: Record<string, () => Promise<void>> = {
     await p.keyboard.press("ArrowUp"); // YPF es la última de la lista
     assert.notEqual(await texto(p, "#repartir figure"), antes);
     await c.close();
+  },
+  async "¿la empresa gana plata?: las 16, con y sin datos, en teléfono y computadora"() {
+    await Promise.all(([["computadora", 1280, 900], ["telefono", 390, 844], ["angosto", 320, 640]] as const).flatMap(([nombre, width, height]) => (["light", "dark"] as const).map(async (colorScheme) => {
+      const { c, p, errores, pedidos } = await abrir({ viewport: { width, height }, colorScheme }), tema = colorScheme === "dark" ? "oscuro" : "claro";
+      for (const { ticker, nombre: quien } of EMPRESAS) {
+        await p.selectOption("#empresa", ticker);
+        const anios = BALANCES[ticker], t = await texto(p, "#balances"), casillas = p.locator("#balances .anios li");
+        assert.ok(t.startsWith("¿La empresa gana plata?"), t);
+        assert.equal(await casillas.count(), anios ? 8 : 0, quien);
+        if (anios) {
+          assert.ok(t.includes(resumen(anios)), quien);
+          // Cada casillero lo dice con palabras y con un dibujo distinto, no solo con color
+          assert.deepEqual((await casillas.allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()), anios.map((a) => `${a.anio} ${{ gano: "Ganó", perdio: "Perdió", "sin confirmar": "Sin confirmar" }[a.signo]}`));
+          assert.equal(await casillas.locator("path").evaluateAll((l) => new Set(l.map((x) => x.getAttribute("d"))).size), new Set(anios.map((a) => a.signo)).size);
+          for (const a of anios) if (a.signo === "sin confirmar") assert.ok(t.includes(`${a.anio}, sin confirmar. ${a.motivo}`), quien);
+          assert.ok(await casillas.evaluateAll((l) => l.every((x) => x.scrollWidth <= x.clientWidth)), `${quien}: el texto entra en el casillero a ${width}`);
+          assert.match(t, /no significa que la acción vaya a subir.*Un año malo tampoco la condena/);
+          assert.equal(/cierra sus cuentas en junio/.test(t), ticker === "CRES" || ticker === "IRSA");
+        } else assert.match(t, new RegExp(`De ${quien} no tenemos ese dato\\. Que falte no dice nada malo de la empresa`));
+        assert.doesNotMatch(t, /\$|millones|undefined|false/);
+        await sinDesborde(p);
+        if (CAPTURAS && ["GGAL", "YPFD", "CRES", "TXAR"].includes(ticker)) { await p.evaluate(() => document.fonts.ready); await p.locator("#balances").screenshot({ path: join(CAPTURAS, `balances-${ticker}-${nombre}-${tema}.png`) }); }
+      }
+      // Con el teclado: del resumen a los enlaces
+      await p.selectOption("#empresa", "EDN");
+      await p.focus("#balances summary");
+      await p.keyboard.press("Enter");
+      await p.keyboard.press("Tab");
+      assert.match(await p.evaluate(() => (document.activeElement as HTMLAnchorElement).href), /sec\.gov.*CIK=1395213/);
+      assert.equal(await p.locator("#balances details a").count(), 4);
+      await sinDesborde(p);
+      assert.ok(!pedidos.some((u) => u.includes("sec.gov")), "la página no le pide nada a la SEC");
+      assert.deepEqual(errores, []);
+      await c.close();
+    })));
   },
   async "si no llega la tasa, el plazo fijo no se muestra y se explica; lo demás sigue"() {
     // La copia termina hace dos meses para el plazo fijo: sin tasa nueva no se sabe a cuánto se renovó

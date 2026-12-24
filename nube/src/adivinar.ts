@@ -1,4 +1,4 @@
-/** 5. ¿Se puede adivinar? Fija: lo que se midió una sola vez. Explica por qué la página no predice. */
+/** 6. ¿Se puede adivinar? Fija: lo que se midió una sola vez. Explica por qué la página no predice. */
 import { barra, h, plegable, tabla } from "./dom.ts";
 import * as f from "./formato.ts";
 import { FECHAS, HISTORICO, MEDIDO_EL, RESULTADOS, VARIANTES, type Medicion } from "./historico.ts";

@@ -1,5 +1,6 @@
 import "./estilo.css";
 import { seccionAdivinar } from "./adivinar.ts";
+import { seccionBalances } from "./balances.ts";
 import { vistaBcra } from "./bcra.ts";
 import { seccionCaida } from "./caida.ts";
 import type { Contexto } from "./contexto.ts";
@@ -63,8 +64,8 @@ function armar(copia: Copia) {
     h("div", { class: "campo" }, h("label", { for: "empresa" }, "en acciones de"), lista),
     h("div", { class: "campo" }, h("span", { "aria-hidden": "true" }, "y miro a"), selector("plazo", "Plazo", HISTORICO.map((m) => [String(m.ruedas), m.plazo]), String(medicion.ruedas), (v) => { medicion = HISTORICO.find((m) => String(m.ruedas) === v)!; pintar(); })), error);
   const estado = h("p", { class: "nota estado", role: "status" });
-  const historia = [seccionEsperar((mes) => { desde = mes; pintarHistoria(); }), seccionRepartir()], ideas = seccionIdeas();
-  const secciones = [seccionRiesgo(formulario, estado), seccionCaida(), ...historia, ideas];
+  const historia = [seccionEsperar((mes) => { desde = mes; pintarHistoria(); }), seccionRepartir()], balances = seccionBalances(), ideas = seccionIdeas();
+  const secciones = [seccionRiesgo(formulario, estado), seccionCaida(), ...historia, balances, ideas];
 
   const contexto = (): Contexto => ({ empresa: empresa(ticker), monto, desde, medicion, cuantiles: cuantiles.get(medicion.ruedas)!, precios, copia, ultimos, ...(motivo && { motivo }) });
   function pintar() {

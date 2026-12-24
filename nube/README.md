@@ -22,6 +22,7 @@ Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con 
 | ¿Cuánto puede doler? | La mayor caída desde un máximo desde 2006, en pesos y contando la inflación |
 | ¿Y si hubiera comprado y esperado? | Precio de la acción contra el CER, el plazo fijo y el dólar minorista del Banco Central |
 | ¿Y si reparto entre varias? | La misma plata en una sola empresa o en partes iguales entre 2 a 4, desde el mismo día |
+| ¿La empresa gana plata? | Si ganó o perdió cada año, de 2017 a 2024, según sus informes anuales ante la SEC |
 | ¿Se puede adivinar? | Cifras fijas de [RESULTADOS.md](../investigacion/RESULTADOS.md) |
 | ¿Entonces qué hago? | Ideas generales, sin recomendar acciones, productos ni momentos |
 
@@ -77,6 +78,50 @@ Está en `src/repartir.ts`. Partes iguales el día de la compra y nada más: no 
 - **Ejemplo inicial.** La empresa elegida y las dos más negociadas de otro rubro, según precio por cantidad en data912 entre el 24/12/2025 y el 23/12/2026 (`MAS_NEGOCIADAS`). La regla no mira resultados. Con Galicia da YPF y Pampa, y repartir sale mejor en las dos cosas; con YPF da menos plata, y con Pampa, una caída mayor.
 - El titular compara contra poner todo en la empresa elegida. Menos de 2 puntos de caída o de 5 % de plata se dice como «casi igual».
 
+## Los balances
+
+Están en `src/balances.json`, un archivo fijo y revisado: cada año con su signo, el campo, el informe de origen y con qué se cruzó. La página no le pide nada a la SEC. `npm run balances` vuelve a bajar los datos (11 consultas, con pausas), avisa las diferencias y termina en error si hay alguna; con `-- --escribir` las guarda para revisarlas con `git diff`. Hace falta una vez por año, después de abril y de octubre.
+
+**La regla, igual para las 11** (`scripts/balances.ts`):
+
+1. El dato es `ProfitLoss`, el resultado final de toda la empresa. Si el informe no lo trae, `ProfitLossAttributableToOwnersOfParent`, la parte de los dueños de las acciones. Pasa en Transportadora de Gas del Sur.
+2. Se miran todos los informes anuales (20-F y 20-F/A) que traen el año, porque cada uno lo repite con otro monto. Solo importa el signo.
+3. En cada informe se cruza con la parte de los dueños, el resultado por acción y la cuenta de antes de impuestos menos impuestos, lo que haya.
+4. El año vale si nada se contradice y al menos un informe se pudo cruzar. El origen anotado es el informe más nuevo que cumple.
+5. Si algo choca, queda «sin confirmar», salvo que otro documento de la propia empresa lo aclare. Esas excepciones están en `REVISADOS`, con su enlace.
+
+| | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 |
+|---|---|---|---|---|---|---|---|---|
+| BBVA Argentina | ganó | perdió | ganó | ganó | ganó | ganó | ganó | ganó |
+| Central Puerto | ganó | ganó | ganó \* | ganó \* | perdió | ganó | ganó | ganó |
+| Cresud | ? | ganó | perdió | ganó \* | perdió \* | ganó | ganó | ganó |
+| Edenor | ganó | ganó \* | ganó \* | perdió \* | perdió | perdió | ganó | ganó |
+| Galicia | ganó | perdió | ganó | ganó | ganó | ganó | ganó | ganó |
+| IRSA | ? | ganó | perdió | ganó | perdió | ganó | ganó | perdió |
+| Pampa Energía | ganó | ganó | ganó | perdió | ganó | ganó | ganó | ganó |
+| Supervielle | perdió | perdió | perdió | ganó | perdió | perdió | ganó | ganó |
+| Telecom | ganó | ganó | perdió | perdió | ganó | perdió | perdió | ganó |
+| Transp. de Gas del Sur | ganó | ganó | ganó | ganó | ganó | ganó | ganó | ganó |
+| YPF | ganó | ganó | perdió | perdió | ? | ganó | perdió | ganó |
+
+\* Aclarado con otro documento de la empresa:
+
+- **Edenor 2018, 2019 y 2020:** `ProfitLoss` está al revés en el informe presentado en 2021. La [memoria de 2019](https://www.edenor.com/files/investors/2025-09/EDENOR-12-2019-Memoria-del-Directorio._0.pdf) da ganancias de $ 6.608 y $ 12.134 millones para los dos primeros, y el [comunicado de 2021](https://www.edenor.com/files/investors/2025-09/PressRelease%202021-4T.pdf), una pérdida en 2020.
+- **Central Puerto 2019 y 2020:** el resultado antes de impuestos está al revés en los primeros informes. El [comunicado de 2020](https://www.centralpuerto.com/wp-content/uploads/2024/04/Earnings-Release-4Q2020-VF.pdf) da ganancia.
+- **Cresud 2020 y 2021:** en 2020 el resultado por acción está al revés; de 2021 hay un solo dato. El [comunicado de 2021](https://www.prnewswire.com/news-releases/cresud-sacif-y-a-nasdaq-cresy-byma-cres-leading-argentine-agricultural-company-announces-today-its-results-for-the-fiscal-year-2021-ended-june-30-2021-301369977.html) trae los dos años, el total y la parte de los dueños.
+
+? Sin confirmar:
+
+- **Cresud e IRSA 2017:** el total da ganancia en los dos informes, pero la parte de los dueños pasa de ganancia a pérdida al ajustar por inflación.
+- **YPF 2021:** casi en cero. En pesos, el total da pérdida y la parte de los dueños, ganancia; los informes siguientes, en dólares, dan una ganancia chica, y al cerrar el año se había informado una pérdida en dólares.
+
+Para tener en cuenta:
+
+- **Inflación.** Casi todos los informes la descuentan, y eso puede dar vuelta el signo: Supervielle anunció ganancias en 2017, sin ajustar, y acá figura con pérdida. YPF no ajusta, porque lleva sus cuentas en dólares.
+- **2025 no se muestra**, aunque el servicio ya lo traiga para algunas: las empresas se comparan con los mismos años.
+- **Cresud e IRSA cierran en junio:** su 2024 termina en junio de 2024.
+- **Aluar, Metrogas, Transener, Ternium y Transportadora de Gas del Norte** no están en estos datos, y la página lo dice. La matriz de Ternium sí presenta informes, pero es otra empresa.
+
 ## Vista previa del enlace
 
 Las etiquetas están en `index.html` y la imagen es `public/compartir.png`. No llevan cifras, para que no envejezcan. Si cambia el diseño, se vuelve a dibujar con `node scripts/imagen.ts`.
@@ -104,7 +149,7 @@ Las tipografías se sirven desde el mismo sitio: Saira y Asap, de Omnibus-Type, 
 ## Pruebas
 
 ```
-npm test                                # cuentas, datos, paridad con Python, cifras publicadas y textos
+npm test                                # balances, cuentas, datos, paridad con Python, cifras publicadas y textos
 npm run build && npm run test:navegador # Edge real; CANAL=chrome para Chrome, CAPTURAS=carpeta para guardar imágenes
 ```
 

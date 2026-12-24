@@ -1,4 +1,4 @@
-/** 6. ¿Entonces qué hago? Ideas generales: no nombra acciones para comprar, productos ni momentos. */
+/** 7. ¿Entonces qué hago? Ideas generales: no nombra acciones para comprar, productos ni momentos. */
 import { peorCaida } from "./cuentas.ts";
 import type { Contexto, Seccion } from "./contexto.ts";
 import { h } from "./dom.ts";

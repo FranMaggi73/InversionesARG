@@ -15,9 +15,10 @@ Cuánto riesgo tiene una acción argentina, explicado en plata y para quien nunc
 - **Riesgo.** Calcula entre qué montos suele terminar una inversión a 2 semanas y a 1 mes. Medido de 2010 a 2024, el resultado quedó adentro el 80 % de las veces, lo que promete. En 2025 y 2026 bajó a 78 % y 74 %, y falló más para abajo.
 - **Historia.** Muestra la peor caída desde 2006 y cuánto tardó en recuperarse, y compara comprar y esperar con la inflación, un plazo fijo y el dólar oficial, también cuando se perdió.
 - **Reparto.** Compara poner todo en una empresa con repartirlo entre 2 a 4, también cuando repartir no ayudó.
+- **Balances.** Dice en qué años la empresa ganó o perdió plata, de 2017 a 2024, en las 11 que presentan informes en Estados Unidos.
 - **No predice**, y cuenta por qué.
 
-Los precios son de [data912.com](https://data912.com), que no es una fuente oficial, y las series económicas, del Banco Central. Nada de esto es asesoramiento financiero.
+Los precios son de [data912.com](https://data912.com), que no es una fuente oficial; las series económicas, del Banco Central, y los balances, de la SEC. Nada de esto es asesoramiento financiero.
 
 ## Qué se probó y no funcionó
 

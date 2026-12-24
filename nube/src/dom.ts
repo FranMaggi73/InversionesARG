@@ -23,7 +23,7 @@ export function ubicar(e: HTMLElement, propiedades: Record<string, string>): HTM
 }
 
 const TRAZOS = {
-  abrir: "M6 9l6 6 6-6", ok: "M5 12.5l4.500 4.500L19 7.500", no: "M6 6l12 12M18 6L6 18",
+  abrir: "M6 9l6 6 6-6", ok: "M5 12.5l4.500 4.500L19 7.500", no: "M6 6l12 12M18 6L6 18", duda: "M8.500 9a3.500 3.500 0 117 0c0 2.500-3.500 2.500-3.500 5M12 18.500v.010",
   sol: "M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2", luna: "M20 14A8 8 0 1110 4a6.500 6.500 0 0010 10z",
 } as const;
 export const icono = (cual: keyof typeof TRAZOS) => svg("svg", { viewBox: "0 0 24 24", class: "icono", "aria-hidden": "true" }, svg("path", { d: TRAZOS[cual] }));
