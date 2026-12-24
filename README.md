@@ -1,42 +1,39 @@
 # InversionesARG
 
-Predictor de acciones argentinas que muestra también cuándo no hay que creerle. Estima cuánto podría cambiar el precio de cada empresa a 2 semanas y 1 mes (y a 6 meses, si hay historia suficiente), y se mide contra lo más simple: comprar y esperar.
+Cuánto riesgo tiene una acción argentina, explicado en plata y para quien nunca invirtió. Elegís una empresa y un monto, y ves qué puede pasar, cuánto puede doler y cómo le fue a quien compró y esperó, contra la inflación y el dólar oficial. Con precios reales.
 
-**Demo en línea:** <https://inversiones-arg-73.web.app>. También se puede [abrir en tu computadora](nube/README.md).
+**En línea:** <https://inversiones-arg-73.web.app>. También se puede [abrir en tu computadora](nube/README.md).
 
-![Portada de la demo: el modelo rindió 3,5 % y comprar y esperar, 9,5 %](nube/capturas/escritorio.png)
+![La página: con $ 100.000 en Galicia, en un mes lo más común es tener entre dos montos, y eso pasó 8 de cada 10 veces](nube/capturas/computadora.png)
 
-| Cuánto se le puede creer | La portada en el teléfono |
+| La peor caída | En el teléfono |
 |---|---|
-| ![Aciertos del modelo al lado de decir siempre «sube», con su margen de error, y cuántas veces cumplió el rango](nube/capturas/fiabilidad.png) | <img src="nube/capturas/telefono.png" alt="Portada de la demo en un teléfono" width="260"> |
+| ![La peor caída de Galicia desde 2006 y cuánto tardó en volver](nube/capturas/caida.png) | <img src="nube/capturas/telefono.png" alt="La primera pantalla en un teléfono" width="260"> |
 
-*En las capturas, los precios y las empresas son inventados.*
+## Qué hace hoy
 
-## La historia: un modelo que se tomaba examen solo
+- **Riesgo.** Calcula entre qué montos suele terminar una inversión a 2 semanas y a 1 mes. Medido de 2010 a 2024, el resultado quedó adentro el 80 % de las veces, lo que promete. En 2025 y 2026 bajó a 78 % y 74 %, y falló más para abajo.
+- **Historia.** Muestra la peor caída desde 2006 y cuánto tardó en recuperarse, y compara comprar y esperar con la inflación y el dólar oficial, también cuando se perdió.
+- **No predice**, y cuenta por qué.
 
-La primera versión medía sus aciertos sobre los mismos datos con los que había entrenado. Es como tomar examen con las preguntas que el alumno ya estudió: las notas salían altas y no decían nada sobre el futuro.
+Los precios son de [data912.com](https://data912.com), que no es una fuente oficial, y las series económicas, del Banco Central. Nada de esto es asesoramiento financiero.
 
-Al revisarlo se encontró ese error y otros más: columnas que usaban información posterior, operaciones superpuestas, comisiones sin contar y una «probabilidad» que no salía de ningún cálculo. La versión actual:
+## Qué se probó y no funcionó
 
-- mide solo en fechas que el modelo no vio, y descarta las filas cuyo resultado se conocería dentro de esa prueba;
-- cobra comisiones y compara con comprar y mantener y con decir siempre «sube»;
-- si el modelo no demuestra ganarle a lo simple dice «sin señal» en lugar de dar un número, y si la historia no alcanza para medir un plazo, no lo muestra;
-- muestra cuántas veces acertó, siempre al lado de decir «sube» y con su margen de error;
-- dice que gana o pierde solo si todo el margen de error queda de un lado; si no, dice que no se puede saber;
-- informa un rango según cuánto se mueve cada empresa, y cuántas veces ese rango contuvo el resultado.
+El proyecto empezó como un predictor de precios con XGBoost. La primera versión sacaba buenas notas porque se tomaba examen con las mismas fechas que había estudiado. Al revisarla aparecieron ese error y otros: columnas con información posterior, operaciones superpuestas y comisiones sin contar.
 
-La demo calcula las dos formas de medir sobre los mismos precios inventados al azar, donde no hay nada que adivinar. Con 20 series distintas (modo rápido), la mitad de las veces el acierto superó estos valores:
+Medido bien, con precios reales y en fechas que no había visto, **no le ganó a decir siempre «sube»**:
 
-| Plazo | Antes | Después | Decir siempre «sube» |
-|---|---|---|---|
-| 2 semanas | 57,6 % | 53,9 % | 53,2 % |
-| 1 mes | 65,2 % | 52,7 % | 55,9 % |
+| Usado cada trimestre, 2010 a 2024 | 2 semanas | 1 mes |
+|---|---|---|
+| El modelo acertó si subía o bajaba | 50,0 % | 54,2 % |
+| Decir siempre «sube» acertaba | 56,0 % | 58,9 % |
 
-La serie que muestra la página (semilla 2026) se eligió antes de ver resultados.
+Se probaron seis formas de mejorarlo y ninguna alcanzó. Lo que sí resistió la prueba fue el rango, y de ahí salió la página de hoy. El estudio completo está en [investigacion/RESULTADOS.md](investigacion/RESULTADOS.md).
 
-**Con precios reales, el modelo no le gana a lo simple.** Usado cada trimestre entre 2010 y 2024 acertó la dirección el 50 % de las veces a 10 ruedas, contra 56 % de decir siempre «sube», y seis variantes tampoco alcanzaron. Por eso el informe dice «sin señal». El rango sí cumple: contuvo el resultado el 80 % de las veces (78 % y 74 % en 2025-2026). El detalle está en [investigacion/RESULTADOS.md](investigacion/RESULTADOS.md). Nada de esto es asesoramiento financiero.
+El predictor sigue acá como experimento documentado. Se usa desde la terminal y dice «sin señal» cuando no demuestra ganarle a lo simple.
 
-## Cómo funciona
+## Cómo funciona el predictor
 
 1. Baja precios de InvertirOnline y series del Banco Central (BCRA).
 2. Corrige las divisiones de acciones confirmadas que la fuente no ajustó y deja afuera a la empresa con un salto sin explicar (`modules/splits.py`). Calcula indicadores técnicos y agrega cada dato económico recién desde el día en que se publicó.
@@ -44,18 +41,16 @@ La serie que muestra la página (semilla 2026) se eligió antes de ver resultado
 4. Mide el modelo en fechas nuevas y recién después predice.
 5. Escribe un PDF y `outputs/ultimo_informe.json`. Las noticias van como contexto: no entran en el modelo.
 
-La [página](nube/README.md) corre el mismo código Python dentro del navegador con Pyodide. La demo es pública; «Mi cuenta» permite, a personas autorizadas, entrenar con precios reales y guardar sus informes.
-
 ```
-predictor.py    programa de la terminal
+nube/           página web (TypeScript)
+predictor.py    predictor, en la terminal
 config.py       parámetros
 modules/        datos, columnas, entrenamiento, métricas e informes
-nube/           página web (TypeScript + Pyodide)
 tests/          pruebas de Python, sin red ni credenciales
 investigacion/  cómo se midió con precios reales y qué dio
 ```
 
-## Usarlo con datos reales
+## Usar el predictor
 
 Hace falta Python 3.10 o más nuevo y una cuenta de InvertirOnline. Una GPU NVIDIA y Ollama (para resumir noticias) son opcionales. Los pasos están en [SETUP.md](SETUP.md).
 
@@ -64,7 +59,7 @@ pip install -r requirements.txt
 python predictor.py --quick
 ```
 
-## Limitaciones
+## Limitaciones del predictor
 
 - Usa las empresas que hoy están en el panel, lo que mejora los resultados pasados (sesgo de supervivencia).
 - Los retornos son en pesos nominales y no cuentan impuestos ni la diferencia entre puntas. La comisión supuesta es 0,6 % por operación (`EvaluationConfig` en `config.py`).

@@ -1,208 +1,271 @@
 /**
  * Abre la página compilada en un navegador real (Edge o Chrome instalado), con las mismas
  * cabeceras de seguridad que Firebase Hosting. Uso: npm run build && npm run test:navegador
- * CAPTURAS=carpeta guarda capturas. La red externa está simulada, salvo los paquetes de
- * Python, que se bajan de verdad.
+ * CAPTURAS=carpeta guarda capturas. La red externa está simulada: nunca se molesta a data912.
  */
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright-core";
 import { preview } from "vite";
+import { decodificar, distancias, fechasDe } from "../src/codigo.ts";
+import { calibrar, esperar, peorCaida, rango, sumarDias, valorAl, volatilidades } from "../src/cuentas.ts";
+import { EMPRESAS } from "../src/empresas.ts";
+import * as f from "../src/formato.ts";
+import type { Serie, Series } from "../src/splits.ts";
 
-const RAIZ = join(import.meta.dirname, ".."), CAPTURAS = process.env.CAPTURAS;
+const RAIZ = join(import.meta.dirname, ".."), CAPTURAS = process.env.CAPTURAS, URL_BASE = "http://127.0.0.1:4181/";
 if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
-const ejemplo = JSON.parse(readFileSync(join(RAIZ, "src/ejemplo/resultado.json"), "utf8"));
+const cruda = JSON.parse(readFileSync(join(RAIZ, "src/copia/datos.json"), "utf8")), FECHAS = fechasDe(cruda.inicio, cruda.dias), HASTA = FECHAS.at(-1)!;
+const armarSerie = (x: (number | null)[]): Serie => { const v = decodificar(x), con = v.flatMap((y, i) => (y === null ? [] : [i])); return { fechas: con.map((i) => FECHAS[i]!), cierres: con.map((i) => v[i]!) }; };
+const series: Series = Object.fromEntries(Object.entries<any>(cruda.precios).map(([t, x]) => [t, armarSerie(x)])), cer = armarSerie(cruda.cer), dolar = armarSerie(cruda.dolar);
 const servidor = await preview({ root: RAIZ, configFile: join(RAIZ, "vite.config.ts"), preview: { port: 4181, strictPort: true }, logLevel: "error" });
-const URL_BASE = "http://127.0.0.1:4181/";
 const navegador: Browser = await chromium.launch({ channel: process.env.CANAL ?? "msedge" });
 
-const BCRA = { results: [{ idVariable: 4, descripcion: "Tipo de cambio minorista (promedio vendedor)", ultFechaInformada: "2026-01-14", ultValorInformado: 1000 },
-  { idVariable: 27, descripcion: "Otra cosa", ultFechaInformada: "2026-01-14", ultValorInformado: 3 }] };
-const MALA = "<img src=x onerror=\"window.pwned=1\">YPF sube &amp; baja";
-const RSS = { status: "ok", items: [{ title: MALA, link: "https://example.com/nota-de-prueba", pubDate: "2026-01-15 12:00:00", description: "<script>window.pwned=1</script>" },
-  { title: "Nota de prueba del mercado", link: "https://example.com/otra", pubDate: "2026-01-15 11:00:00", description: "" },
-  { title: "Peligrosa", link: "javascript:window.pwned=1", pubDate: "2026-01-15 12:00:00" }] };
+const BCRA = { results: [{ idVariable: 4, descripcion: "Tipo de cambio minorista (promedio vendedor)", ultFechaInformada: "2026-01-14", ultValorInformado: 1000 }] };
+const RSS = { status: "ok", items: [{ title: "<img src=x onerror=\"window.pwned=1\">YPF sube &amp; baja", link: "https://example.com/nota-de-prueba", pubDate: "2026-01-15 12:00:00", description: "" },
+  { title: "Peligrosa", link: "javascript:window.pwned=1", pubDate: "2026-01-15 12:00:00" }, ...Array.from({ length: 5 }, (_, i) => ({ title: `Nota ${i}`, link: `https://example.com/${i}`, pubDate: `2026-01-15 0${i}:00:00`, description: "" }))] };
 
-// ---------- Cada porcentaje a la vista sale de los datos ----------
-const PORCENTAJE = /[+−]?\d[\d.]*(?:,\d+)?(?=\s?%)/g, sinSigno = (t: string) => t.replace(/^[+−]/, "");
-/** Todos los números de un objeto, como los escribe la página: con un decimal y sin decimales. */
-function escritos(v: unknown): Set<string> {
-  const r = new Set<string>(), fijo = (x: number, d: number) => new Intl.NumberFormat("es-AR", { minimumFractionDigits: d, maximumFractionDigits: d }).format(Math.abs(x));
-  JSON.stringify(v, (_, x) => { if (typeof x === "number") { r.add(fijo(x, 1)); r.add(fijo(x, 0)); } return x; });
-  return r;
+type Data912 = "bien" | "caido" | "lento" | "roto" | "salto";
+interface Opciones extends BrowserContextOptions { data912?: Data912; sinRed?: boolean; /** Horas de la copia. */ horas?: number; cambiar?: (c: any) => void; hash?: string }
+/** Tres ruedas más que la copia, en precios de la fuente. */
+function respuesta(t: string, modo: Data912) {
+  const s = series[t]!, u = s.cierres.at(-1)!, nuevas = [1, 2, 3].map((i) => ({ date: sumarDias(HASTA, i), c: u * (modo === "salto" ? 0.2 : 1 + i / 100) }));
+  return [...s.fechas.map((date, i) => ({ date, c: s.cierres[i]! })), ...nuevas].map((x) => ({ ...x, o: x.c, h: x.c, l: x.c, v: 1 }));
 }
-/** Texto visible sin las marcas de las escalas, que son números redondos. */
-const textoDe = (p: Page, donde: string) => p.locator(donde).evaluateAll((es) => es.map((e) => {
-  const c = e.cloneNode(true) as HTMLElement;
-  for (const x of c.querySelectorAll(".lienzo svg, .regla")) x.remove();
-  return [c.textContent, ...[...c.querySelectorAll("[aria-label]")].map((x) => x.getAttribute("aria-label"))].join(" | ");
-}).join(" | "));
-
-interface Opciones extends BrowserContextOptions { notas?: number; sinRed?: boolean; corrupto?: boolean }
-async function abrir({ notas, sinRed, corrupto, ...contexto }: Opciones = {}) {
-  const c = await navegador.newContext({ locale: "es-AR", viewport: { width: 1280, height: 900 }, ...contexto });
-  const p = await c.newPage(), errores: string[] = [], pedidos: string[] = [];
+async function abrir({ data912 = "bien", sinRed, horas = 1, cambiar, hash = "", ...contexto }: Opciones = {}) {
+  const c = await navegador.newContext({ locale: "es-AR", viewport: { width: 1280, height: 900 }, ...contexto }), p = await c.newPage(), errores: string[] = [], pedidos: string[] = [];
   p.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") errores.push(m.text()); });
   p.on("pageerror", (e) => errores.push(String(e)));
   c.on("request", (r) => pedidos.push(r.url()));
+  // El reloj queda unos días después de la copia, para que las ruedas nuevas no sean del futuro
+  const ahora = Date.parse(`${sumarDias(HASTA, 4)}T15:00:00Z`), copia = { ...cruda, bajada: new Date(ahora - horas * 3_600_000).toISOString() };
+  cambiar?.(copia);
+  await p.clock.setFixedTime(ahora);
   const permitir = { "access-control-allow-origin": "*" };
+  await c.route(/assets\/datos-.*\.json/, (r) => r.fulfill({ json: copia }));
   await c.route((u) => u.origin !== new URL(URL_BASE).origin, async (r) => {
     const u = r.request().url();
     if (sinRed) return r.abort();
-    if (u.startsWith("https://api.bcra.gob.ar/")) return r.fulfill({ json: BCRA, headers: permitir });
-    if (u.startsWith("https://api.rss2json.com/")) return r.fulfill({ json: notas ? { status: "ok", items: Array.from({ length: notas }, (_, i) => ({ title: `Nota ${i}`, link: `https://example.com/${i}`, pubDate: `2026-01-15 0${i}:00:00`, description: "" })) } : RSS, headers: permitir });
-    if (corrupto && u.includes("numpy")) return r.fulfill({ body: Buffer.from("alterado"), headers: permitir });
-    return r.continue();
+    if (u.includes("rss2json")) return r.fulfill({ json: RSS, headers: permitir });
+    if (u.includes("bcra")) {
+      const id = Number(/monetarias\/(\d+)/.exec(u)?.[1]);
+      return r.fulfill({ json: id ? { results: [{ idVariable: id, detalle: [1, 2, 3].map((i) => ({ fecha: sumarDias(HASTA, i), valor: (id === 30 ? cer : dolar).cierres.at(-1)! })) }] } : BCRA, headers: permitir });
+    }
+    if (!u.startsWith("https://data912.com/historical/stocks/")) return r.abort();
+    if (data912 === "caido") return r.fulfill({ status: 503, body: "", headers: permitir });
+    if (data912 === "lento") return; // no contesta nunca
+    if (data912 === "roto") return r.fulfill({ body: "<html>mantenimiento</html>", headers: permitir });
+    return r.fulfill({ json: respuesta(u.split("/").at(-1)!, data912), headers: permitir });
   });
-  await p.goto(URL_BASE);
+  await p.goto(URL_BASE + hash);
+  await p.waitForSelector("#riesgo h1, #principal .banda");
   await p.waitForSelector("#noticias .titulares, #noticias .banda");
   return { c, p, errores, pedidos };
 }
-const captura = async (p: Page, nombre: string, entera = true) => { if (CAPTURAS) await p.screenshot({ path: join(CAPTURAS, `${nombre}.png`), fullPage: entera }); };
-const sinDesborde = async (p: Page) => assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, true, "hay desplazamiento horizontal");
+const captura = async (p: Page, nombre: string, entera = true) => { if (CAPTURAS) { await p.evaluate(() => document.fonts.ready); await p.screenshot({ path: join(CAPTURAS, `${nombre}.png`), fullPage: entera }); } };
+const sinDesborde = async (p: Page) => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, "hay desplazamiento horizontal");
+const texto = async (p: Page, donde: string) => (await p.innerText(donde)).replace(/[\u00a0\n]+/g, " "), n = (t: string) => t.replaceAll("\u00a0", " ");
+
+/** Lo que tiene que decir la página para una empresa, calculado aparte con las funciones ya probadas. */
+function esperado(t: string, monto: number, ruedas: number, desde: string) {
+  const s = series[t]!, r = rango(volatilidades(s.cierres).at(-1)!, ruedas, calibrar(series, ruedas, sumarDias(HASTA, 1))), x = peorCaida(s.cierres)!, e = esperar(s, cer, dolar, desde, HASTA)!, y = peorCaida(s.cierres.map((v, i) => v / valorAl(cer, s.fechas[i]!)!))!;
+  return { rango: [r.abajo, r.arriba].map((v) => n(f.plata(monto * (1 + v)))), caida: [n(f.plata(monto * (1 + x.cambio))), n(f.plata(-monto * x.cambio)), n(f.pct(-x.cambio * 100)), n(f.plata(-monto * y.cambio))],
+    espera: [e.accion, e.inflacion, ...(e.dolar ? [e.dolar] : [])].map((v) => n(f.plata(monto * v))), real: n(f.plata(monto * e.accion / e.inflacion)), volvio: x.vuelta === null ? /no se recuperó/ : new RegExp(f.lapso(s.fechas[x.pico]!, s.fechas[x.vuelta]!)) };
+}
 
 const pruebas: Record<string, () => Promise<void>> = {
-  async "se ve completa en teléfono y escritorio, claro y oscuro"() {
-    await Promise.all([["escritorio", 1280, 900], ["telefono", 390, 844]].flatMap(([n, width, height]) => (["light", "dark"] as const).map(async (colorScheme) => {
-      const { c, p, errores, pedidos } = await abrir({ viewport: { width: width as number, height: height as number }, colorScheme });
+  async "se ve completa en teléfono y computadora, claro y oscuro, con contraste AA"() {
+    await Promise.all(([["computadora", 1280, 900], ["telefono", 390, 844]] as const).flatMap(([nombre, width, height]) => (["light", "dark"] as const).map(async (colorScheme) => {
+      const { c, p, errores, pedidos } = await abrir({ viewport: { width, height }, colorScheme }), tema = colorScheme === "dark" ? "oscuro" : "claro";
+      for (const id of ["riesgo", "caida", "esperar", "adivinar", "ideas", "noticias", "economia"]) assert.ok(await p.isVisible(`#${id}`), id);
+      assert.ok((await p.locator("#riesgo .casillas").boundingBox())!.y + 40 < height, "la respuesta entra en la primera pantalla");
+      await captura(p, `${nombre}-${tema}-primera`, false);
+      await captura(p, `${nombre}-${tema}`);
+      await p.locator("details").evaluateAll((d) => d.forEach((x) => { (x as HTMLDetailsElement).open = true; }));
       await sinDesborde(p);
+      await captura(p, `${nombre}-${tema}-detalles`);
       assert.deepEqual(errores, []);
-      assert.ok(!pedidos.some((u) => /motor|jsdelivr/.test(u)), "no debe bajar Python antes de tocar el botón");
-      for (const id of ["resultado", "fiabilidad", "entrenar", "predicciones", "historico", "correccion", "economia", "noticias"]) assert.ok(await p.isVisible(`#${id}`), id);
-      assert.match(await p.innerText("#resultado .origen"), /Datos de ejemplo, con empresas inventadas/);
-      assert.equal(await p.locator("#predicciones .pizarra tbody tr:visible").count(), n === "telefono" ? 4 : 8);
-      assert.deepEqual(await p.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter((x) => x.status === "loaded").map((x) => x.family).sort(); }), ["Asap", "Saira"], "las letras son propias");
-      assert.equal(await p.innerText("#economia dl"), "Dólar oficial (minorista)\nal 14/01/2026\n$\u00a01.000,00");
-      await captura(p, `${n}-${colorScheme === "dark" ? "oscuro" : "claro"}`);
+      assert.ok(!pedidos.some((u) => u.includes("data912")), "con la copia del día no pide nada");
+      assert.deepEqual([...new Set(pedidos.map((u) => new URL(u).origin))].sort(), ["http://127.0.0.1:4181", "https://api.bcra.gob.ar", "https://api.rss2json.com"]);
+      const malos = await p.evaluate(() => {
+        const lienzo = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
+        const rgb = (color: string) => { lienzo.clearRect(0, 0, 1, 1); lienzo.fillStyle = color; lienzo.fillRect(0, 0, 1, 1); return [...lienzo.getImageData(0, 0, 1, 1).data]; };
+        const luz = (v: number[]) => v.slice(0, 3).map((x) => x / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((a, x, i) => a + x * [0.2126, 0.7152, 0.0722][i]!, 0);
+        const r: string[] = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let t = w.nextNode(); t; t = w.nextNode()) {
+          const e = t.parentElement!;
+          if (!t.textContent!.trim() || !e.checkVisibility() || e.closest(".oculto, .saltar, noscript")) continue;
+          const s = getComputedStyle(e), tam = parseFloat(s.fontSize), grande = tam >= 24 || (tam >= 18.66 && Number(s.fontWeight) >= 700);
+          let q: Element | null = e;
+          while (q && rgb(getComputedStyle(q).backgroundColor)[3]! < 255) q = q.parentElement;
+          const [a, b] = [luz(rgb(e instanceof SVGElement ? s.fill : s.color)), luz(rgb(getComputedStyle(q ?? document.body).backgroundColor))].sort((x, y) => y - x) as [number, number];
+          if ((a + 0.05) / (b + 0.05) < (grande ? 3 : 4.5)) r.push(`${t.textContent!.trim().slice(0, 30)}: ${((a + 0.05) / (b + 0.05)).toFixed(2)}`);
+        }
+        return r;
+      });
+      assert.deepEqual(malos, [], `contraste, ${tema}`);
+      assert.equal(await p.locator("[role=img]:not([aria-label])").count(), 0, "cada gráfico tiene texto alternativo");
       await c.close();
     })));
   },
-  async "el plazo cambia el titular, el gráfico y la tabla, y se llega con el teclado"() {
+  async "cada cifra sale de los datos, en las 16 empresas, los dos plazos y otro monto"() {
+    const { c, p, errores } = await abrir();
+    await p.fill("#monto", "250000");
+    for (const { ticker, nombre } of EMPRESAS) {
+      await p.selectOption("#empresa", ticker);
+      for (const [ruedas, plazo] of [[10, "2 semanas"], [21, "1 mes"]] as const) {
+        await p.getByLabel(plazo, { exact: true }).check({ force: true });
+        const anio = await p.inputValue("#desde-anio"), mes = await p.inputValue("#desde-mes"), e = esperado(ticker, 250_000, ruedas, `${anio}-${mes}-01`);
+        assert.match(await texto(p, "h1"), new RegExp(`${ruedas === 21 ? "En un mes" : "En dos semanas"}.*entre ${e.rango.join(" y ").replace(/[$.]/g, "\\$&")}\\.$`), nombre);
+        assert.match(await texto(p, "#riesgo .aviso"), ruedas === 21 ? /De cada 100 veces, 22 / : /De cada 100 veces, 17 /);
+        const caida = await texto(p, "#caida");
+        for (const v of e.caida) assert.ok(caida.includes(v), `${nombre}: falta ${v}`);
+        assert.match(caida, e.volvio);
+        assert.deepEqual((await p.locator("#esperar .barra-h b").allInnerTexts()).map(n), e.espera, nombre);
+        assert.ok((await texto(p, "#esperar .bajada")).includes(`serían ${e.real}`));
+      }
+    }
+    assert.deepEqual(errores, []);
+    await c.close();
+  },
+  async "comprar y esperar: cambia con la fecha, muestra pérdidas y no inventa el dólar viejo"() {
     const { c, p } = await abrir();
-    const cifra = (v: number) => `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(1).replace(".", ",")}\u00a0%`, z = ejemplo.informe.horizontes;
-    const titulo = (k: string) => z[k].modelo.retorno_pct > z[k].comprar_y_mantener.retorno_pct ? /El modelo ganó\.[\s\S]*Pudo ser suerte/ : /El modelo perdió\.[\s\S]*Y te lo decimos/;
-    for (const [k, texto] of [["2w", "2 semanas"], ["1m", "1 mes"]] as const) {
-      await p.locator("#resultado").getByLabel(texto).check({ force: true });
-      assert.match(await p.innerText("h1:visible"), titulo(k));
-      assert.equal(await p.innerText("#resultado .fin.modelo b"), cifra(z[k].modelo.retorno_pct));
-      assert.equal(await p.innerText("#resultado .fin.mantener b"), cifra(z[k].comprar_y_mantener.retorno_pct));
-      assert.ok(await p.locator("#predicciones").getByLabel(texto).isChecked(), "los dos selectores van juntos");
+    await p.selectOption("#desde-anio", "2018");
+    await p.selectOption("#desde-mes", "01");
+    assert.match(await texto(p, "#t-esperar"), /Habrías perdido contra la inflación/);
+    const valores = await p.locator("#esperar .todas li").evaluateAll((l) => l.map((x) => [x.classList.contains("perdio"), x.querySelector(".quien")!.textContent]));
+    assert.equal(valores.length, 16);
+    const perdieron = Object.values(series).filter((s) => { const x = esperar(s, cer, dolar, "2018-01-01", HASTA)!; return x.accion < x.inflacion; }).length;
+    assert.equal(valores.filter(([v]) => v).length, perdieron);
+    assert.ok(perdieron > 0 && (await texto(p, "#esperar .panel h3")).includes(`De 16 empresas, ${perdieron} perdieron`));
+    await p.selectOption("#desde-anio", "2009");
+    assert.equal(await p.locator("#esperar .barra-h").count(), 2);
+    assert.match(await texto(p, "#esperar"), /publica ese dato desde junio de 2010/);
+    // Una empresa que empezó después: ofrece sus propios años
+    await p.selectOption("#empresa", "SUPV");
+    assert.equal(await p.locator("#desde-anio option").first().innerText(), series.SUPV!.fechas[0]!.slice(0, 4));
+    await c.close();
+  },
+  async "monto vacío, con letras, chico o enorme: se explica y la cuenta sigue"() {
+    const { c, p } = await abrir({ viewport: { width: 390, height: 844 } }), error = () => texto(p, "#error-monto");
+    for (const [v, dice, usa] of [["", /Escribí un monto.*usa \$ 100\.000/, "$ 100.000"], ["hola", /solo con números/, "$ 100.000"], ["5", /El mínimo es \$ 100\./, "$ 100.000"], ["99999999999999", /El máximo es \$ 1\.000 millones/, "$ 1.000 millones"]] as const) {
+      await p.fill("#monto", v);
+      assert.match(await error(), dice);
+      assert.equal(await p.getAttribute("#monto", "aria-invalid"), "true");
+      assert.ok((await texto(p, "#riesgo .respuesta")).includes(`Eso si ponés ${usa} en`), v);
+      await sinDesborde(p);
     }
-    await p.locator("#resultado .lienzo").focus();
-    await p.keyboard.press("ArrowRight");
-    assert.match(await p.innerText("#resultado .globo"), /Modelo 0,0/);
-    assert.equal(await p.getByText(/6 meses|No se pudo evaluar/).filter({ visible: true }).count(), 0);
-    for (const s of ["Ver la prueba completa", "Qué supone la prueba"]) await p.getByText(s).click();
-    assert.match(await p.innerText("#predicciones .detalles"), /Peor caída[\s\S]*No se midió el plazo de 6 meses/);
-    assert.match((await p.getAttribute("#correccion .pendiente", "aria-label"))!, new RegExp(`1 mes: antes ${ejemplo.metodo_viejo["1m"].aciertos_pct.toFixed(1).replace(".", ",")}`));
+    await captura(p, "telefono-monto-enorme");
+    await p.fill("#monto", "$ 1500000");
+    await p.keyboard.press("Enter");
+    assert.deepEqual([await p.inputValue("#monto"), await p.innerText("#error-monto")], ["1.500.000", ""]);
     await c.close();
   },
-  async "cada porcentaje a la vista sale del informe y nunca va sin su referencia"() {
-    const { c, p } = await abrir(), z = ejemplo.informe.horizontes;
-    for (const [k, texto] of [["2w", "2 semanas"], ["1m", "1 mes"]] as const) {
-      await p.locator("#fiabilidad").getByLabel(texto, { exact: true }).check({ force: true });
-      const valen = escritos([z[k], ejemplo.informe.predicciones.map((x: any) => x[k]), ejemplo.informe.comision_por_lado_pct]);
-      valen.add("95"); // el nivel del intervalo de confianza, que solo se nombra en el detalle
-      const vistos = (await textoDe(p, "#resultado, #fiabilidad, #predicciones")).match(PORCENTAJE)!;
-      assert.ok(vistos.length > 25, `solo ${vistos.length} porcentajes`);
-      assert.deepEqual(vistos.filter((t) => !valen.has(sinSigno(t))), [], `a ${texto}, porcentajes que no están en el informe`);
-      const con1 = (v: number) => `${v.toFixed(1).replace(".", ",")}\u00a0%`;
-      assert.deepEqual(await p.locator("#fiabilidad .medida b").allInnerTexts(), [con1(z[k].modelo.accuracy_pct), con1(z[k].siempre_sube_accuracy_pct)], "el acierto va con su referencia");
-      assert.match(await p.innerText("#fiabilidad .medida.modelo"), /Acertó si subía o bajaba el[\s\S]*de las veces[\s\S]*Margen de error/);
-      const puntos = [z[k].ventaja.pp, z[k].ventaja.ic95_min_pp, z[k].ventaja.ic95_max_pp].map((v: number) => v.toFixed(1).replace("-", "−").replace(".", ","));
-      for (const x of puntos) assert.ok((await p.innerText("#fiabilidad .lectura")).includes(x.replace(/^−0,0$/, "0,0")), x);
-      const reparto = (await p.locator("#fiabilidad .medicion .numeros b").allInnerTexts()).map(Number), r = z[k].fiabilidad.rango;
-      assert.equal(reparto.reduce((a, b) => a + b), 100);
-      reparto.forEach((v, i) => assert.ok(Math.abs(v - [r.abajo_pct, r.adentro_pct, r.arriba_pct][i]!) < 1));
-      assert.equal(await p.locator("#fiabilidad .periodos rect").count(), z[k].fiabilidad.periodos.fechas.length);
-    }
+  async "se usa entera con el teclado"() {
+    const { c, p } = await abrir();
+    const antes = await p.innerText("h1");
+    await p.focus("#monto");
+    await p.keyboard.press("Tab");
+    assert.equal(await p.evaluate(() => document.activeElement!.id), "empresa");
+    await p.keyboard.press("ArrowDown");
+    assert.notEqual(await p.innerText("h1"), antes);
+    await p.keyboard.press("Tab");
+    await p.keyboard.press("ArrowLeft");
+    assert.match(await p.innerText("h1"), /En dos semanas/);
+    await p.keyboard.press("Tab");
+    await p.keyboard.press("Enter");
+    assert.ok(await p.locator("#riesgo details").evaluate((d) => (d as HTMLDetailsElement).open));
     await c.close();
   },
-  async "lo inventado y lo real no se mezclan"() {
-    const { c, p } = await abrir(), historico = () => p.innerText("#historico"), antes = await historico();
-    for (const donde of ["#fiabilidad", "#predicciones"]) assert.equal(await p.innerText(`${donde} .sello`), "Empresas inventadas");
-    assert.equal(await p.innerText("#historico .sello"), "Precios reales");
-    assert.match(antes, /de 2010 a 2024[\s\S]*medición fija, hecha el 24\/12\/2026/);
-    await p.locator("#fiabilidad").getByLabel("1 mes", { exact: true }).check({ force: true });
-    assert.equal(await historico(), antes, "la medición histórica no depende del plazo elegido");
-    const publicado = readFileSync(join(RAIZ, "../investigacion/RESULTADOS.md"), "utf8"), vistos = (await textoDe(p, "#historico")).match(PORCENTAJE)!;
-    assert.ok(vistos.length >= 6);
-    assert.deepEqual(vistos.filter((t) => !publicado.includes(sinSigno(t))), []);
-    assert.equal(await p.locator("#fiabilidad [role=img]:not([aria-label]), #historico [role=img]:not([aria-label])").count(), 0, "cada gráfico tiene texto alternativo");
+  async "copia vieja: pide solo la empresa elegida, una vez, y la guarda un día"() {
+    const { c, p, pedidos, errores } = await abrir({ horas: 24 * 20 }), a912 = () => pedidos.filter((u) => u.includes("data912")).map((u) => u.split("/").at(-1));
+    const nueva = f.dia(sumarDias(HASTA, 3));
+    await p.getByText(`Precios de Galicia al ${nueva}`).waitFor();
+    assert.deepEqual(a912(), ["GGAL"]);
+    // Pasar rápido por varias pide solo la última
+    await p.locator("#empresa").evaluate((e: HTMLSelectElement) => { for (const t of ["ALUA", "BBAR", "YPFD"]) { e.value = t; e.dispatchEvent(new Event("change")); } });
+    await p.getByText(`Precios de YPF al ${nueva}`).waitFor();
+    await p.selectOption("#empresa", "GGAL");
+    await p.getByText(`Precios de Galicia al ${nueva}`).waitFor();
+    assert.deepEqual(a912(), ["GGAL", "YPFD"]);
+    await p.reload();
+    await p.getByText(`Precios de Galicia al ${nueva}`).waitFor();
+    assert.deepEqual([a912(), errores], [["GGAL", "YPFD"], []]);
     await c.close();
   },
-  async "en el teléfono se despliegan las empresas y las noticias"() {
-    const { c, p } = await abrir({ viewport: { width: 390, height: 844 }, notas: 9 });
-    await p.getByRole("button", { name: "Ver las 8 empresas" }).click();
-    assert.equal(await p.locator("#predicciones .pizarra tbody tr:visible").count(), 8);
-    assert.equal(await p.locator("#noticias .titulares li").count(), 4);
-    await p.getByRole("button", { name: "Ver 5 más" }).click();
-    assert.equal(await p.locator("#noticias .titulares li").count(), 9);
-    await p.getByRole("button", { name: "Ver menos" }).click();
-    assert.equal(await p.locator("#noticias .titulares li").count(), 4);
-    await sinDesborde(p);
+  async "data912 caído, roto o con un salto raro: queda la copia, con su fecha y el motivo"() {
+    await Promise.all((["caido", "roto", "salto"] as const).map(async (data912) => {
+      const { c, p, pedidos } = await abrir({ data912, horas: 30 }), estado = p.locator("#riesgo .estado");
+      await estado.getByText("No pudimos traer los más nuevos").waitFor();
+      assert.match(n(await estado.innerText()), new RegExp(`Precios de Galicia al ${f.dia(HASTA)}.*${{ caido: "no contestó", roto: "contestó algo que no se entiende", salto: "un salto de precio sin explicación" }[data912]}`));
+      assert.ok((await texto(p, "h1")).includes(esperado("GGAL", 100_000, 21, "2017-01-01").rango[0]!));
+      if (data912 === "caido") await captura(p, "computadora-data912-caido", false);
+      await p.getByRole("button", { name: "Probar de nuevo" }).first().click();
+      await p.waitForTimeout(300);
+      assert.equal(pedidos.filter((u) => u.includes("data912")).length, 2, "solo insiste si se lo piden");
+      await c.close();
+    }));
+  },
+  async "data912 lento: la página se usa igual y a los 12 segundos lo dice"() {
+    const { c, p } = await abrir({ data912: "lento", horas: 30 });
+    assert.match(await texto(p, "#riesgo .estado"), /Buscando si hay más nuevos/);
+    await p.fill("#monto", "200000");
+    assert.match(await texto(p, "#riesgo .respuesta"), /\$ 200\.000/);
+    await p.getByText("tardó demasiado").waitFor({ timeout: 15_000 });
     await c.close();
   },
-  async "sin internet, la demo funciona y lo explica"() {
-    const { c, p } = await abrir({ sinRed: true });
-    assert.equal(await p.locator("#predicciones .pizarra tbody tr").count(), 8);
-    assert.match(await p.innerText("#noticias"), /no se pudieron leer/);
+  async "sin internet: precios de la copia, y lo demás se explica"() {
+    const { c, p } = await abrir({ sinRed: true, horas: 24 * 30 });
+    await p.getByText("No pudimos traer los más nuevos").waitFor();
+    assert.match(await texto(p, "#noticias"), /no se pudieron leer/);
     await p.waitForSelector("#economia .banda");
-    await p.locator("#noticias").getByRole("button", { name: "Probar de nuevo" }).click();
-    await p.waitForSelector("#noticias .banda");
-    await p.getByRole("button", { name: "Entrenar el modelo" }).click();
-    await p.getByText("Falló la descarga").waitFor();
-    assert.equal(await p.locator("#predicciones .pizarra tbody tr").count(), 8);
+    assert.ok(await p.isVisible("#caida .lienzo svg"));
     await c.close();
+  },
+  async "empresa con historia corta o recién llegada, y copia ilegible"() {
+    const cortar = (n: number) => (x: any) => { x.precios = { ...x.precios, SUPV: x.precios.SUPV.map((v: number | null, i: number) => (i < FECHAS.length - n ? null : i === FECHAS.length - n ? Math.round(Math.log(series.SUPV!.cierres.at(-n)!) * 2000) : v)) }; };
+    const a = await abrir({ cambiar: cortar(20) });
+    await a.p.selectOption("#empresa", "SUPV");
+    assert.match(await texto(a.p, "h1"), /muy poca historia/);
+    assert.match(await texto(a.p, "#t-esperar"), /lleva muy poco tiempo/);
+    assert.deepEqual(a.errores, []);
+    await a.p.selectOption("#empresa", "YPFD");
+    assert.match(await texto(a.p, "h1"), /lo más común/);
+    await a.c.close();
+    const b = await abrir({ cambiar: (x) => { x.version = 9; } });
+    assert.match(await texto(b.p, "#principal"), /No pudimos abrir los precios.*Probar de nuevo/);
+    await b.c.close();
+  },
+  async "direcciones viejas: #cuenta lleva al inicio sin romperse"() {
+    for (const hash of ["#cuenta", "#demo", "#fiabilidad"]) {
+      const { c, p, errores } = await abrir({ hash });
+      assert.equal(await p.evaluate(() => scrollY), 0);
+      if (hash !== "#fiabilidad") assert.equal(await p.evaluate(() => location.hash), "");
+      assert.ok(await p.isVisible("h1"));
+      assert.deepEqual(errores, []);
+      await c.close();
+    }
   },
   async "las noticias son texto, con enlaces seguros, y se piden una sola vez por hora"() {
     const { c, p, pedidos } = await abrir();
     assert.equal(await p.evaluate(() => (window as { pwned?: number }).pwned), undefined);
-    assert.equal(await p.locator("#noticias img, #noticias script").count(), 0);
-    assert.deepEqual(await p.locator("#noticias a").evaluateAll((a) => a.map((x) => x.getAttribute("href"))), ["https://example.com/nota-de-prueba", "https://example.com/otra"]);
+    assert.equal(await p.locator("#noticias img, #noticias script, #noticias a[href^=javascript]").count(), 0);
     assert.match(await p.textContent("#noticias") ?? "", /YPF sube & baja[\s\S]*Menciona a YPFD/);
+    assert.equal(await p.locator("#noticias .titulares li").count(), 4);
+    await p.getByRole("button", { name: /Ver \d+ más/ }).click();
+    assert.ok(await p.locator("#noticias .titulares li").count() > 4);
     await p.reload();
     await p.waitForSelector("#noticias .titulares");
-    assert.deepEqual(pedidos.filter((u) => u.includes("rss2json")).length, 2);
-    assert.deepEqual(Object.keys(await p.evaluate(() => ({ ...localStorage }))), ["noticias"]);
-    await c.close();
-  },
-  async "un paquete alterado se rechaza"() {
-    const { c, p } = await abrir({ corrupto: true });
-    await p.getByRole("button", { name: "Entrenar el modelo" }).click();
-    await p.getByText("no coincidió con el esperado").waitFor({ timeout: 60_000 });
-    await c.close();
-  },
-  async "se puede cancelar y volver a empezar"() {
-    const { c, p } = await abrir();
-    await p.getByRole("button", { name: "Entrenar el modelo" }).click();
-    await p.getByRole("button", { name: "Cancelar" }).click();
-    await p.getByText("Entrenamiento cancelado").waitFor();
-    assert.ok(await p.getByRole("button", { name: "Entrenar el modelo" }).isEnabled());
-    await c.close();
-  },
-  async "entrena de verdad en el navegador y coincide con la terminal"() {
-    const { c, p, errores, pedidos } = await abrir({ viewport: { width: 390, height: 844 } });
-    const inicio = Date.now();
-    await p.getByRole("button", { name: "Entrenar el modelo" }).click();
-    await p.getByText(/configuración \d de 5/).waitFor({ timeout: 90_000 });
-    await captura(p, "telefono-entrenando", false);
-    await p.getByText("Entrenado recién en tu navegador").waitFor({ timeout: 120_000 });
-    console.log(`  ${((Date.now() - inicio) / 1000).toFixed(1)} s con la descarga incluida; ${await p.innerText("#entrenar [role=status]")}`);
-    assert.deepEqual(errores, []);
-    const ajenos = new Set(pedidos.map((u) => new URL(u).origin));
-    assert.deepEqual([...ajenos].sort(), ["http://127.0.0.1:4181", "https://api.bcra.gob.ar", "https://api.rss2json.com", "https://cdn.jsdelivr.net"]);
-    const visto = Number(/2 semanas: antes ([\d,]+)/.exec((await p.getAttribute("#correccion .pendiente", "aria-label"))!)![1]!.replace(",", "."));
-    assert.ok(Math.abs(visto - ejemplo.metodo_viejo["2w"].aciertos_pct) <= 2, `aciertos ${visto}`);
-    await sinDesborde(p);
+    assert.equal(pedidos.filter((u) => u.includes("rss2json")).length, 2);
     await c.close();
   },
 };
+assert.deepEqual(distancias(FECHAS), cruda.dias);
 
 let fallas = 0;
-await Promise.all(Object.entries(pruebas).map(async ([nombre, f]) => {
-  try { await f(); console.log(`ok    ${nombre}`); } catch (e) { fallas++; console.error(`FALLA ${nombre}\n${e instanceof Error ? e.stack : e}`); }
+await Promise.all(Object.entries(pruebas).map(async ([nombre, prueba]) => {
+  try { await prueba(); console.log(`ok    ${nombre}`); } catch (e) { fallas++; console.error(`FALLA ${nombre}\n${e instanceof Error ? e.stack : e}`); }
 }));
 await navegador.close();
 await servidor.close();

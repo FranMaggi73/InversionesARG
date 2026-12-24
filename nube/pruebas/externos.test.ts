@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
 
 // Vite importa JSON sin atributos; Node los pide.
 registerHooks({ load: (url, ctx, sig) => sig(url, url.endsWith(".json") ? { ...ctx, importAttributes: { type: "json" } } : ctx) });
-import { FIREBASE } from "../src/config-firebase.ts";
 const n = await import("../src/noticias.ts"), b = await import("../src/bcra.ts");
 const leer = (ruta: string) => readFileSync(new URL(ruta, import.meta.url), "utf8");
 
@@ -13,7 +12,7 @@ test("por el servicio externo solo pasan las direcciones de la lista", () => {
   assert.deepEqual(Object.keys(n.FEEDS).map((k) => n.direccion(k as never)), [
     "https://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Fwww.ambito.com%2Frss%2Fpages%2Ffinanzas.xml",
     "https://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Fwww.lanacion.com.ar%2Farc%2Foutboundfeeds%2Frss%2Fcategory%2Feconomia%2F%3FoutputType%3Dxml"]);
-  for (const x of ["https://api.invertironline.com/x", "https://www.ambito.com/rss/pages/finanzas.xml", "toString", "__proto__", ""]) assert.throws(() => n.direccion(x as never), /no permitida/);
+  for (const x of ["https://data912.com/historical/stocks/GGAL", "https://www.ambito.com/rss/pages/finanzas.xml", "toString", "__proto__", ""]) assert.throws(() => n.direccion(x as never), /no permitida/);
   assert.throws(() => { (n.FEEDS as Record<string, string>).otra = "https://x"; });
   assert.equal(leer("../src/noticias.ts").split("rss2json.com/v1").length, 2, "debe haber un solo uso");
 });
@@ -33,8 +32,8 @@ test("noticias: saltea lo mal formado y limita la cantidad", () => {
 
 test("BCRA: descarta un número que cambió de significado", () => {
   const fila = (idVariable: number, descripcion: string, v: unknown = 5) => ({ idVariable, descripcion, ultValorInformado: v, ultFechaInformada: "2026-01-14" });
-  const r = b.interpretar({ results: [fila(1, "Reservas internacionales", 40000), fila(7, "Otra serie"), fila(30, "Coeficiente de estabilización de referencia", "x")] });
-  assert.deepEqual(r, [{ nombre: "Reservas", texto: "USD 40.000 millones", fecha: "2026-01-14" }]);
+  const r = b.interpretar({ results: [fila(4, "Tipo de cambio minorista", 1500), fila(27, "Otra serie"), fila(28, "Inflación interanual", "x")] });
+  assert.deepEqual(r, [{ nombre: "Dólar oficial (minorista)", texto: "$\u00a01.500,00", fecha: "2026-01-14" }]);
   assert.throws(() => b.interpretar({}));
 });
 
@@ -46,25 +45,25 @@ test("BCRA: mismos números de serie que el programa", () => {
   }
 });
 
+test("solo deja enlaces http y https", () => {
+  for (const u of ["javascript:alert(1)", " JaVaScRiPt:alert(1)", "data:text/html,x", "/relativo", "//x.com", ""]) assert.equal(n.enlaceSeguro(u), null, u);
+  assert.equal(n.enlaceSeguro("https://example.com/a"), "https://example.com/a");
+});
+
 test("la política de seguridad solo permite lo necesario", () => {
-  const { hosting } = JSON.parse(leer("../firebase.json")), motor = JSON.parse(leer("../motor.json"));
-  const csp: string = hosting.headers[0].headers.find((x: { key: string }) => x.key === "Content-Security-Policy").value;
-  // Rutas completas, no solo dominios: la página no puede llamar a otra parte de IOL ni por error.
-  const directivas = Object.fromEntries(csp.split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1)]));
-  assert.deepEqual(directivas, {
-    "default-src": ["'none'"], "worker-src": ["'self'"], "style-src": ["'self'"], "font-src": ["'self'"], "img-src": ["'self'", "data:"],
-    "script-src": ["'self'", "'wasm-unsafe-eval'", "https://apis.google.com/js/api.js", "https://apis.google.com/_/scs/"],
-    "connect-src": ["'self'", motor.cdn, "https://api.bcra.gob.ar", "https://api.rss2json.com/v1/api.json",
-      "https://api.invertironline.com/api/v2/Cotizaciones/acciones/merval/argentina", "https://api.invertironline.com/api/v2/bCBA/Titulos/",
-      "https://identitytoolkit.googleapis.com/v1/", "https://securetoken.googleapis.com/v1/token", `https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/`],
-    "frame-src": [`https://${FIREBASE.authDomain}/__/auth/iframe`],
+  const { hosting, emulators } = JSON.parse(leer("../firebase.json")), cabecera = (k: string): string => hosting.headers[0].headers.find((x: { key: string }) => x.key === k).value, csp = cabecera("Content-Security-Policy");
+  assert.deepEqual(Object.fromEntries(csp.split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1)])), {
+    "default-src": ["'none'"], "script-src": ["'self'"], "style-src": ["'self'"], "font-src": ["'self'"], "img-src": ["'self'", "data:"],
+    "connect-src": ["'self'", "https://data912.com/historical/stocks/", "https://api.bcra.gob.ar/estadisticas/v4.0/", "https://api.rss2json.com/v1/api.json"],
     "base-uri": ["'none'"], "form-action": ["'none'"], "frame-ancestors": ["'none'"],
   });
-  assert.equal(hosting.headers[0].headers.find((x: { key: string }) => x.key === "Cross-Origin-Opener-Policy").value, "same-origin-allow-popups");
-  assert.doesNotMatch(csp, /unsafe-inline|'unsafe-eval'|\*/);
+  assert.equal(cabecera("Cross-Origin-Opener-Policy"), "same-origin");
+  assert.equal(emulators, undefined);
   for (const v of Object.values<string>(JSON.parse(leer("../package.json")).devDependencies)) assert.match(v, /^\d+\.\d+\.\d+$/);
 });
 
-test("la demo no escribe HTML ni pide cuentas o tokens", () => {
-  for (const a of ["dom", "vista", "antes", "entrenar", "bcra", "noticias", "main", "red", "trabajador", "corrida"]) assert.doesNotMatch(leer(`../src/${a}.ts`), /innerHTML|insertAdjacentHTML|document\.write|invertironline|password/i, a);
+test("no quedan cuentas, tokens ni predictor en la página, y la base niega todo", () => {
+  for (const a of readdirSync(new URL("../src/", import.meta.url)).filter((x) => x.endsWith(".ts"))) assert.doesNotMatch(leer(`../src/${a}`), /innerHTML|insertAdjacentHTML|document\.write|invertironline|password|pyodide|googleapis|firestore/i, a);
+  assert.deepEqual(Object.keys(JSON.parse(leer("../package.json")).devDependencies), ["@types/node", "playwright-core", "typescript", "vite"]);
+  assert.deepEqual(leer("../firestore.rules").match(/allow .+;/g), ["allow read, write: if false;"]);
 });

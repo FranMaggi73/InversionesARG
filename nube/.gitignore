@@ -1,6 +1,5 @@
 node_modules/
 dist/
-public/motor/
 .firebase/
 .firebaserc
 *.log
@@ -9,8 +8,5 @@ public/motor/
 !package-lock.json
 !tsconfig.json
 !firebase.json
-!motor.json
-!src/ejemplo/resultado.json
-!firestore.indexes.json
 # Precios de data912: se bajan al compilar
 src/copia/

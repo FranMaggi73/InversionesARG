@@ -23,9 +23,8 @@ export function ubicar(e: HTMLElement, propiedades: Record<string, string>): HTM
 }
 
 const TRAZOS = {
-  abrir: "M6 9l6 6 6-6", copiar: "M9 9h10v11H9zM5 15V4h10", ir: "M5 12h14M13 6l6 6-6 6", ok: "M5 12.5l4.500 4.500L19 7.500", no: "M6 6l12 12M18 6L6 18", duda: "M6 12h12",
+  abrir: "M6 9l6 6 6-6", ok: "M5 12.5l4.500 4.500L19 7.500", no: "M6 6l12 12M18 6L6 18",
   sol: "M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2", luna: "M20 14A8 8 0 1110 4a6.500 6.500 0 0010 10z",
-  candado: "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3", borrar: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
 } as const;
 export const icono = (cual: keyof typeof TRAZOS) => svg("svg", { viewBox: "0 0 24 24", class: "icono", "aria-hidden": "true" }, svg("path", { d: TRAZOS[cual] }));
 
@@ -35,9 +34,8 @@ export function boton(texto: string | Node, alTocar: () => void, clase = ""): HT
   return b;
 }
 
-/** Botones de opción en fila. Con una sola opción no hay nada que elegir y queda el texto. */
+/** Botones de opción en fila. */
 export function selector(nombre: string, rotulo: string, opciones: [valor: string, texto: string][], actual: string, elegir: (v: string) => void): HTMLElement {
-  if (opciones.length === 1) return h("p", { class: "unica" }, `${rotulo}: ${opciones[0]![1]}`);
   return h("fieldset", { class: "selector" }, h("legend", { class: "oculto" }, rotulo), ...opciones.map(([valor, texto]) => {
     const radio = h("input", { type: "radio", name: nombre, value: valor, ...(valor === actual && { checked: "" }) });
     radio.addEventListener("change", () => elegir(valor));
@@ -56,20 +54,11 @@ export function tabla(titulo: string, columnas: string[], filas: string[][]): HT
 export const banda = (tipo: "info" | "mal", ...hijos: Hijo[]) => h("div", { class: `banda ${tipo}` }, ...hijos);
 export const esperando = (que: string, filas = 3) => h("div", { role: "status", "aria-label": que }, ...Array.from({ length: filas }, () => h("div", { class: "hueco" })));
 
-/** Guarda un texto como archivo en el equipo, sin pasar por la red. */
-export function descargar(nombre: string, texto: string) {
-  const url = URL.createObjectURL(new Blob([texto], { type: "application/json" })), a = h("a", { href: url, download: nombre });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
-/** Botón que copia un texto y lo confirma al lado, también para lectores de pantalla. */
-export function copiar(texto: string, rotulo: string): HTMLElement[] {
-  const dicho = h("span", { role: "status" }), b = boton(icono("copiar"), () => {
-    navigator.clipboard.writeText(texto).then(() => dicho.replaceChildren("Copiado."), () => dicho.replaceChildren("No se pudo copiar: seleccionalo a mano."));
-  }, "secundario");
-  b.append(rotulo);
-  return [b, dicho];
+/** Redibuja al cambiar el ancho del contenedor, para que el texto de un gráfico no se achique. */
+export function alMedir(caja: HTMLElement, pintar: (ancho: number) => void) {
+  let ancho = 0;
+  new ResizeObserver(([e]) => {
+    const w = Math.round(e!.contentRect.width);
+    if (w && w !== ancho) pintar(ancho = w);
+  }).observe(caja);
 }

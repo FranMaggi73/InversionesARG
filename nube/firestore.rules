@@ -1,36 +1,9 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function esSuyo(uid) {
-      return request.auth != null && request.auth.uid == uid;
+    // La página ya no usa la base: nadie lee ni escribe. Lo guardado sigue ahí y se ve solo desde la consola.
+    match /{documento=**} {
+      allow read, write: if false;
     }
-    // La lista de autorizados se edita solo desde la consola de Firebase.
-    function autorizado() {
-      return exists(/databases/$(database)/documents/autorizados/$(request.auth.uid));
-    }
-    function valido(d) {
-      return d.keys().hasOnly(['version', 'generado_en', 'datos_hasta', 'contenido', 'guardado_en'])
-        && d.keys().hasAll(['version', 'generado_en', 'datos_hasta', 'contenido', 'guardado_en'])
-        && d.version is int && d.version == 2
-        && d.generado_en is timestamp && d.generado_en <= request.time + duration.value(1, 'd')
-        && d.datos_hasta is string && d.datos_hasta.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-        && d.contenido is string && d.contenido.size() >= 2 && d.contenido.size() <= 300000
-        && d.guardado_en == request.time;
-    }
-
-    // Cada persona puede ver si está autorizada. Nadie puede escribir acá.
-    match /autorizados/{uid} {
-      allow get: if esSuyo(uid);
-    }
-
-    match /usuarios/{uid}/informes/{id} {
-      allow get, delete: if esSuyo(uid) && autorizado();
-      allow list: if esSuyo(uid) && autorizado() && request.query.limit <= 20;
-      // Un informe guardado no se modifica: no hay regla de actualización.
-      allow create: if esSuyo(uid) && autorizado() && valido(request.resource.data)
-        && id == string(request.resource.data.generado_en.toMillis());
-    }
-
-    // Todo lo demás queda cerrado: sin una regla que lo permita, Firestore lo niega.
   }
 }

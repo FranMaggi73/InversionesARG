@@ -75,7 +75,7 @@ export function esperar(precio: Serie, cer: Serie, dolar: Serie, desde: string, 
     return x && y ? y / x : null;
   };
   const inflacion = veces(cer);
-  return inflacion && { desde: compra, hasta: venta, accion: precio.cierres[b]! / precio.cierres[a]!, inflacion, dolar: veces(dolar) };
+  return inflacion === null ? null : { desde: compra, hasta: venta, accion: precio.cierres[b]! / precio.cierres[a]!, inflacion, dolar: veces(dolar) };
 }
 /** Primera rueda de cada mes de la historia, sin el último año: comprar hace dos meses no es esperar. */
 export function comienzos(fechas: string[], hasta: string): string[] {

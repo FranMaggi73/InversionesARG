@@ -1,24 +1,19 @@
 {
   "name": "inversiones-arg-nube",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=24.12.0"
   },
   "scripts": {
-    "preparar": "node scripts/preparar.mjs",
-    "fijar-motor": "node scripts/fijar-motor.mjs",
-    "dev": "npm run preparar && vite",
-    "build": "npm run preparar && tsc --noEmit && vite build",
+    "copia": "node scripts/copia.ts",
+    "dev": "npm run copia && vite",
+    "build": "npm run copia && tsc --noEmit && vite build",
     "ver": "vite preview --open",
     "demo": "npm run build && npm run ver",
-    "test": "node --test pruebas/unidad.test.ts pruebas/externos.test.ts pruebas/privado.test.ts pruebas/comando.test.ts",
-    "test:paridad": "node pruebas/paridad.mjs",
-    "test:navegador": "node pruebas/navegador.ts",
-    "test:comando": "node --test pruebas/comando.test.ts",
-    "test:reglas": "node scripts/con-emuladores.mjs firestore pruebas/reglas.ts",
-    "test:cuenta": "node scripts/con-emuladores.mjs auth,firestore pruebas/navegador-cuenta.ts"
+    "test": "npm run copia && node --test pruebas/cuentas.test.ts pruebas/datos.test.ts pruebas/externos.test.ts pruebas/paridad.test.ts pruebas/publicado.test.ts",
+    "test:navegador": "node pruebas/navegador.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.12",

@@ -1,6 +1,5 @@
 /** De dónde sale cada precio: la copia que viene con la página y, si ya pasó un día, data912 para la empresa elegida. */
 import { BCRA, CER, DOLAR } from "./bcra.ts";
-import URL_COPIA from "./copia/datos.json?url";
 import { decodificar, fechasDe, type Codigo } from "./codigo.ts";
 import { lugar, sumarDias } from "./cuentas.ts";
 import { aSerie, direccion, interpretar, MAXIMO, revisar } from "./data912.ts";
@@ -21,7 +20,7 @@ export function leerCopia(v: any): Copia {
   };
   return { bajada: Date.parse(v.bajada), hasta: fechas.at(-1)!, cer: serie(v.cer), dolar: serie(v.dolar), series: Object.fromEntries(Object.entries<any>(v.precios).map(([t, x]) => [t, serie(x)])) };
 }
-export const bajarCopia = async () => leerCopia(await bajarJson(new URL(URL_COPIA, document.baseURI).href, 3_000_000));
+export const bajarCopia = async (url: string) => leerCopia(await bajarJson(url, 3_000_000));
 
 /** Agrega al final lo que `nueva` trae después de la copia, llevado a la misma escala. */
 export function sumarCola(base: Serie, nueva: Serie): Serie {
