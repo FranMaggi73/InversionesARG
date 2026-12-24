@@ -3,7 +3,7 @@
  * cabeceras de seguridad que Firebase Hosting. Uso: npm run build && npm run test:navegador
  * Los precios son los inventados de copia-fija.ts, y el reloj queda unos días después: no depende de la fecha ni de data912.
  * COPIA=src/copia/datos.json usa los reales, para probar una copia recién armada o sacar capturas para mostrar.
- * CAPTURAS=carpeta guarda capturas. La red externa está simulada: nunca se molesta a data912.
+ * SOLO="parte del nombre" corre solo esas pruebas. CAPTURAS=carpeta guarda capturas. La red externa está simulada: nunca se molesta a data912.
  */
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -418,6 +418,44 @@ const pruebas: Record<string, () => Promise<void>> = {
     assert.deepEqual(errores, []);
     await c.close();
   },
+  async "el menú: Acciones por defecto, enlaces a secciones, atrás y teclado, y cada apartado se baja recién al abrirlo"() {
+    for (const [width, height] of [[1280, 900], [390, 844], [320, 640]] as const) {
+      const { c, p, pedidos } = await abrir({ viewport: { width, height }, hash: "#adivinar" }), actual = () => p.evaluate(() => document.querySelector("#menu [aria-current]")?.textContent ?? "Acciones");
+      await p.waitForFunction(() => scrollY > 1000);
+      assert.equal(await actual(), "Acciones");
+      const enlaces = await p.locator("#menu a").evaluateAll((l) => l.map((x) => [x.getAttribute("href")!.slice(1), x.textContent!] as const));
+      assert.equal(enlaces[0]![0], "acciones");
+      assert.equal(await p.isVisible("#menu"), enlaces.length > 1, "con un solo apartado no hay menú");
+      await sinDesborde(p);
+      if (enlaces.length > 1) {
+        assert.ok(await p.locator("#menu a").evaluateAll((l) => l.every((x) => { const r = x.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.height >= 44 && r.top >= 0; })), "el menú entra entero a " + width);
+        await p.selectOption("#empresa", "YPFD");
+        for (const [id, nombre] of enlaces.slice(1)) {
+          const antes = pedidos.length;
+          await p.focus(`#menu a[href="#${id}"]`);
+          await p.keyboard.press("Enter");
+          await p.waitForFunction((x) => document.title.startsWith(x), nombre);
+          await p.waitForFunction(() => document.activeElement?.id === "contenido" && scrollY === 0);
+          assert.ok(pedidos.slice(antes).some((u) => u.endsWith(".js")), `${nombre} se baja recién ahora`);
+          assert.deepEqual([await actual(), await p.locator("#riesgo").count()], [nombre, 0]);
+          assert.ok(await p.isVisible("#noticias"));
+          await sinDesborde(p);
+          await captura(p, `menu-${id}-${width}`, false);
+        }
+        await p.goBack();
+        for (let i = 2; i < enlaces.length; i++) await p.goBack();
+        await p.waitForSelector("#riesgo h1");
+        assert.equal(await p.inputValue("#empresa"), "YPFD", "al volver está como se lo dejó");
+        await p.goto(`${URL_BASE}#${enlaces.at(-1)![0]}`);
+        await p.waitForFunction(() => !document.querySelector("#riesgo"));
+      }
+      await p.evaluate(() => { location.hash = "#esperar"; });
+      await p.waitForFunction(() => Math.abs(document.querySelector("#esperar")?.getBoundingClientRect().top ?? 1e4) < 200);
+      await p.click(".marca");
+      await p.waitForFunction(() => scrollY === 0 && !location.hash);
+      await c.close();
+    }
+  },
   async "direcciones viejas: #cuenta lleva al inicio sin romperse"() {
     for (const hash of ["#cuenta", "#demo", "#fiabilidad"]) {
       const { c, p, errores } = await abrir({ hash });
@@ -445,10 +483,11 @@ const pruebas: Record<string, () => Promise<void>> = {
 assert.deepEqual(distancias(FECHAS), cruda.dias);
 
 let fallas = 0;
-await Promise.all(Object.entries(pruebas).map(async ([nombre, prueba]) => {
+const elegidas = Object.entries(pruebas).filter(([nombre]) => nombre.includes(process.env.SOLO ?? ""));
+await Promise.all(elegidas.map(async ([nombre, prueba]) => {
   try { await prueba(); console.log(`ok    ${nombre}`); } catch (e) { fallas++; console.error(`FALLA ${nombre}\n${e instanceof Error ? e.stack : e}`); }
 }));
 await navegador.close();
 await servidor.close();
-console.log(`${Object.keys(pruebas).length - fallas} de ${Object.keys(pruebas).length} pruebas bien`);
+console.log(`${elegidas.length - fallas} de ${elegidas.length} pruebas bien`);
 process.exit(fallas ? 1 : 0);
