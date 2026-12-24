@@ -31,7 +31,7 @@ let abierto: Instrumento | undefined;
 
 async function mostrar(x: Instrumento) {
   abierto = x;
-  document.title = x.id === "acciones" ? TITULO : `${x.nombre}: InversionesARG`;
+  document.title = !location.hash ? TITULO : `${x.nombre}: InversionesARG`;
   for (const a of menu.querySelectorAll("a")) {
     if (a.hash === `#${x.id}`) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");

@@ -1,6 +1,6 @@
 # Página web
 
-Muestra en plata cuánto riesgo tiene una acción argentina y cómo le fue a quien compró y esperó. Es una página estática en TypeScript, sin framework, servidor ni cuentas. No predice: explica por qué.
+Muestra en plata qué puede pasar con una acción, una letra o un bono argentino, para quien nunca invirtió. Es una página estática en TypeScript, sin framework, servidor ni cuentas. No predice: explica por qué.
 
 ## Verla en tu computadora
 
@@ -12,7 +12,7 @@ npm ci
 npm run demo
 ```
 
-Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con pausas: tarda cerca de un minuto.
+Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con pausas: tarda cerca de un minuto y medio.
 
 ## Los apartados
 
@@ -22,7 +22,11 @@ Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con 
 | `src/rutas.ts` | Qué abre cada dirección: `#letras` y `#letras-riesgo` abren Letras; lo demás (`#esperar`, `#adivinar`) son secciones de Acciones, como siempre |
 | `src/acciones/` | Lo que antes era toda la página. Se abre por defecto |
 
-Las noticias y la economía están abajo de todos. Lo que sigue es sobre Acciones.
+| `src/letras/`, `src/bonos/` | Ver [Letras](#letras) y [Bonos](#bonos) |
+| `src/listas.ts` | Las listas de data912 que usa más de un apartado (`arg_bonds`): un solo pedido por hora, aunque se abran los dos |
+| `scripts/copias.ts` | Arma las copias de todos, una por vez. Si falla una, avisa y siguen las demás; si esa no tenía copia anterior, el apartado no aparece en el menú |
+
+Las noticias y la economía están abajo de todos. Al abrir Acciones no se baja nada de los otros. Lo que sigue es sobre Acciones, hasta [Letras](#letras).
 
 ## Qué responde
 
@@ -164,6 +168,20 @@ Está en `src/letras/`: «si pongo $ 100.000 en esta letra, ¿cuánto cobro y qu
 
 `npm run test:letras` la prueba suelta en el navegador, con la red simulada. Para verla: `npm run dev` y `/pruebas/letras.html`, que no se publica.
 
+## Bonos
+
+El apartado está en `src/bonos/`: qué paga cada bono en dólares del Estado, cuándo, y cuánto se podía perder en el medio. Son diez: AL29, AL30, AL35, AE38 y AL41, con ley argentina, y GD29, GD30, GD35, GD38 y GD41, con ley de Nueva York.
+
+- **Condiciones** (`condiciones.ts`). Las de ley argentina, del [anexo IV del Decreto 676/2020](https://www.argentina.gob.ar/normativa/341150_dec676-4_pdf/archivo). Las de ley de Nueva York, del [prospecto](https://www.argentina.gob.ar/normativa/341150_dec676-1_pdf/archivo), páginas S-64 a S-69. El anexo III de la Ley 27.556 trae otras fechas, de marzo y septiembre: es la versión anterior. Los pagos de enero de 2026 dan lo mismo que [publicó iProfesional](https://www.iprofesional.com/finanzas/445465-cuanto-pagaran-de-renta-y-amortizacion-los-bonos-argentinos-el-proximo-9-de-enero).
+- **Precios.** Son cada 100 dólares de capital original, aunque el bono ya haya devuelto una parte, e incluyen los intereses corridos. El ticker solo está en pesos, con D en dólares y con C en dólares en el exterior, que no se usa.
+- **Dólar.** El del AL30: su precio en pesos sobre su precio en dólares. Es el bono más negociado de los diez.
+- **Peor caída.** El peor par de días para comprar y vender, en dólares y sumando los pagos cobrados en el medio. La historia de data912 empieza en septiembre de 2021 y estos bonos, en septiembre de 2020.
+- **Copia.** `scripts/bonos.ts` hace 21 pedidos, con pausas de más de un segundo entre los de data912, si la copia tiene más de 12 horas. La página pide una sola vez `data912.com/live/arg_bonds` si la copia tiene más de un día, y lo guarda una hora.
+- **Días de pago.** La lista no trae fecha. Entre el 5 y el 13 de enero y de julio no se sabe si un precio ya descontó el pago: se usa la copia, y la página lo explica. Conviene volver a publicar después del 13 de enero y del 13 de julio.
+- **No se muestra** el rendimiento anual (TIR), porque parece una ganancia segura.
+
+Pruebas: `pruebas/bonos.test.ts` y, en el navegador, `npm run test:bonos`.
+
 ## Vista previa del enlace
 
 Las etiquetas están en `index.html` y la imagen es `public/compartir.png`. No llevan cifras, para que no envejezcan. Si cambia el diseño, se vuelve a dibujar con `node scripts/imagen.ts`.
@@ -192,7 +210,7 @@ Las tipografías se sirven desde el mismo sitio: Saira y Asap, de Omnibus-Type, 
 
 ```
 npm test                                # balances, cuentas, datos, paridad con Python, cifras publicadas y textos
-npm run build && npm run test:navegador # Edge real; CANAL=chrome para Chrome, CAPTURAS=carpeta para guardar imágenes
+npm run build && npm run test:navegador # Acciones y el menú, en Edge real; CANAL=chrome para Chrome, CAPTURAS=carpeta para guardar imágenes
 ```
 
 - Los casos de `../tests/casos_splits.json` y `../tests/casos_rango.json` los corren las dos implementaciones: `pruebas/paridad.test.ts` y `../tests/test_pagina.py`.

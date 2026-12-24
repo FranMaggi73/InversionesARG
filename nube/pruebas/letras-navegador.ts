@@ -7,7 +7,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type BrowserContextOptions, type Page } from "playwright-core";
 import { build, preview } from "vite";
-import { VERSION, type Crudo } from "../src/letras/precios.ts";
+import { COPIA_LETRAS as COPIA, filasLetras as filas } from "./letras-copia.ts";
 
 const RAIZ = join(import.meta.dirname, ".."), SALIDA = join(RAIZ, "node_modules/.letras"), CAPTURAS = process.env.CAPTURAS, URL_BASE = "http://127.0.0.1:4183/", configFile = join(RAIZ, "vite.config.ts");
 if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
@@ -15,16 +15,13 @@ await build({ root: RAIZ, configFile, logLevel: "error", build: { outDir: SALIDA
 const servidor = await preview({ root: RAIZ, configFile, build: { outDir: SALIDA }, preview: { port: 4183, strictPort: true }, logLevel: "error" });
 const navegador = await chromium.launch({ channel: process.env.CANAL ?? "msedge" });
 
-const PRECIOS = { T15E7: 159.18, S29E7: 109.33, S16F7: 102.3, S26F7: 104.08, S16A7: 101.85, T30A7: 144.021, T31Y7: 135.85, T30J7: 137.299, S16L7: 104.1, S31G7: 102.83, X29E7: 108.9, D15E7: 163000, M30A7: 103.39, BAS27: 96.9 };
-const filas = Object.entries(PRECIOS).map(([symbol, c]) => ({ symbol, c, v: symbol === "S16L7" ? 0 : 5 }));
-const COPIA: Crudo = { version: VERSION, bajada: "2026-12-24T20:00:00.000Z", filas, tasa: { fecha: "2026-12-23", valor: 21.37 }, inflacion: { fecha: "2026-11-30", valor: 1.5 } };
 interface Opciones extends BrowserContextOptions { ahora?: string; vivo?: "bien" | "caido" | "roto" | "lento"; copia?: unknown; nuevas?: typeof filas; sinBanco?: boolean }
 async function abrir({ ahora = "2026-12-24T21:00:00Z", vivo = "bien", copia = COPIA, nuevas = filas, sinBanco, ...contexto }: Opciones = {}) {
   const c = await navegador.newContext({ locale: "es-AR", viewport: { width: 1280, height: 900 }, ...contexto }), p = await c.newPage(), errores: string[] = [], pedidos: string[] = [], headers = { "access-control-allow-origin": "*" };
   p.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") errores.push(m.text()); });
   p.on("pageerror", (e) => errores.push(String(e)));
   await p.clock.setFixedTime(new Date(ahora));
-  await c.route(/assets\/datos-.*\.json/, (r) => r.fulfill({ json: copia }));
+  await c.route(/assets\/letras-.*\.json/, (r) => r.fulfill({ json: copia }));
   await c.route((u) => u.origin !== new URL(URL_BASE).origin, (r) => {
     const u = r.request().url();
     pedidos.push(u);

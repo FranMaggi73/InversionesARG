@@ -1,0 +1,37 @@
+/**
+ * Arma las copias de precios de todos los apartados, una después de la otra para no apurar a data912. Si una falla, las demás
+ * siguen. La que falla y no tenía una anterior queda vacía: ese apartado no aparece en el menú hasta que se pueda armar.
+ * Sin la de Acciones no hay página, y ahí sí termina en error. Uso: node scripts/copias.ts [--forzar]
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+const RAIZ = join(import.meta.dirname, "..");
+export interface Apartado { id: string; guion: string; archivo: string }
+export const APARTADOS: readonly Apartado[] = [
+  { id: "acciones", guion: "scripts/copia.ts", archivo: "src/copia/datos.json" },
+  { id: "letras", guion: "scripts/letras.ts", archivo: "src/letras/copia/letras.json" },
+  { id: "bonos", guion: "scripts/bonos.ts", archivo: "src/bonos/precios-bonos.json" },
+];
+/** Una copia vacía tiene versión 0: ningún guion la toma por buena, y la próxima vez se vuelve a intentar. */
+export function vacia(a: Apartado, raiz = RAIZ): boolean {
+  try { return !JSON.parse(readFileSync(join(raiz, a.archivo), "utf8")).version; } catch { return true; }
+}
+/** Corre los guiones que haya. Devuelve los que no terminaron bien. */
+export function armarTodas(apartados: readonly Apartado[], raiz = RAIZ, args: string[] = []): Apartado[] {
+  return apartados.filter((a) => {
+    const bien = spawnSync(process.execPath, [join(raiz, a.guion), ...args], { stdio: "inherit", timeout: 300_000 }).status === 0, ruta = join(raiz, a.archivo);
+    if (!bien && !existsSync(ruta)) {
+      mkdirSync(dirname(ruta), { recursive: true });
+      writeFileSync(ruta, '{"version":0}');
+    }
+    return !bien;
+  });
+}
+
+if (import.meta.main) {
+  const fallaron = armarTodas(APARTADOS, RAIZ, process.argv.slice(2));
+  for (const a of fallaron) console.error(`ATENCIÓN: falló la copia de ${a.id} (${a.guion}). ${a.id === "acciones" || !vacia(a) ? "" : "Ese apartado no va a aparecer en el menú. "}Las demás siguieron.`);
+  if (fallaron.some((a) => a.id === "acciones")) process.exitCode = 1;
+}

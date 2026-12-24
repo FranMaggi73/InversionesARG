@@ -3,7 +3,7 @@ import "./estilo.css";
 import { banda, barra, boton, esperando, h, plegable, tabla } from "../dom.ts";
 import * as f from "../formato.ts";
 import { CONDICIONES, LICITACIONES, REVISADAS, type Condicion } from "./condiciones.ts";
-import URL_COPIA from "./copia/datos.json?url&no-inline";
+import URL_COPIA from "./copia/letras.json?url&no-inline";
 import { cobro, diasEntre, empate, interesMensual, pagoFinal, precioCon, seCompra, unPlazoFijo, venta } from "./cuentas.ts";
 import { bajarCopia, guardados, pedir, vieja, type Datos } from "./precios.ts";
 

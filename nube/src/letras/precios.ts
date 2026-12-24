@@ -6,12 +6,14 @@ import { BCRA, TASA } from "../bcra.ts";
 import { interpretarTasa, motivoDe, UN_DIA } from "../copia.ts";
 import { sumarDias, TASA_VENCE } from "../cuentas.ts";
 import { hoyAca } from "../formato.ts";
+import { bajarLista, BONOS, olvidarLista } from "../listas.ts";
 import { bajarJson } from "../red.ts";
 import { mediana } from "../splits.ts";
 import { CONDICIONES, ES_FIJA } from "./condiciones.ts";
 import { interesMensual, pagoFinal, precioCon, seCompra } from "./cuentas.ts";
 
-export const NOTAS = "https://data912.com/live/arg_notes", BONOS = "https://data912.com/live/arg_bonds";
+export const NOTAS = "https://data912.com/live/arg_notes";
+export { BONOS };
 export const INFLACION = 27, VERSION = 1;
 const CLAVE = "letras", UNA_HORA = 3_600_000;
 /** Un precio a más de 10 % del que darían las otras letras no se usa. */
@@ -88,14 +90,16 @@ export function guardados(): Datos | null {
 
 /** Nunca falla: si algo no sirve, devuelve el motivo y queda la copia. La tasa y la inflación de la copia valen si no llegan otras. */
 export async function pedir(copia: Datos): Promise<Datos | { motivo: string }> {
-  const ahora = Date.now(), hoy = hoyAca(ahora);
+  const hoy = hoyAca();
   const oficial = (id: number, dias: number, leer: (v: unknown) => Dato | null, previo: Dato | null) => bajarJson(direccionBcra(id, hoy, dias), 200_000).then(leer).then((d) => d ?? previo, () => previo);
   try {
-    const [notas, bonos, tasa, inflacion] = await Promise.all([bajarJson(NOTAS, 200_000), bajarJson(BONOS, 400_000), oficial(TASA, 20, leerTasa, copia.tasa), oficial(INFLACION, 100, leerInflacion, copia.ultimaInflacion)]);
-    const crudo: Crudo = { version: VERSION, bajada: new Date(ahora).toISOString(), filas: elegir(notas, bonos), tasa, inflacion }, datos = interpretar(crudo);
+    const [notas, bonos, tasa, inflacion] = await Promise.all([bajarLista(NOTAS), bajarLista(BONOS), oficial(TASA, 20, leerTasa, copia.tasa), oficial(INFLACION, 100, leerInflacion, copia.ultimaInflacion)]);
+    const crudo: Crudo = { version: VERSION, bajada: new Date(Math.min(notas.hora, bonos.hora)).toISOString(), filas: elegir(notas.datos, bonos.datos), tasa, inflacion }, datos = interpretar(crudo);
     try { localStorage.setItem(CLAVE, JSON.stringify(crudo)); } catch { /* sin almacenamiento se vuelve a pedir */ }
     return datos;
   } catch (e) {
+    olvidarLista(NOTAS);
+    olvidarLista(BONOS);
     return { motivo: motivoDe(e) };
   }
 }

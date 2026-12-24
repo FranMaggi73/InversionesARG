@@ -1,5 +1,5 @@
 /**
- * Arma la copia de precios de las letras, al compilar: src/letras/copia/datos.json. Si la última tiene menos de
+ * Arma la copia de precios de las letras, al compilar: src/letras/copia/letras.json. Si la última tiene menos de
  * 12 horas no pide nada. Si algo falla, deja la que había y avisa.
  * Uso: node scripts/letras.ts [--forzar]
  *      node scripts/letras.ts --condiciones   busca en argentina.gob.ar las letras nuevas y muestra lo que habría que cargar
@@ -11,7 +11,7 @@ import { hoyAca } from "../src/formato.ts";
 import { codigoDe, CONDICIONES } from "../src/letras/condiciones.ts";
 import { BONOS, direccionBcra, elegir, INFLACION, interpretar, leerInflacion, leerTasa, NOTAS, VERSION, type Crudo } from "../src/letras/precios.ts";
 
-const CARPETA = join(import.meta.dirname, "../src/letras/copia"), DATOS = join(CARPETA, "datos.json"), PAUSA_MS = 1200, HORAS = 12, SITIO = "https://www.argentina.gob.ar";
+const CARPETA = join(import.meta.dirname, "../src/letras/copia"), DATOS = join(CARPETA, "letras.json"), PAUSA_MS = 1200, HORAS = 12, SITIO = "https://www.argentina.gob.ar";
 const pausa = () => new Promise((r) => setTimeout(r, PAUSA_MS));
 async function bajar(url: string): Promise<Response> {
   const r = await fetch(url, { signal: AbortSignal.timeout(30_000), headers: { "user-agent": "copia de precios para una pagina educativa" } });

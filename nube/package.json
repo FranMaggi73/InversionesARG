@@ -15,7 +15,8 @@
     "demo": "npm run build && npm run ver",
     "test": "npm run copia && node --test \"pruebas/*.test.ts\"",
     "test:navegador": "node pruebas/navegador.ts",
-    "test:letras": "node pruebas/letras-navegador.ts"
+    "test:letras": "node pruebas/letras-navegador.ts",
+    "test:bonos": "node pruebas/bonos-navegador.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
