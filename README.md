@@ -1,76 +1,90 @@
 # InversionesARG
 
-Acciones y bonos argentinos y CEDEARs, explicados en plata y para quien nunca invirtió. En los bonos ves qué prometen pagar y cuándo. En los CEDEARs, cuánto puso la empresa y cuánto el dólar. En las acciones elegís una empresa y un monto, y ves qué puede pasar, cuánto puede doler y cómo le fue a quien compró y esperó, contra la inflación, un plazo fijo y el dólar oficial. Con precios reales.
+[English summary](README.en.md)
 
-**En línea:** <https://inversiones-arg-73.web.app>. También se puede [abrir en tu computadora](nube/README.md).
+Una página que explica, en plata y para quien nunca invirtió, qué riesgo tienen las acciones y los bonos argentinos y los CEDEARs. No predice ni recomienda: muestra lo que pasó, lo bueno y lo malo, con precios reales.
 
-![La página: con $ 100.000 en Galicia, en un mes lo más común es tener entre dos montos, y eso pasó 8 de cada 10 veces](nube/capturas/computadora.png)
+**Abrila acá: <https://inversiones-arg-73.web.app>**
 
-| La peor caída | En el teléfono |
-|---|---|
-| ![La peor caída de Galicia desde 2006 y cuánto tardó en volver](nube/capturas/caida.png) | <img src="nube/capturas/telefono.png" alt="La primera pantalla en un teléfono" width="260"> |
+![Con $ 100.000 en Galicia, en un mes lo más común es tener entre $ 86.400 y $ 121.000: pasó 8 de cada 10 veces](nube/capturas/computadora.png)
 
-## Qué hace hoy
+## La historia
 
-- **Riesgo.** Calcula entre qué montos suele terminar una inversión a 2 semanas y a 1 mes. Medido de 2010 a 2024, el resultado quedó adentro el 80 % de las veces, lo que promete. En 2025 y 2026 bajó a 78 % y 74 %, y falló más para abajo.
-- **Historia.** Muestra la peor caída desde 2006 y cuánto tardó en recuperarse, y compara comprar y esperar con la inflación, un plazo fijo y el dólar oficial, también cuando se perdió.
-- **Reparto.** Compara poner todo en una empresa con repartirlo entre 2 a 4, también cuando repartir no ayudó.
-- **Balances.** Dice en qué años la empresa ganó o perdió plata, de 2017 a 2024, en las 11 que presentan informes en Estados Unidos.
-- **No predice**, y cuenta por qué.
+Empezó como un predictor de precios con XGBoost, y parecía funcionar. Pero se tomaba examen con fechas que ya había estudiado, usaba datos que ese día todavía no se conocían y no contaba las comisiones.
 
-Los precios son de [data912.com](https://data912.com), que no es una fuente oficial; las series económicas, del Banco Central, y los balances, de la SEC. Nada de esto es asesoramiento financiero.
+Lo corregí y lo volví a medir como si se usara cada trimestre, de 2010 a 2024, siempre en fechas que no había visto:
 
-## Qué se probó y no funcionó
-
-El proyecto empezó como un predictor de precios con XGBoost. La primera versión sacaba buenas notas porque se tomaba examen con las mismas fechas que había estudiado. Al revisarla aparecieron ese error y otros: columnas con información posterior, operaciones superpuestas y comisiones sin contar.
-
-Medido bien, con precios reales y en fechas que no había visto, **no le ganó a decir siempre «sube»**:
-
-| Usado cada trimestre, 2010 a 2024 | 2 semanas | 1 mes |
+| | A 2 semanas | A 1 mes |
 |---|---|---|
 | El modelo acertó si subía o bajaba | 50,0 % | 54,2 % |
 | Decir siempre «sube» acertaba | 56,0 % | 58,9 % |
 
-Se probaron seis formas de mejorarlo y ninguna alcanzó. Lo que sí resistió la prueba fue el rango, y de ahí salió la página de hoy. El estudio completo está en [investigacion/RESULTADOS.md](investigacion/RESULTADOS.md).
+**No le ganó a decir siempre «sube».** Probé seis formas de mejorarlo y ninguna alcanzó. Entonces lo saqué de la página.
 
-El predictor sigue acá como experimento documentado. Se usa desde la terminal y dice «sin señal» cuando no demuestra ganarle a lo simple.
+Lo que sí sirvió fue el rango: entre qué montos suele terminar una inversión. Prometía acertar 8 de cada 10 veces y, entre 2010 y 2024, cumplió. De ahí salió la página de hoy. En 2025 y 2026 bajó a 78 % a dos semanas y 74 % a un mes, y la página también lo dice.
 
-## Cómo funciona el predictor
+El estudio completo, con lo que falló: [investigacion/RESULTADOS.md](investigacion/RESULTADOS.md).
 
-1. Baja precios de InvertirOnline y series del Banco Central (BCRA).
-2. Corrige las divisiones de acciones confirmadas que la fuente no ajustó y deja afuera a la empresa con un salto sin explicar (`modules/splits.py`). Calcula indicadores técnicos y agrega cada dato económico recién desde el día en que se publicó.
-3. Busca la configuración de un modelo XGBoost con Optuna, sin mirar el período de prueba.
-4. Mide el modelo en fechas nuevas y recién después predice.
-5. Escribe un PDF y `outputs/ultimo_informe.json`. Las noticias van como contexto: no entran en el modelo.
+## Qué muestra
+
+- **41 acciones.** Qué puede pasar en 2 semanas o 1 mes, la peor caída desde 2006, y cómo le fue a quien compró y esperó, contra la inflación, un plazo fijo y el dólar oficial. También qué cambiaba al repartir entre varias.
+- **10 bonos en dólares del Estado.** Qué prometen pagar y cuándo, cuánto se podía perder en el medio y qué pasó las veces que el Estado no pagó.
+- **20 CEDEARs.** Cuánto de lo que ganaste lo hizo la empresa y cuánto el dólar.
+- **Señales a favor y en contra**, con las mismas reglas para todos y a la vista. En una acción, por ejemplo: cómo viene, cuánto se mueve y, si hay datos, cuánto debe, si gana plata y si está cara o barata.
+- **Un Excel** de lo que elegiste. Está pensado para que una persona, o la IA que uses, pueda analizarlo solo con ese archivo: trae las señales, las medidas, los precios, las fuentes y los límites.
+
+| Señales de una acción | En el teléfono |
+|---|---|
+| <img src="nube/capturas/senales.png" alt="Galicia: 4 señales en contra y 2 a favor, y qué pasó las otras veces" width="520"> | <img src="nube/capturas/telefono.png" alt="La primera pantalla en un teléfono" width="240"> |
+
+La hoja «Resumen» del Excel:
+
+![Hoja Resumen del Excel de Galicia: la lectura directa, qué pasó otras veces, el rango y la peor caída, cada dato con su unidad y explicado en palabras](nube/capturas/excel.png)
+
+## Decisiones técnicas
+
+- **Sin servidor propio ni claves.** Es una página estática en TypeScript, sin framework. Al publicar guarda una copia de los precios. Si la copia ya tiene más de un día, el navegador busca precios más nuevos; si no llegan, sigue con la copia y avisa de qué día es.
+- **El Excel se escribe a mano.** Un `.xlsx` es un zip con XML. El [escritor propio](nube/src/xlsx.ts) pesa unos 3 KB comprimido, no usa bibliotecas y se baja recién al tocar el botón.
+- **No confundir una división de acciones con una caída.** Si una acción se divide 10 a 1, el precio baja 90 % y nadie perdió nada. Se corrigen las divisiones confirmadas, y una empresa con un salto sin explicar no se muestra. Python y TypeScript corren los mismos casos de prueba.
+- **Saber decir «no es clara».** La página cuenta qué pasó otras veces que un precio venía muy mal o muy bien. Calcula el margen sorteando la historia 2.000 veces, en bloques de dos años. Solo inclina la balanza si ese margen no toca el cero y las dos mitades de la historia coinciden. Al 24/12/2026, ningún caso lo logra, y lo dice así.
+- **Probada para quedar sola.** Una prueba abre la página con el reloj 6 meses, 1 año y 2 años adelante, con la fuente de precios andando y caída, y controla que siga diciendo la verdad.
+
+El detalle de cada una está en [nube/README.md](nube/README.md).
+
+## Fuentes y límites
+
+Los precios son de [data912.com](https://data912.com), un proyecto gratuito que no es una fuente oficial. La inflación, el dólar y las tasas son del [Banco Central](https://www.bcra.gob.ar). Los balances son los que presentan las empresas ante la [SEC](https://www.sec.gov) de Estados Unidos.
+
+- Solo están las empresas que siguen en la bolsa. Con las que quebraron o se fueron, los resultados serían peores.
+- Los resultados de acciones y CEDEARs no cuentan dividendos, impuestos ni comisiones.
+- Hay cuentas de 13 de las 41 acciones: las demás no presentan informes anuales propios ante la SEC. De los CEDEARs, las tienen las 17 empresas; los otros 3 son fondos.
+- Lo que pasó antes no dice qué va a pasar. **Nada de esto es asesoramiento financiero.**
+
+## Cómo se hizo
+
+Lo construí con ayuda de agentes de IA (Claude), que escribieron buena parte del código y de las pruebas. Yo los dirigí: qué hacer, qué medir y qué sacar.
 
 ```
-nube/           página web (TypeScript)
-predictor.py    predictor, en la terminal
-config.py       parámetros
-modules/        datos, columnas, entrenamiento, métricas e informes
-tests/          pruebas de Python, sin red ni credenciales
-investigacion/  cómo se midió con precios reales y qué dio
+nube/           la página (TypeScript)
+investigacion/  cómo se midió el predictor y qué dio
+predictor.py    el predictor, en la terminal (Python)
+modules/        sus datos, columnas, modelo, métricas e informes
+config.py       sus parámetros
+tests/          sus pruebas, sin red ni credenciales
 ```
 
-## Usar el predictor
-
-Hace falta Python 3.10 o más nuevo y una cuenta de InvertirOnline. Una GPU NVIDIA y Ollama (para resumir noticias) son opcionales. Los pasos están en [SETUP.md](SETUP.md).
+Para abrir la página en tu computadora hace falta Node 24.12 o más nuevo:
 
 ```
-pip install -r requirements.txt
-python predictor.py --quick
+cd nube
+npm ci
+npm run demo
 ```
 
-## Limitaciones del predictor
+Las pruebas: `npm test` dentro de `nube/`, y `python -m pytest` en la raíz.
 
-- Usa las empresas que hoy están en el panel, lo que mejora los resultados pasados (sesgo de supervivencia).
-- Los retornos son en pesos nominales y no cuentan impuestos ni la diferencia entre puntas. La comisión supuesta es 0,6 % por operación (`EvaluationConfig` en `config.py`).
-- El plazo de 6 meses pide al menos 2.016 ruedas de precios, unos ocho años. Se intenta con hasta diez años de IOL, solo para ese plazo; si no alcanzan, no aparece en el informe.
-- La serie ajustada de IOL y las del BCRA son las vigentes hoy, con sus correcciones posteriores.
+## El predictor
 
-## Pruebas
+Sigue acá como experimento documentado, no para invertir. Baja precios de InvertirOnline y series del Banco Central, entrena un modelo XGBoost, lo mide en fechas que no vio y escribe un informe en PDF. Si no demuestra ganarle a lo simple, dice «sin señal» en lugar de dar un número.
 
-```
-python -m pytest
-cd nube && npm test
-```
+Necesita una cuenta de InvertirOnline. Los pasos están en [SETUP.md](SETUP.md). Sus límites principales: usa las empresas que hoy están en el panel, los resultados son en pesos sin descontar la inflación, y supone una comisión de 0,6 % por operación, sin impuestos.

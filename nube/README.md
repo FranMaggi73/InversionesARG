@@ -20,7 +20,7 @@ Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con 
 |---|---|
 | `src/instrumentos.ts` | La lista del menú. Un apartado aparece solo cuando existe `src/<id>/index.ts` con `crear(): HTMLElement`, y se baja recién al abrirlo |
 | `src/rutas.ts` | Qué abre cada dirección: `#bonos` y `#bonos-caida` abren Bonos; lo demás (`#esperar`, `#adivinar`, o un enlace viejo como `#letras`) abre Acciones |
-| `src/acciones/` | Lo que antes era toda la página. Se abre por defecto |
+| `src/acciones/` | Las preguntas sobre una empresa. Se abre por defecto |
 | `src/bonos/`, `src/cedears/` | Ver [Bonos](#bonos) y [CEDEARs](#cedears) |
 | `src/listas.ts` | La lista de bonos de data912 (`arg_bonds`): un solo pedido por hora en cada visita |
 | `scripts/copias.ts` | Arma las copias de todos, una por vez. Si falla una, avisa y siguen las demás; si esa no tenía copia anterior, el apartado no aparece en el menú |
@@ -274,7 +274,7 @@ npm run build && npm run test:futuro    # la misma página 6 meses, 1 año y 2 a
 
 - Los casos de `../tests/casos_splits.json` y `../tests/casos_rango.json` los corren las dos implementaciones: `pruebas/paridad.test.ts` y `../tests/test_pagina.py`.
 - `pruebas/publicado.test.ts` repite la medición del rango con los precios de la copia y exige la cobertura publicada.
-- La prueba del navegador simula toda la red: nunca le pide nada a data912. Usa precios inventados y fijos (`pruebas/copia-fija.ts`), así que da lo mismo cualquier día. Con `COPIA=src/copia/datos.json` usa los reales: hace falta para las capturas que se muestran.
+- La prueba del navegador simula toda la red: nunca le pide nada a data912. Usa precios inventados y fijos (`pruebas/copia-fija.ts`), así que da lo mismo cualquier día. Con `COPIA=src/copia/datos.json` usa los reales, por ejemplo para sacar capturas.
 
 ## Publicar en Firebase (plan gratuito Spark)
 
