@@ -7,25 +7,34 @@
  */
 import { sumarDias, valorAl } from "../src/cuentas.ts";
 import type { Dividendos, Pago } from "../src/informes.ts";
-import { CONFIRMADOS, type Serie } from "../src/splits.ts";
+import type { Serie } from "../src/splits.ts";
 import { MONEDA, TIPO, type Aviso, type Formulario } from "./fichas.ts";
+import { divisiones, igual, type Cambio } from "./trimestres.ts";
 
 export interface Pagado { presentado: string; numero: string; enlace: string; f: Formulario | null }
 /** Un pago, según el control: el día en que la acción deja de tener derecho a cobrarlo y cuánto por acción. */
 export type Control = readonly [corte: string, porAccion: number];
 export interface Entrada { ticker: string; formularios: readonly Pagado[]; /** Los avisos que hablan de dividendos y no son el formulario. */ avisos: readonly Aviso[]; control: readonly Control[]; /** Los que se comprobaron en otro documento oficial. */ otros?: readonly (Pago & { corte: string; parcial?: true })[];
-  /** Cuántas acciones había ese día, y el valor nominal de cada una. null si no se sabe. */ acciones: (dia: string) => number | null; nominal: (dia: string) => number | null; /** El dólar de la bolsa. */ dolar: Serie; hasta: string }
+  /** Cuántas acciones había ese día, y el valor nominal de cada una. null si no se sabe. */ acciones: (dia: string) => number | null; nominal: (dia: string) => number | null; /** Cuántas acciones hay hoy, y las veces que cambió esa cantidad además de las divisiones conocidas. */ hoy: number | null; cambios: readonly Cambio[]; /** El dólar de la bolsa. */ dolar: Serie; hasta: string }
 
 const cerca = (a: number, b: number, margen: number) => Math.abs(a / b - 1) <= margen;
-/** En cuántas partes se dividió después cada acción de ese día. */
-export const divisiones = (ticker: string, dia: string, hasta: string) => CONFIRMADOS.filter((s) => s.ticker === ticker && s.fecha > dia && s.fecha <= hasta).reduce((a, s) => a * s.proporcion, 1);
+/**
+ * Cómo llevar un pago de ese día a las acciones de hoy: `partes`, lo que también está descontado del precio; `todas`, además las acciones que se
+ * emitieron. Son dos caminos si un cambio cayó entre el balance anterior al pago y el siguiente: ahí hay que ver cuál cierra.
+ */
+export function caminos({ ticker, cambios, hasta }: Pick<Entrada, "ticker" | "cambios" | "hasta">, dia: string): { partes: number; todas: number }[] {
+  const conocidas = divisiones(ticker, dia, hasta), por = (v: readonly Cambio[]) => ({ partes: v.reduce((a, x) => (x.enPrecio ? a * x.veces : a), conocidas), todas: v.reduce((a, x) => a * x.veces, conocidas) });
+  const despues = cambios.filter((x) => x.desde >= dia), enMedio = cambios.filter((x) => x.desde < dia && x.hasta > dia);
+  return enMedio.length ? [por(despues), por([...enMedio, ...despues])] : [por(despues)];
+}
 /** Se cobra unos días después del corte. */
 const seCobra = (corte: string, paga: string) => paga >= sumarDias(corte, -5) && paga <= sumarDias(corte, 25);
 
 /** Lo que se pagó por acción, en pesos de ese día. El formulario trae el total y el porcentaje, y a veces uno de los dos está mal: vale el que coincide con el otro o con el control. */
-export function porAccion({ f }: Pagado, dia: string, acciones: number | null, nominal: number | null, dolar: Serie, control: number | null): { pesos: number; en?: "dólares" | "especie" } | null {
+export function porAccion({ f }: Pagado, dia: string, acciones: number | null, nominal: number | null, dolar: Serie, control: number | null): { pesos: number; en?: "dólares" | "especie"; /** Entre cuántas acciones se repartió, si el formulario trae el total en pesos. */ cobraron?: number } | null {
   if (!f) return null;
-  const filas = f.tipo.map((tipo, i) => ({ tipo, moneda: f.moneda[i], monto: f.monto[i] ?? null, porcentaje: f.porcentaje[i] ?? null })).filter((x) => x.tipo !== TIPO.acciones), sumadas: { pesos: number; en?: "dólares" | "especie" }[] = [];
+  const filas = f.tipo.map((tipo, i) => ({ tipo, moneda: f.moneda[i], monto: f.monto[i] ?? null, porcentaje: f.porcentaje[i] ?? null })).filter((x) => x.tipo !== TIPO.acciones), sumadas: { pesos: number; en?: "dólares" | "especie"; cobraron?: number }[] = [];
+  let reconocido = -1;
   for (const x of filas) {
     const d = x.moneda === MONEDA.pesos ? 1 : x.moneda === MONEDA.dolares ? valorAl(dolar, dia) : null, margen = d === 1 ? 0.03 : 0.12;
     if (!d) return null;
@@ -33,31 +42,41 @@ export function porAccion({ f }: Pagado, dia: string, acciones: number | null, n
     const todos = [...(total ? [total] : []), ...dePorcentaje], v = todos.find((y) => control !== null && cerca(y, control, margen)) ?? (total && dePorcentaje.some((y) => cerca(y, total, 0.03)) ? total : filas.length > 1 && total ? total : null);
     if (v === null || v === undefined) return null;
     const en = x.tipo === TIPO.especie ? "especie" : d === 1 ? undefined : "dólares";
-    sumadas.push({ pesos: v, ...(en && { en }) });
-    if (control !== null && cerca(v, control, margen)) return sumadas.at(-1)!;
+    sumadas.push({ pesos: v, ...(en && { en }), ...(d === 1 && x.monto && { cobraron: x.monto / v }) });
+    if (control !== null && cerca(v, control, margen)) reconocido = sumadas.length - 1;
   }
   if (!sumadas.length) return null;
-  const pesos = sumadas.reduce((a, x) => a + x.pesos, 0), en = sumadas.find((x) => x.en)?.en;
-  return sumadas.length === 1 || (control !== null && cerca(pesos, control, 0.12)) ? { pesos, ...(en && { en }) } : null;
+  // Si todos los renglones valen lo mismo, se elegía en qué cobrar. Si no, son partes del mismo pago, y el control a veces trae una sola
+  const uno = sumadas[reconocido];
+  if (uno && sumadas.every((x) => cerca(x.pesos, uno.pesos, 0.25))) return uno;
+  const pesos = sumadas.reduce((a, x) => a + x.pesos, 0), en = (sumadas.find((x) => x.en === "especie") ?? sumadas.find((x) => x.en))?.en, cobraron = sumadas.find((x) => x.cobraron)?.cobraron;
+  return sumadas.length === 1 || uno || (control !== null && cerca(pesos, control, 0.12)) ? { pesos, ...(en && { en }), ...(cobraron && { cobraron }) } : null;
 }
 
+const NO_CIERRA = "la cantidad de acciones cambió después de un pago y no pudimos comprobar cuánto le toca a cada una de hoy";
 const HABLA = /(AVISO|PAGO|PUESTA A DISPOSICI|DISTRIBUCI).*DIVIDENDO|DIVIDENDO.*(PAGO|DISPOSICI)/i, NO_ES = /ACCIONES|SUBSIDIARIA|COBRO|PROPUESTA|IMPUEST|RETENCI|ACLARA|COMPLEMENTA|TIPO DE CAMBIO|PROHIBI|ACTA|CONVOCA|ASAMBLEA|MORATORIA/i;
 /** La lista de una empresa. Va al revés de lo común: primero se busca qué no se pudo explicar, y lo confirmado empieza después. */
 export function listar(e: Entrada): Dividendos {
   const pagos: (Pago & { presentado: string })[] = [], dudas: [dia: string, motivo: string][] = [], controles = e.control.map(([corte, v]) => ({ corte, v, usado: false }));
-  for (const o of e.otros ?? []) { const { corte, parcial, ...pago } = o; pagos.push({ ...pago, presentado: "" }); for (const c of controles) if (c.corte === corte) c.usado = true; if (parcial) dudas.push([pago.fecha, "una parte de un pago se entregó en acciones de otra empresa y no está sumada"]); }
+  /** Las acciones de ese día, con los cambios que vinieron después, tienen que dar las de hoy. */
+  const cierra = (n: number | null, todas: number) => !!n && !!e.hoy && igual(n * todas, e.hoy);
+  for (const o of e.otros ?? []) { const { corte, parcial, ...pago } = o, v = caminos(e, pago.fecha), n = e.acciones(pago.fecha); for (const c of controles) if (c.corte === corte) c.usado = true; if (v.length > 1 || v[0]!.partes !== divisiones(e.ticker, pago.fecha, e.hasta) || !cierra(n, v[0]!.todas)) { dudas.push([pago.fecha, NO_CIERRA]); continue; } pagos.push({ ...pago, presentado: "" }); if (parcial) dudas.push([pago.fecha, "una parte de un pago se entregó en acciones de otra empresa y no está sumada"]); }
   for (const x of [...e.formularios].sort((a, b) => a.presentado.localeCompare(b.presentado) || Number(a.numero) - Number(b.numero))) {
     const paga = x.f?.paga;
     if (x.f && x.f.tipo.every((t) => t === TIPO.acciones)) continue;
     if (!x.f || !paga) { if (!pagos.some((p) => p.fecha >= sumarDias(x.presentado, -5) && p.fecha <= sumarDias(x.presentado, 40))) dudas.push([x.presentado, "un formulario de pago no trae el monto cargado: está solo en un PDF"]); continue; }
     if (paga > e.hasta) continue;
-    const partes = divisiones(e.ticker, paga, e.hasta), acciones = e.acciones(paga), nominal = e.nominal(paga);
+    const acciones = e.acciones(paga), nominal = e.nominal(paga), posibles = caminos(e, paga);
     // El control a veces ya cuenta las divisiones y a veces no
-    const suyos = controles.filter((c) => seCobra(c.corte, paga)), intentos = [...suyos.flatMap((c) => [c.v * partes, c.v]), null], lecturas = intentos.map((v) => porAccion(x, paga, acciones, nominal, e.dolar, v)), visto = lecturas.find((v) => v), firme = !!lecturas.at(-1);
+    const suyos = controles.filter((c) => seCobra(c.corte, paga)), escalas = [...new Set([...posibles.map((y) => y.partes), divisiones(e.ticker, paga, e.hasta), 1])], intentos = [...suyos.flatMap((c) => escalas.map((y) => c.v * y)), null], lecturas = intentos.map((v) => porAccion(x, paga, acciones, nominal, e.dolar, v)), visto = lecturas.find((v) => v), firme = !!lecturas.at(-1);
     if (!visto) { dudas.push([paga, "un formulario de pago trae un monto que no coincide con las acciones que había"]); continue; }
+    // Las acciones que cobraron: las del formulario o, si no hubo cambios en esos meses, las del balance
+    const camino = posibles.find((y) => cierra(visto.cobraron ?? null, y.todas) || (posibles.length === 1 && cierra(acciones, y.todas)));
+    if (!camino) { dudas.push([paga, NO_CIERRA]); continue; }
+    const { partes } = camino;
     const pago = { fecha: paga, pesos: visto.pesos / partes, ...(visto.en && { en: visto.en }), numero: x.numero, enlace: x.enlace, presentado: x.presentado };
     // Si el monto y el porcentaje del formulario coinciden entre sí, valen aunque el control diga otro monto para ese pago
-    for (const c of suyos) if ((firme && suyos.length === 1) || [c.v, c.v * partes].some((v) => cerca(v, visto.pesos, visto.en === "dólares" ? 0.12 : 0.03))) c.usado = true;
+    for (const c of suyos) if ((firme && suyos.length === 1) || (x.f.tipo.length > 1 && suyos.length === 1) || escalas.map((y) => c.v * y).some((v) => cerca(v, visto.pesos, visto.en === "dólares" ? 0.12 : 0.03))) c.usado = true;
     // Una corrección repite el mismo pago: vale la última
     const antes = pagos.findIndex((p) => Math.abs(Date.parse(p.fecha) - Date.parse(paga)) <= 3 * 86_400_000 && cerca(p.pesos, pago.pesos, 0.05));
     if (antes < 0) pagos.push(pago); else pagos[antes] = pago;

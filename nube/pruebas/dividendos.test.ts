@@ -6,7 +6,8 @@ import { cuantoElDolar, losSuma, porAnioDe, reinvertido, repartio, seSuma } from
 import type { Dividendos, Pago } from "../src/informes.ts";
 import type { Serie } from "../src/splits.ts";
 import { enAviso, listar, type Entrada, type Pagado } from "../scripts/dividendos.ts";
-import { MONEDA, TIPO } from "../scripts/fichas.ts";
+import { cambiosDeAcciones, type Presentado } from "../scripts/trimestres.ts";
+import { MONEDA, RUBROS, TIPO } from "../scripts/fichas.ts";
 
 const casi = (a: number | null | undefined, b: number) => assert.ok(typeof a === "number" && Math.abs(a - b) < 1e-9, `${a} no es ${b}`), serie = (...x: [string, number][]): Serie => ({ fechas: x.map(([d]) => d), cierres: x.map(([, v]) => v) });
 const pago = (fecha: string, pesos: number): Pago => ({ fecha, pesos, numero: "1", enlace: "https://example.com" }), lista = (desde: string, ...pagos: Pago[]): Dividendos => ({ desde, ...(desde && { motivo: "falta uno" }), pagos });
@@ -40,7 +41,7 @@ test("rendimiento total: cada dividendo compra más acciones al precio de ese d�
 
 // ---------- Cómo se arma la lista ----------
 const f = (x: Partial<Pagado["f"] & object> = {}, numero = "10", presentado = "2025-05-02"): Pagado => ({ presentado, numero, enlace: "https://example.com", f: { tipo: [TIPO.efectivo], moneda: [MONEDA.pesos], monto: [2000], porcentaje: [200], paga: "2025-05-12", ...x } });
-const entrada = (x: Partial<Entrada>): Entrada => ({ ticker: "XXX", formularios: [], avisos: [], control: [], acciones: () => 1000, nominal: () => 1, dolar: serie(["2020-01-01", 1000]), hasta: "2026-12-24", ...x });
+const entrada = (x: Partial<Entrada>): Entrada => ({ ticker: "XXX", formularios: [], avisos: [], control: [], acciones: () => 1000, nominal: () => 1, hoy: 1000, cambios: [], dolar: serie(["2020-01-01", 1000]), hasta: "2026-12-24", ...x });
 test("un formulario: el total y el porcentaje coinciden, y el control también", () => {
   assert.deepEqual(listar(entrada({ formularios: [f()], control: [["2025-05-08", 2]] })), { desde: "", pagos: [{ fecha: "2025-05-12", pesos: 2, numero: "10", enlace: "https://example.com" }] });
   assert.equal(listar(entrada({ formularios: [f({ moneda: [MONEDA.dolares], monto: [2], porcentaje: [0.2] })], control: [["2025-05-08", 2.05]] })).pagos[0]!.en, "dólares");
@@ -57,7 +58,44 @@ test("lo que no se explica deja la lista confirmada recién desde el día siguie
 });
 test("una división posterior: el pago se divide igual que el precio", () => {
   // YPF dividió cada acción en 10 en agosto de 2026
-  casi(listar(entrada({ ticker: "YPFD", formularios: [f()], control: [["2025-05-08", 0.2]] })).pagos[0]!.pesos, 0.2);
+  casi(listar(entrada({ ticker: "YPFD", hoy: 10_000, formularios: [f()], control: [["2025-05-08", 0.2]] })).pagos[0]!.pesos, 0.2);
+});
+// ---------- Divisiones que la historia de precios ya trae descontadas ----------
+/** Un balance con tantas acciones de un peso y un patrimonio en plata constante. */
+const balance = (cierre: string, acciones: number, patrimonio: number): Presentado => ({ cierre, presentado: cierre, numero: "1", enlace: "x", anual: false, consolidado: true, unidad: 1, acciones, c: { [RUBROS.capital]: acciones, [RUBROS.patrimonio]: patrimonio } });
+const quieto = serie(["2020-01-01", 100], ["2027-12-31", 100]), cambios = (b: Presentado[], hoy: number, saltos: Parameters<typeof cambiosDeAcciones>[4] = []) => cambiosDeAcciones("BYMA", b, () => 1, hoy, saltos, quieto, "2026-09-30");
+// BYMA: 762,5 millones de acciones; por 5 en mayo de 2024, que el precio ya trae, y por 2 en mayo de 2025, que se descuenta aparte
+const deByma = [balance("2023-03-31", 762.5e6, 100), balance("2024-03-31", 762.5e6, 110), balance("2024-06-30", 3812.5e6, 105), balance("2025-03-31", 3812.5e6, 100), balance("2025-06-30", 7625e6, 98), balance("2026-09-30", 7625e6, 99)];
+const pagoByma = f({ monto: [5.6e9], porcentaje: [734], paga: "2023-04-18" }, "10", "2023-04-11"), byma = (x: Partial<Entrada> = {}) => listar(entrada({ ticker: "BYMA", hoy: 7625e6, cambios: cambios(deByma, 7625e6), acciones: () => 762.5e6, formularios: [pagoByma], control: [["2023-04-14", 0.734426]], ...x }));
+test("BYMA, 18/04/2023: el pago queda en la misma base que el precio, con las dos divisiones", () => {
+  assert.deepEqual(cambios(deByma, 7625e6), [{ desde: "2024-03-31", hasta: "2024-06-30", veces: 5, enPrecio: true }], "la de 2025 ya se conoce y no se cuenta dos veces");
+  casi(byma().pagos[0]!.pesos, 0.73442623);
+  assert.equal(byma({ control: [] }).pagos[0]!.pesos, 0.73442623, "sin el control da lo mismo");
+});
+test("un pago que no cierra con las acciones de hoy y las divisiones conocidas no se usa", () => {
+  const d = byma({ cambios: [] });
+  assert.deepEqual([d.pagos, d.desde], [[], "2023-04-19"]); assert.match(d.motivo!, /cantidad de acciones cambió/);
+  assert.equal(byma({ hoy: null }).pagos.length, 0);
+  const otro = { corte: "2023-04-14", fecha: "2023-04-18", pesos: 3.67, numero: "1", enlace: "x" };
+  assert.equal(byma({ formularios: [], otros: [otro] }).pagos.length, 0, "tampoco uno de un aviso ante la SEC");
+});
+test("no toda suba de acciones es una división: si entró plata o el precio saltó, el pago no se divide", () => {
+  const emite = cambios([balance("2024-03-31", 1000, 100), balance("2024-06-30", 2000, 200)], 2000);
+  assert.equal(emite[0]!.enPrecio, false);
+  assert.equal(listar(entrada({ ticker: "XXX", hoy: 2000, cambios: emite, formularios: [f({ paga: "2024-02-10" }, "10", "2024-02-01")] })).pagos[0]!.pesos, 2);
+  assert.equal(cambios([balance("2024-03-31", 1000, 100), balance("2024-06-30", 2000, 100)], 2000, [{ ticker: "BYMA", fecha: "2024-05-07", cambio: -0.7, exceso: -0.69 }])[0]!.enPrecio, false);
+  assert.deepEqual(cambios([balance("2024-03-31", 1000, 100), balance("2024-06-30", 1200, 100)], 1200), [], "una emisión común");
+  assert.deepEqual(cambios([balance("2024-03-31", 1000, 100), balance("2024-06-30", 400, 100), balance("2024-09-30", 1000, 100)], 1000), [], "un balance suelto mal cargado");
+  // Mirgor: el capital pasó de 18 a 180 millones de pesos porque cada acción pasó a valer un peso. Las acciones son las mismas
+  assert.deepEqual(cambios([{ ...balance("2024-03-31", 180, 100), c: { [RUBROS.capital]: 18, [RUBROS.patrimonio]: 100 } }, { ...balance("2024-06-30", 180, 100), c: { [RUBROS.capital]: 18, [RUBROS.patrimonio]: 100 } }, balance("2024-09-30", 180, 100)], 180), []);
+});
+test("una división entre dos balances: el total del formulario dice de qué lado cayó el pago", () => {
+  const c = cambios([balance("2023-12-31", 1000, 100), balance("2024-12-31", 5000, 100)], 5000), en = (monto: number | null, porcentaje: number) => listar(entrada({ hoy: 5000, cambios: c, acciones: () => 1000, formularios: [f({ monto: [monto], porcentaje: [porcentaje], paga: "2024-06-10" }, "10", "2024-06-01")], control: [["2024-06-07", porcentaje / 100]] })).pagos.map((p) => p.pesos);
+  assert.deepEqual([en(2000, 200), en(10_000, 200), en(null, 200)], [[0.4], [2], []]);
+});
+test("un pago en dos partes distintas se suma entero, aunque el control traiga una sola", () => {
+  const d = listar(entrada({ formularios: [f({ tipo: [TIPO.efectivo, TIPO.especie], moneda: [MONEDA.pesos, MONEDA.dolares], monto: [2000, 8], porcentaje: [200, 800] })], control: [["2025-05-08", 2]] })).pagos[0]!;
+  assert.deepEqual([d.pesos, d.en], [10, "especie"]);
 });
 test("un aviso ante la SEC vale si trae el monto del control y el día de pago", () => {
   const t = "The Board approved a cash dividend of Ps. 60.6310 per share, payable on November 12, 2025 to holders of record.";

@@ -7,7 +7,7 @@
  */
 import { lugar, sumarDias, valorAl } from "../src/cuentas.ts";
 import type { Cuentas, Ejercicio, Parte, Trimestres } from "../src/informes.ts";
-import { CONFIRMADOS, mediana, type Serie } from "../src/splits.ts";
+import { CONFIRMADOS, mediana, SALTO, type Salto, type Serie } from "../src/splits.ts";
 import { finDeTrimestre, RUBROS, type Balance } from "./fichas.ts";
 
 export interface Presentado extends Balance { presentado: string; numero: string; enlace: string }
@@ -88,6 +88,38 @@ export function accionesHoy(ticker: string, b: readonly Presentado[], x: Present
   }
   return n;
 }
+
+/** Entre dos balances, la cantidad de acciones se multiplicó por `veces`. `enPrecio`: no entró plata y el precio no saltó, así que la historia de precios ya la trae descontada. */
+export interface Cambio { desde: string; hasta: string; veces: number; enPrecio: boolean }
+/** En cuántas partes dividieron cada acción de ese día las divisiones que la fuente no descontó. */
+export const divisiones = (ticker: string, dia: string, hasta: string) => CONFIRMADOS.filter((s) => s.ticker === ticker && s.fecha > dia && s.fecha <= hasta).reduce((a, s) => a * s.proporcion, 1);
+/**
+ * Las veces que cambió la cantidad de acciones, además de las divisiones ya conocidas. Se mira de hoy para atrás, y desde el mismo tamaño con
+ * que un precio cuenta como salto: menos que eso es una emisión común. Si fue una división, la empresa vale lo mismo que antes; si vendió
+ * acciones o compró otra empresa, su patrimonio creció. Lo que no se puede saber queda afuera, y el pago que dependa de eso no se usa.
+ */
+export function cambiosDeAcciones(ticker: string, b: readonly Presentado[], vn: (dia: string) => number | null, hoy: number, saltos: readonly Salto[], cer: Serie, hasta: string): Cambio[] {
+  const v: { x: Presentado; n: number }[] = [];
+  let sigue = hoy;
+  for (const x of [...b].reverse()) {
+    // El valor nominal pudo cambiar de un trimestre a otro, y una división, contarse antes de que cierre el balance o recién unos meses después
+    const cuantas = [vn(x.cierre), x.acciones ? nominal([x]) : null].flatMap((y) => (y ? [accionesEn(x, y)] : [])).flatMap((n) => [x.cierre, x.presentado, sumarDias(x.cierre, -365)].map((d) => n * divisiones(ticker, d, hasta)));
+    if (!cuantas.length) continue;
+    // Entre lecturas posibles vale la que menos cambia
+    const mejor = cuantas.reduce((a, n) => (Math.abs(Math.log(n / sigue)) < Math.abs(Math.log(a / sigue)) ? n : a));
+    v.unshift({ x, n: sigue = mejor });
+  }
+  // Un solo balance distinto de los dos de al lado es un error de carga
+  const w = v.filter(({ n }, i) => !(i && v[i + 1] && !igual(n, v[i - 1]!.n) && igual(v[i - 1]!.n, v[i + 1]!.n)));
+  return w.slice(1).flatMap(({ x, n }, i) => {
+    const antes = w[i]!, veces = n / antes.n, p = antes.x.c[RUBROS.patrimonio], q = x.c[RUBROS.patrimonio], a = inflacion(cer, antes.x.cierre), z = inflacion(cer, x.cierre);
+    if (igual(n, antes.n) || !p || !q || !a || !z || p < 0 || q < 0) return [];
+    const crecio = Math.log(q / z / (p / a)), salto = saltos.some((s) => s.ticker === ticker && s.fecha > antes.x.cierre && s.fecha <= x.presentado && Math.abs(s.exceso + Math.log(veces)) < SALTO);
+    return [{ desde: antes.x.cierre, hasta: x.cierre, veces, enPrecio: !salto && Math.abs(crecio) < Math.abs(Math.log(veces)) / 2 }];
+  });
+}
+/** ¿Es la misma cantidad de acciones, salvo una emisión común? */
+export const igual = (a: number, b: number) => Math.abs(Math.log(a / b)) < SALTO;
 
 /** ¿El balance ajusta por inflación, o la empresa lleva sus cuentas en dólares? Se ve en cuánto cambió el patrimonio del año anterior de un informe al otro. */
 export function monedaDe(x: Presentado, b: readonly Presentado[], cer: Serie, dolar: Serie): { moneda: Moneda; antes: number; ahora: number; esperado: number } | null {

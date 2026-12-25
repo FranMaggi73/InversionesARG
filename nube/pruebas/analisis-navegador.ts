@@ -109,6 +109,22 @@ const pruebas: Record<string, () => Promise<void>> = {
       await c.close();
     }));
   },
+  async "los dividendos de la ficha, en el teléfono: la fecha, el monto y cómo se pagó entran sin deslizar"() {
+    await Promise.all(([[1280, 900], [390, 844], [320, 640]] as const).map(async ([width, height]) => {
+      const { c, p, errores } = await abrir("acciones", { viewport: { width, height } });
+      // Una paga en pesos y la otra en bonos, que es el texto más largo
+      for (const [ticker, anio] of [["GGAL", "5"], ["BBAR", "5"]] as const) {
+        await p.selectOption("#empresa", ticker); await p.locator(`#acciones-analisis input[value="${anio}"]`).check({ force: true });
+        await p.waitForSelector("#dividendos tbody tr");
+        const { mide, entra, celdas } = await p.locator("#dividendos .cuadro").evaluate((x) => ({ mide: x.clientWidth, entra: x.scrollWidth, celdas: [...x.querySelectorAll("th, td")].map((y) => { const r = document.createRange(); r.selectNodeContents(y); const b = r.getBoundingClientRect(); return [b.left, b.right]; }) }));
+        assert.ok(entra <= mide, `${ticker} a ${width}: la tabla mide ${entra} y entran ${mide}`);
+        assert.ok(celdas.length >= 6 && celdas.every(([a, b]) => a! >= 0 && b! <= width), `${ticker} a ${width}: hay algo fuera de la pantalla`);
+      }
+      if (width === 390) await captura(p, "acciones-dividendos-telefono", "#dividendos");
+      assert.deepEqual(errores, []);
+      await c.close();
+    }));
+  },
   async "el Excel de lo elegido coincide con la pantalla, número por número y fecha por fecha"() {
     const acciones = leerCopia({ ...datos }), deCedears = leerCedears(CEDEARS), deBonos = leerBonos(BONOS);
     sumarMas(acciones, mas);

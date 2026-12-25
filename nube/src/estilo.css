@@ -221,6 +221,8 @@ figcaption { margin-top: 1.1rem; font-weight: 600; }
 .cuadro thead th:not(:first-child) { white-space: normal; }
 .cuadro :is(th, td):first-child { position: sticky; left: 0; min-width: 9rem; padding-right: .6rem; background: var(--fondo); }
 .cuadro tbody th { font-weight: 700; }
+.pagos table { min-width: 0; }
+.pagos tbody td:last-child { white-space: normal; }
 .corrida { display: none; }
 #noticias .descargas { margin-top: 1.25rem; }
 
@@ -279,6 +281,8 @@ figcaption { margin-top: 1.1rem; font-weight: 600; }
   .conclusiones li { padding-left: 2rem; font-size: 1.1rem; }
   .cuadro table { min-width: 44rem; font-size: 1rem; }
   .cuadro :is(th, td):first-child { min-width: 8rem; max-width: 9.5rem; }
+  .pagos table { min-width: 0; }
+  .pagos :is(th, td):first-child { min-width: 0; }
   .corrida { display: block; margin-top: .4rem; }
   .desde span { flex-basis: 100%; }
   #repartir .desde select { width: 100%; }
