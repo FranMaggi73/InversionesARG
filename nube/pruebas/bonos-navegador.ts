@@ -45,6 +45,21 @@ async function abrir({ vivo = "bien", horas = 1, ahora = `${sumarDias(HASTA, 3)}
 const texto = async (p: Page, donde: string) => (await p.innerText(donde)).replace(/[\u00a0\n]+/g, " "), n = (t: string) => t.replaceAll("\u00a0", " ");
 const captura = async (p: Page, nombre: string, entera = true) => { if (CAPTURAS) { await p.evaluate(() => document.fonts.ready); await p.screenshot({ path: join(CAPTURAS, `${nombre}.png`), fullPage: entera }); } };
 const abrirTodo = (p: Page) => p.locator("details").evaluateAll((d) => d.forEach((x) => { (x as HTMLDetailsElement).open = true; }));
+/** El gráfico se dibuja de nuevo un rato después de cada cambio, y la letra puede llegar tarde: se mide cuando ya tiene el ancho de su lugar y pasa tres cuadros sin moverse. */
+const dibujado = (p: Page) => p.evaluate(async () => {
+  await document.fonts.ready;
+  const cuadro = () => new Promise((r) => requestAnimationFrame(r)), foto = () => {
+    const l = [...document.querySelectorAll(".lienzo")];
+    return l.length && l.every((x) => x.querySelector("svg")?.getAttribute("width") === String(Math.round(x.getBoundingClientRect().width))) ? JSON.stringify([...document.querySelectorAll(".lienzo svg, .lienzo text")].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, e.textContent]; })) : "";
+  };
+  for (let igual = 0, antes = "", desde = performance.now(); igual < 3;) {
+    if (performance.now() - desde > 15_000) throw new Error("el gráfico no termina de dibujarse");
+    await cuadro();
+    const ahora = foto();
+    igual = ahora && ahora === antes ? igual + 1 : 0;
+    antes = ahora;
+  }
+});
 const usd = (v: number) => `US$ ${v < 20 ? v.toFixed(2).replace(".", ",") : new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(v)}`;
 
 const pruebas: Record<string, () => Promise<void>> = {
@@ -61,6 +76,7 @@ const pruebas: Record<string, () => Promise<void>> = {
         assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, `${cual}: desplazamiento horizontal con ${t}`);
         const cortados = await p.evaluate(() => [...document.querySelectorAll(".bonos *")].filter((e) => !e.closest("svg, .oculto") && getComputedStyle(e).overflowX !== "auto" && !["SELECT", "INPUT", "OPTION"].includes(e.tagName) && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => `${e.tagName}.${e.className}`));
         assert.deepEqual(cortados, [], `${cual}: texto que se sale con ${t}`);
+        await dibujado(p);
         assert.ok(await p.evaluate(() => { const s = document.querySelector(".lienzo svg")!.getBoundingClientRect(); return [...document.querySelectorAll(".lienzo text")].every((e) => { const r = e.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1; }); }), `${cual}: rótulo del gráfico cortado con ${t}`);
       }
       await captura(p, `${cual}-detalles-GD41`);
