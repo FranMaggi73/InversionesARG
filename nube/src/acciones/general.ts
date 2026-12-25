@@ -6,12 +6,13 @@ import { boton, esperando, h, selector } from "../dom.ts";
 import { analizar } from "./analisis.ts";
 
 export const enlaceGeneral = () => irAlAnalisis("acciones", "Ver todas las empresas juntas: el análisis general");
-export function seccionGeneral(urlMas: string): Seccion & { /** El análisis con todas, para el Excel de una sola: si faltan precios, los trae. */ completo: (c: Contexto) => Promise<Analisis> } {
+/** `alElegir`: avisa cuántos años se miran, porque la ficha cuenta los dividendos del mismo período. Tiene que volver a pintar esta sección. */
+export function seccionGeneral(urlMas: string, alElegir: (anios: number) => void): Seccion & { /** El análisis con todas, para el Excel de una sola: si faltan precios, los trae. */ completo: (c: Contexto) => Promise<Analisis> } {
   let anios = "5", ultimo: Contexto | null = null, cerca = false, pedido: Promise<void> | undefined, fallo = false, entera: Copia | null = null;
-  const vista = vistaAnalisis("acciones", "Todas las empresas, en las mismas fechas.", h("div", { class: "periodo" }, h("span", { "aria-hidden": "true" }, "Mirando"), selector("acciones-periodo", "Cuánto tiempo mirar", PERIODOS, anios, (v) => { anios = v; dibujar(); })));
+  const vista = vistaAnalisis("acciones", "Todas las empresas, en las mismas fechas.", h("div", { class: "periodo" }, h("span", { "aria-hidden": "true" }, "Mirando"), selector("acciones-periodo", "Cuánto tiempo mirar", PERIODOS, anios, (v) => { anios = v; alElegir(Number(v)); })));
   /** Una copia aparte, para no cambiar lo que se ve en las otras secciones. */
   function traer(c: Contexto) {
-    const nueva: Copia = { ...c.copia, series: { ...c.copia.series }, plata: {} };
+    const nueva: Copia = { ...c.copia, series: { ...c.copia.series }, plata: { ...c.copia.plata } };
     fallo = false;
     pedido = bajarMas(urlMas, nueva).then(() => { entera = nueva; }, (e) => { console.error(e); fallo = true; }).then(() => { pedido = undefined; dibujar(); });
   }

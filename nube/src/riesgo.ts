@@ -40,7 +40,7 @@ export function seccionRiesgo(formulario: HTMLElement, estado: HTMLElement): Sec
     viejo.replaceChildren(f.avisoViejo(c.precios.serie.fechas.at(-1)!));
     viejo.hidden = !viejo.textContent;
     poco.hidden = plata === null;
-    if (plata !== null) poco.replaceChildren(h("strong", {}, "Se negocia poco. "), `En un día común, entre todos compran y venden unos ${f.plata(plata)} en acciones de ${c.empresa.nombre}${f.esViejo(c.copia.hasta) ? `, con datos de ${f.mes(c.copia.hasta)}` : ""}. Si querés vender rápido o mucho, quizás tengas que aceptar un precio más bajo.`);
+    if (plata !== null) poco.replaceChildren(h("strong", {}, "Se negocia poco. "), `Por día, en promedio, entre todos compran y venden unos ${f.plata(plata)} en acciones de ${c.empresa.nombre}${f.esViejo(c.copia.hasta) ? `, con datos de ${f.mes(c.copia.hasta)}` : ""}. Si querés vender rápido o mucho, quizás tengas que aceptar un precio más bajo.`);
     if (!x) {
       titular.replaceChildren(h("span", {}, `${c.empresa.nombre} tiene muy poca historia.`));
       respuesta.replaceChildren(h("p", {}, "Hacen falta unos dos meses de precios para saber cuánto se mueve. Elegí otra empresa."));

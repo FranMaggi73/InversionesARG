@@ -1,4 +1,4 @@
-/** Con las copias ya armadas, calcula lo que sirve para comparar: los antecedentes y las empresas del medio. No pide nada. Uso: node scripts/referencias.ts */
+/** Con las copias ya armadas, calcula lo que sirve para comparar: los antecedentes y las empresas del medio (las acciones, según sus últimos 4 trimestres; los CEDEARs, según su último año). No pide nada. Uso: node scripts/referencias.ts */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { medir } from "../src/antecedentes.ts";
@@ -9,9 +9,9 @@ import { VERSION, type Referencias } from "../src/referencias.ts";
 import { deAccion, deCedear, delMedio } from "../src/valor.ts";
 
 const abrir = (ruta: string) => JSON.parse(readFileSync(join(import.meta.dirname, "../src", ruta), "utf8"));
-const c = leerCopia(abrir("copia/datos.json")), cuentas = abrir("copia/valor.json").empresas ?? {};
+const c = leerCopia(abrir("copia/datos.json")), cuentas = abrir("copia/valor.json").empresas ?? {}, trimestres = abrir("copia/cnv.json").empresas ?? {};
 sumarMas(c, abrir("copia/mas.json"));
-const valores = Object.entries(c.series).map(([t, s]) => deAccion(t, s.cierres.at(-1)!, c.hasta, c.cer, c.dolar, cuentas));
+const valores = Object.entries(c.series).map(([t, s]) => deAccion(t, s.cierres.at(-1)!, c.hasta, c.cer, c.dolar, trimestres));
 const r: Referencias = { version: VERSION, hasta: c.hasta, antecedentes: { acciones: medir(c.series, c.cer, "2010-01-01", c.hasta, "2019-01-01"), cedears: [] }, medios: { bancos: delMedio(valores.filter((v) => v?.c.banco)), resto: delMedio(valores.filter((v) => v && !v.c.banco)), cedears: null } };
 try {
   const k = leerCedears(abrir("cedears/copia/cedears.json"));

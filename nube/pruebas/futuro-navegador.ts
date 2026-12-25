@@ -173,8 +173,8 @@ const pruebas: Record<string, () => Promise<void>> = {
         assert.ok(t.includes(n(f.pct(-cambio * 100))), `${ticker}: la peor caída sigue siendo la de la copia`);
         assert.match(t, new RegExp(`hasta ${f.mes(copia.hasta)}, el último precio que tenemos`));
         await p.locator(`#${id}-analisis`).scrollIntoViewIfNeeded();
-        await p.waitForSelector(`#${id}-analisis tbody tr`);
-        const fila = await p.locator(`#${id}-analisis tbody tr`, { hasText: ticker }).allInnerTexts(), general = await texto(p, `#${id}-analisis`);
+        await p.waitForSelector(`#${id}-analisis .principal tbody tr`);
+        const fila = await p.locator(`#${id}-analisis .principal tbody tr`, { hasText: ticker }).allInnerTexts(), general = await texto(p, `#${id}-analisis`);
         // Hasta los seis meses la lista se usa, y el que saltó queda aparte; después, todos quedan a la fecha de la copia
         if (d <= 183) assert.ok(!fila.length && /cambió mucho más que el de l[ao]s demás y no sabemos por qué/.test(general)); else assert.ok(fila.length === 1 && general.includes(`Estos precios son del ${f.dia(copia.hasta)}`));
         assert.doesNotMatch(await texto(p, "#principal"), FALSO);

@@ -37,6 +37,6 @@ Six attempts to improve it also failed, so the predictor was removed from the pa
 
 ## Limits
 
-Prices come from [data912.com](https://data912.com), which is not an official source. Only companies still listed are included, which makes past results look better. Stock and CEDEAR figures leave out dividends, taxes and fees. This is not financial advice.
+Prices come from [data912.com](https://data912.com), which is not an official source. Only companies still listed are included, which makes past results look better. Stock accounts and dividends come from the filings each company makes with Argentina's securities regulator (CNV) and cover the last four quarters; they are refreshed only when the site is published. Returns leave out taxes and fees. Stock returns include dividends only when every payment in the period could be confirmed; CEDEAR returns leave them out. This is not financial advice.
 
 Built with the help of AI agents (Claude), directed by the author. The page, the code comments and the [full study](investigacion/RESULTADOS.md) are in Spanish.

@@ -7,7 +7,7 @@ import * as f from "./formato.ts";
 import { enOrden, type Leidas, type Nota } from "./leidas.ts";
 import { anioPorAnio, elPlazoFijo, esperando, hastaHoy, lugarDeHoy, medidoEn, movimiento, porAnio } from "./pasado.ts";
 import type { Serie } from "./splits.ts";
-import { cerraron, contraElMedio, cuentasViejas, enMoneda, LIMITES_VALOR, renglones, respuestaValor, type Medio, type Valor } from "./valor.ts";
+import { cerraron, contraElMedio, cuentasViejas, enMoneda, LIMITES_TRIMESTRES, LIMITES_VALOR, loQueFalta, renglones, respuestaValor, type Medio, type Valor } from "./valor.ts";
 import { FALTA_SIEMPRE } from "./falta.ts";
 import { enFrase, principales, titularSenales, type Senal } from "./senales.ts";
 import type { Dato, Hoja, Libro } from "./xlsx.ts";
@@ -103,12 +103,22 @@ export const LIMITES_HISTORIA: [string, string][] = [
 ];
 
 /** Si está cara o barata: los renglones de la pantalla y la hoja con las cuentas de los últimos años. */
-export function cuentasDe(nombre: string, v: Valor | null, medio: Medio | null, quienes: string): { filas: Fila[]; hojas: Hoja[]; fuentes: Fuente[]; limites: [string, string][] } {
+export function cuentasDe(nombre: string, v: Valor | null, medio: Medio | null, quienes: string, motivo?: string): { filas: Fila[]; hojas: Hoja[]; fuentes: Fuente[]; limites: [string, string][] } {
   const tema = "¿Está cara o barata?";
+  if (!v && motivo) return { filas: [[tema, "Precio contra la ganancia de los últimos 4 trimestres", null, "veces", `De ${nombre} no mostramos sus cuentas: ${motivo}. Eso no dice nada malo de ella.`]], hojas: [], fuentes: [], limites: [["Dato que falta", `Las ventas, la ganancia y las deudas de ${nombre}: ${motivo}.`]] };
   if (!v) return { filas: [[tema, "Precio contra la ganancia de un año", null, "veces", `De ${nombre} no tenemos sus cuentas. Eso no dice nada malo de ella.`]], hojas: [], fuentes: [], limites: [["Dato que falta", `Las ventas, la ganancia y las deudas de ${nombre}: no hay un informe suyo ante la SEC que podamos usar.`]] };
   const m = `millones de ${enMoneda(v.c.moneda)}`, mill = (x: number | null) => (x === null ? null : Number((x / 1e6).toFixed(1))), monto = (t: string) => columna(`${t} (${m})`, 1, 20);
+  const filas: Fila[] = [[tema, "En pocas palabras", null, "", `${respuestaValor(v)} ${contraElMedio(v, medio, quienes)} ${cerraron(v)}${cuentasViejas(v) ? " Son cuentas viejas: ya tendría que haber un informe más nuevo." : ""}`.replace(/  +/g, " ")], ...renglones(v).map((r): Fila => [tema, r.rotulo, visto(r.cifra), r.unidad, [r.fecha && `${r.fecha}.`, r.palabras].filter(Boolean).join(" ")])], t = v.c.trimestres;
+  if (t) return {
+    filas,
+    hojas: [{ nombre: "Cuentas de la empresa", columnas: [{ titulo: "Qué 4 trimestres", ancho: 16 }, { titulo: "Desde (fecha)", ancho: 14 }, { titulo: "Hasta (fecha)", ancho: 14 }, monto("Ventas"), monto("Ganancia o pérdida"), { titulo: "Fecha de lo que sigue: cierre del balance", ancho: 18 }, monto("Lo que tiene"), monto("Lo que debe"), monto("Lo que tiene, sin sus deudas"), monto("Deuda a más de un año, con intereses"), monto("Efectivo")],
+      filas: v.c.ejercicios.map((e): Dato[] => { const ultimos = e === v.ultimo; return [ultimos ? "los últimos" : "los anteriores", { dia: ultimos ? t.desde : haceAnios(t.desde, 1) }, { dia: e.cierre }, mill(e.ventas), mill(e.ganancia), { dia: e.cierre }, ...[e.activos, e.debe, e.patrimonio, e.deudaLarga, e.caja].map(mill)]; }) },
+      { nombre: "Balances usados", columnas: [{ titulo: "Cierre del balance (fecha)", ancho: 16 }, { titulo: "Presentado (fecha)", ancho: 16 }, { titulo: "Número en la CNV", ancho: 16 }, { titulo: "Enlace", ancho: 80 }], filas: t.partes.map((p): Dato[] => [{ dia: p.cierre }, { dia: p.presentado }, p.numero, { enlace: p.enlace }]) }],
+    fuentes: [[`Cuentas de la empresa: balances de ${nombre}${t.sola ? " sola, sin sus controladas," : ""} ante la Comisión Nacional de Valores. El último se presentó el ${f.dia(v.c.presentado)}.`, v.c.enlace]],
+    limites: [...LIMITES_TRIMESTRES.map((x): [string, string] => ["Cuentas de la empresa", x]), ["Cuentas de la empresa", v.c.moneda === "ARS" ? `Todos los montos de esa hoja están en plata de ${f.mes(v.c.cierre)}, para poder compararlos.` : "Los montos de esa hoja están en dólares."], ...loQueFalta(v.c).map((x): [string, string] => ["Dato que falta", x])],
+  };
   return {
-    filas: [[tema, "En pocas palabras", null, "", `${respuestaValor(v)} ${contraElMedio(v, medio, quienes)} ${cerraron(v)}${cuentasViejas(v) ? " Son cuentas viejas: ya tendría que haber un informe más nuevo." : ""}`.replace(/  +/g, " ")], ...renglones(v).map((r): Fila => [tema, r.rotulo, visto(r.cifra), r.unidad, r.palabras])],
+    filas,
     hojas: [{ nombre: "Cuentas de la empresa", columnas: [{ titulo: "Cierre del año contable (fecha)", ancho: 17 }, monto("Ventas"), monto("Ganancia o pérdida"), monto("Lo que tiene"), monto("Lo que debe"), monto("Lo que tiene, sin sus deudas"), monto("Deuda a más de un año, con intereses"), monto("Efectivo"), monto("Dividendos pagados")],
       filas: v.c.ejercicios.map((e): Dato[] => [{ dia: e.cierre }, ...[e.ventas, e.ganancia, e.activos, e.debe, e.patrimonio, e.deudaLarga, e.caja, e.dividendos].map(mill)]) }],
     fuentes: [[`Cuentas de la empresa: informe anual de ${nombre} ante la SEC, presentado el ${f.dia(v.c.presentado)}.`, v.c.enlace]],

@@ -213,6 +213,7 @@ figcaption { margin-top: 1.1rem; font-weight: 600; }
 .valor small { display: block; margin-top: .15rem; color: var(--tenue); }
 .descargas { margin-top: 1.75rem; }
 .descargas .nota { margin-top: .6rem; }
+.cuadro + h3 { margin-top: 2.25rem; }
 .cuadro { margin-top: .9rem; overflow-x: auto; }
 .cuadro table { min-width: 54rem; }
 .cuadro thead th { vertical-align: bottom; line-height: 1.25; }

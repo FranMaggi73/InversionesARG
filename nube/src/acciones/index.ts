@@ -1,4 +1,4 @@
-/** Acciones: el formulario y las ocho preguntas sobre una empresa. */
+/** Acciones: el formulario y las diez preguntas sobre una empresa. */
 import { seccionAdivinar } from "../adivinar.ts";
 import { seccionBalances } from "../balances.ts";
 import { seccionCaida } from "../caida.ts";
@@ -18,7 +18,9 @@ import { seccionRepartir } from "../repartir.ts";
 import { seccionRiesgo } from "../riesgo.ts";
 import { seccionValor } from "../seccion-valor.ts";
 import { seccionSenales } from "../seccion-senales.ts";
-import { probabilidad, REFERENCIAS } from "../senales.ts";
+import { probabilidad, REFERENCIAS, REGLAS_ACCIONES } from "../senales.ts";
+import { seccionDividendos } from "./dividendos.ts";
+import { seccionPuntaje } from "./puntaje.ts";
 import { COMO, valorDe } from "./valor.ts";
 import { irA } from "../rutas.ts";
 import { copiaVieja, otraVez, pedirUltimos, ultimosGuardados, type Ultimos } from "../ultimos.ts";
@@ -28,7 +30,7 @@ const DEMORA_MS = 400, INICIAL = "GGAL";
 
 function armar(raiz: HTMLElement, copia: Copia) {
   const principales = PRINCIPALES.filter((e) => copia.series[e.ticker]), cuantiles = new Map<string, Cuantiles>();
-  let ticker = copia.series[INICIAL] ? INICIAL : principales[0]!.ticker, monto = f.MONTO_INICIAL, medicion = HISTORICO[1], precios: Precios = alInstante(copia, ticker);
+  let ticker = copia.series[INICIAL] ? INICIAL : principales[0]!.ticker, monto = f.MONTO_INICIAL, anios = 5, medicion = HISTORICO[1], precios: Precios = alInstante(copia, ticker);
   let ultimos: Ultimos | null = ultimosGuardados(copia), motivo: string | undefined;
   // Los diez años se cuentan desde hoy, para que el mes no cambie solo cuando llegan precios nuevos
   let desde = sumarDias(f.hoyAca(), -3652).slice(0, 7);
@@ -45,8 +47,8 @@ function armar(raiz: HTMLElement, copia: Copia) {
     h("div", { class: "campo" }, h("label", { for: "empresa" }, "en acciones de"), lista),
     h("div", { class: "campo" }, h("span", { "aria-hidden": "true" }, "y miro a"), selector("plazo", "Plazo", HISTORICO.map((m) => [String(m.ruedas), m.plazo]), String(medicion.ruedas), (v) => { medicion = HISTORICO.find((m) => String(m.ruedas) === v)!; pintar(); })), error, trayendo);
   const estado = h("p", { class: "nota estado", role: "status" });
-  const historia = [seccionEsperar((mes) => { desde = mes; pintarHistoria(); }), seccionRepartir()], balances = seccionBalances(), ideas = seccionIdeas(), general = seccionGeneral(new URL(URL_MAS, document.baseURI).href), excel = descargas("de esta empresa", async () => { const c = contexto(), [m, todas] = await Promise.all([import("./excel.ts"), general.completo(c)]); return m.libro(c, todas); });
-  const caraOBarata = seccionValor("valor"), valor = { nodo: caraOBarata.nodo, pintar(c: Contexto) { const { v, medio, quienes, perfil: { senales, estado } } = valorDe(c); caraOBarata.pintar(c.empresa.nombre, v, medio, quienes, COMO); datos.pintar(senales, probabilidad(estado, REFERENCIAS.antecedentes.acciones, "una acción")); } }, datos = seccionSenales("senales");
+  const historia = [seccionEsperar((mes) => { desde = mes; pintarHistoria(); }), seccionRepartir()], balances = seccionBalances(), ideas = seccionIdeas(), general = seccionGeneral(new URL(URL_MAS, document.baseURI).href, (n) => { anios = n; pintarHistoria(); }), excel = descargas("de esta empresa", async () => { const c = contexto(), [m, todas] = await Promise.all([import("./excel.ts"), general.completo(c)]); return m.libro(c, todas); });
+  const caraOBarata = seccionValor("valor"), valor = { nodo: caraOBarata.nodo, pintar(c: Contexto) { const { x, medio, quienes, motivo } = valorDe(c), { senales, estado } = x.perfil; caraOBarata.pintar(c.empresa.nombre, x.valor, medio, quienes, COMO, motivo); dividendos.pintar(x, c.anios); puntaje.pintar(x); datos.pintar(senales, probabilidad(estado, REFERENCIAS.antecedentes.acciones, "una acción")); } }, datos = seccionSenales("senales", REGLAS_ACCIONES), dividendos = seccionDividendos(), puntaje = seccionPuntaje();
   const secciones = [seccionRiesgo(formulario, estado), seccionCaida(), ...historia, balances, valor, ideas];
   secciones[0]!.nodo.append(excel.nodo, enlaceGeneral());
 
@@ -66,7 +68,7 @@ function armar(raiz: HTMLElement, copia: Copia) {
       pintar();
     }, (e) => { bajando = undefined; throw e; });
   }
-  const contexto = (): Contexto => ({ empresa: empresa(ticker), monto, desde, medicion, cuantiles: calibrado(!!empresa(ticker).mas), prueba: empresa(ticker).mas ? PRUEBA_MAS : PRUEBA_PRINCIPALES, completar, precios, copia, ultimos, ...(motivo && { motivo }) });
+  const contexto = (): Contexto => ({ empresa: empresa(ticker), monto, desde, medicion, cuantiles: calibrado(!!empresa(ticker).mas), prueba: empresa(ticker).mas ? PRUEBA_MAS : PRUEBA_PRINCIPALES, anios, completar, precios, copia, ultimos, ...(motivo && { motivo }) });
   function pintar() {
     const c = contexto();
     for (const s of [...secciones, general]) s.pintar(c);
@@ -138,7 +140,7 @@ function armar(raiz: HTMLElement, copia: Copia) {
   });
   campo.addEventListener("blur", () => { const v = f.leerMonto(campo.value); if (v !== null) campo.value = f.entero(v); });
 
-  raiz.replaceChildren(secciones[0]!.nodo, datos.nodo, ...secciones.slice(1, -1).map((s) => s.nodo), seccionAdivinar(), ideas.nodo, general.nodo);
+  raiz.replaceChildren(secciones[0]!.nodo, datos.nodo, ...secciones.slice(1, -1).map((s) => s.nodo), dividendos.nodo, puntaje.nodo, seccionAdivinar(), ideas.nodo, general.nodo);
   traer(0);
   traerUltimos();
 }

@@ -13,7 +13,8 @@ import { peso, separar } from "../src/cedears/separar.ts";
 import type { Contexto } from "../src/contexto.ts";
 import type { Copia } from "../src/copia.ts";
 import { sumarDias } from "../src/cuentas.ts";
-import { empresa } from "../src/empresas.ts";
+import type { DeLaCnv } from "../src/cnv.ts";
+import { EMPRESAS, empresa } from "../src/empresas.ts";
 import { enNombre, general, noticias } from "../src/excel.ts";
 import type { Leidas } from "../src/leidas.ts";
 import type { Serie, Series } from "../src/splits.ts";
@@ -33,7 +34,9 @@ const DIAS = ["2025-12-23", "2026-03-02", "2026-06-01", "2026-12-23"], serie = (
 const base = { bajada: 0, hasta: DIAS.at(-1)!, cer: serie(100, 110, 120, 150), dolar: serie(1000, 1000, 1100, 1200), tasa: { fechas: Array.from({ length: 75 }, (_, i) => sumarDias("2025-12-20", i * 5)), cierres: Array(75).fill(20) } };
 const copia = (series: Series): Copia => ({ ...base, series, fechas: DIAS, mas: [], plata: {} });
 const contexto = (c: Copia, t = Object.keys(c.series)[0]!): Contexto => ({ empresa: empresa(t), monto: 100_000, copia: c, ultimos: null, precios: { ...base, serie: c.series[t]!, alDia: true } }) as unknown as Contexto;
-const deAcciones = (series: Series, balances = {}) => { const c = copia(series), a = acciones(contexto(c), c, 1, balances); sano(a); return a; };
+/** Sin cuentas de empresas; por defecto, ninguna pagó dividendos y está confirmado. */
+const cnv = (dividendos: DeLaCnv["dividendos"] = Object.fromEntries(EMPRESAS.map((e) => [e.ticker, { desde: "", pagos: [] }]))): DeLaCnv => ({ empresas: {}, motivos: {}, dividendos, ccl: serie(1000, 1000, 1100, 1250) });
+const deAcciones = (series: Series, balances = {}, trae = cnv()) => { const c = copia(series), a = acciones(contexto(c), c, 1, balances, trae); sano(a); return a; };
 
 test("acciones: lo común, contra la inflación y el plazo fijo", () => {
   const a = deAcciones({ GGAL: serie(100, 50, 80, 300), YPFD: serie(100, 90, 95, 130), PAMP: serie(100, 100, 100, 110) });
@@ -41,7 +44,7 @@ test("acciones: lo común, contra la inflación y el plazo fijo", () => {
   assert.match(dice(a), /La que más rindió fue Galicia: \$ 100\.000 pasaron a ser \$ 300\.000\. La que menos rindió fue Pampa Energía: \$ 110\.000\./);
   assert.match(dice(a), /La peor caída fue la de Galicia: en el medio llegó a bajar 50,0 %\. Pampa Energía no bajó\./);
   assert.match(dice(a), /no tenemos balances/);
-  assert.deepEqual(a.filas.map((f) => n(f.filter((_, i) => !a.columnas[i]!.soloExcel).map((c) => c.texto).join(" · ").replace(/ · ([\d,]+ veces|perdió plata|sin dato) · \d+ · \d+ · sin dato$/, " · SEÑALES"))), ["Galicia (GGAL) · $ 300.000 · 100,0 % más · 146,0 % más · 50,0 % · SEÑALES", "Pampa Energía (PAMP) · $ 110.000 · 26,7 % menos · 9,8 % menos · 0,0 % · SEÑALES", "YPF (YPFD) · $ 130.000 · 13,3 % menos · 6,6 % más · 10,0 % · SEÑALES"]);
+  assert.deepEqual(a.filas.map((f) => n(f.filter((_, i) => !a.columnas[i]!.soloExcel).map((c) => c.texto).join(" · ").replace(/ · sin dato · sin dato · no pagó · sin total · (.*) · \d+ · \d+ · sin dato$/, " · $1 · SEÑALES"))), ["Galicia (GGAL) · $ 300.000 · 100,0 % más · 140,0 % · 50,0 % · $ 300.000 · 100,0 % más · 146,0 % más · SEÑALES", "Pampa Energía (PAMP) · $ 110.000 · 26,7 % menos · −12,0 % · 0,0 % · $ 110.000 · 26,7 % menos · 9,8 % menos · SEÑALES", "YPF (YPFD) · $ 130.000 · 13,3 % menos · 4,0 % · 10,0 % · $ 130.000 · 13,3 % menos · 6,6 % más · SEÑALES"]);
 });
 test("acciones: empates, todas iguales, ninguna, una sola y vacío", () => {
   assert.match(dice(deAcciones({ GGAL: serie(100, 90, 90, 300), YPFD: serie(10, 9, 9, 30), PAMP: serie(1, 1, 1, 1) })), /Las que más rindieron fueron Galicia y YPF, empatadas:.*La peor caída fue la de Galicia y YPF/);
@@ -54,18 +57,26 @@ test("acciones: empates, todas iguales, ninguna, una sola y vacío", () => {
   assert.match(vacio.aparte.join(), /Galicia: no tenemos precios/);
 });
 test("acciones: sin tasa no se habla del plazo fijo; quien no tiene historia queda aparte, con el motivo", () => {
-  const c = copia({ GGAL: serie(100, 90, 95, 130), YPFD: serie(100, 90, 130), PAMP: { fechas: DIAS.slice(0, 3), cierres: [1, 2, 3] } }), a = acciones(contexto(c), { ...c, tasa: { fechas: ["2025-12-20"], cierres: [20] } }, 1, {});
+  const c = copia({ GGAL: serie(100, 90, 95, 130), YPFD: serie(100, 90, 130), PAMP: { fechas: DIAS.slice(0, 3), cierres: [1, 2, 3] } }), a = acciones(contexto(c), { ...c, tasa: { fechas: ["2025-12-20"], cierres: [20] } }, 1, {}, cnv());
   sano(a);
   assert.match(dice(a), /Con el plazo fijo no pudimos comparar/);
-  assert.deepEqual([a.filas.length, ver(a, 0, "Contra el plazo fijo").texto, a.referencias.length], [1, "sin dato", 2]);
+  assert.deepEqual([a.filas.length, ver(a, 0, "Solo el precio, contra el plazo fijo").texto, a.referencias.length], [1, "sin dato", 2]);
   assert.deepEqual(a.aparte, ["Pampa Energía: su último precio es del 01/06/2026, anterior al de los demás.", "YPF: no tenemos precios anteriores al 02/03/2026."]);
 });
 test("acciones: los balances cuentan solo años confirmados", () => {
   const s = serie(1, 1, 1, 2), anios = (t: string) => [...t].map((x, i) => ({ anio: 2017 + i, signo: ({ g: "gano", p: "perdio", d: "sin confirmar" } as const)[x as "g"] }));
   const a = deAcciones({ GGAL: s, YPFD: s, PAMP: s, EDN: s }, { GGAL: anios("gggggggg"), YPFD: anios("dggggggg"), PAMP: anios("gpppppdd"), EDN: anios("dddddddd") });
-  assert.match(dice(a), /Tenemos los balances de 3\. Con ganancia en todos los años que pudimos confirmar entre 2017 y 2024: Galicia y YPF\. La menor cantidad de años con ganancia es 1: Pampa Energía\. De las otras 1 no tenemos|De la otra no tenemos/);
+  assert.match(dice(a), /y los tenemos de 3\. Con ganancia en todos los años que pudimos confirmar entre 2017 y 2024: Galicia y YPF\. La menor cantidad de años con ganancia es 1: Pampa Energía\. De las otras 1 no tenemos|De la otra no tenemos/);
   assert.deepEqual(Object.fromEntries(a.filas.map((f) => [f[0]!.texto.split(" ")[0], f[a.columnas.findIndex((c) => c.titulo === "Años con ganancia")]!.texto])), { Edenor: "sin dato", Galicia: "8 de 8", Pampa: "1 de 6", YPF: "7 de 7" });
   assert.match(a.limites.join(), /A Edenor, Pampa Energía e YPF|A Edenor, Pampa Energía y YPF/);
+});
+test("acciones: con dividendos, el resumen usa el total; sin confirmar, va solo el precio y se dice al lado", () => {
+  const pago = (pesos: number) => ({ fecha: "2026-06-01", pesos, numero: "1", enlace: "https://aif2.cnv.gov.ar/x" }), a = deAcciones({ GGAL: serie(100, 100, 100, 120), YPFD: serie(100, 100, 100, 130), PAMP: serie(100, 100, 100, 110) }, {}, cnv({ GGAL: { desde: "", pagos: [pago(50)] }, YPFD: { desde: "2026-06-02", motivo: "falta un formulario", pagos: [pago(50)] }, PAMP: { desde: "", pagos: [] } }));
+  // Galicia: 1,2 por 1,5 es 1,8, contra una inflación de 1,5 y un dólar de 1,25
+  assert.deepEqual(["Con $ 100.000 y los dividendos, hoy tendrías", "Con dividendos, contra la inflación", "Con dividendos, en dólares de la bolsa", "Solo el precio, contra la inflación", "Dividendos por año"].map((t) => [0, 2].map((i) => n(a.filas[i]![a.columnas.findIndex((c) => n(c.titulo) === t)]!.texto))), [["$ 180.000", "$ 130.000 (solo precio)"], ["20,0 % más", "13,3 % menos (solo precio)"], ["44,0 %", "4,0 % (solo precio)"], ["20,0 % menos", "13,3 % menos"], ["52,1 %", "sin confirmar"]]);
+  assert.match(dice(a), /A la inflación le ganó 1 de las 3 empresas\..*La que más rindió fue Galicia: \$ 100\.000 pasaron a ser \$ 180\.000\..*suman los dividendos de 2 de las 3,.*De la otra no pudimos confirmar todos los pagos/);
+  assert.match(a.aclaraciones!.join(), /YPF: falta un formulario/);
+  assert.match(dice(deAcciones({ GGAL: serie(100, 100, 100, 120) }, {}, cnv({}))), /son solo del precio/);
 });
 test("acciones: con otra fecha que la ficha, se dice", () => {
   const c = copia({ GGAL: serie(1, 1, 1, 2) }), x = contexto(c), a = acciones({ ...x, precios: { ...x.precios, serie: { fechas: [...DIAS, "2026-12-28"], cierres: [1, 1, 1, 2, 3] } } }, c, 1, {});
@@ -133,8 +144,8 @@ test("las frases concuerdan en número y género", () => {
 test("los análisis de arriba, también los vacíos y los que tienen huecos, dan un Excel sano", async () => { assert.ok(pendientes.length > 12); await Promise.all(pendientes); });
 test("el Excel del análisis: números con signo, huecos vacíos y nada que se ejecute", async () => {
   const a = deAcciones({ GGAL: serie(100, 90, 95, 130) }), x = await leer(general({ ...a, aparte: ["=1+1", "con \"comillas\"; <b> & 'algo'"] })), h = x["Comparación"]!;
-  assert.deepEqual(h.encabezados, ["Empresa", "Código", "Con $ 100.000, hoy tendrías (pesos)", "Contra la inflación (%)", "Contra el plazo fijo (%)", "Peor caída, en pesos (%)", "Precio contra la ganancia de un año (veces)", "Señales en contra", "Señales a favor", "Años con ganancia", "Años que se pudieron confirmar, de 8"]);
-  assert.deepEqual([h.filas[0]!.slice(0, 6), h.filas[0]!.slice(-2)], [["Galicia", "GGAL", 130000, -13.3, 6.6, 10], [null, null]]);
+  assert.deepEqual(h.encabezados, ["Empresa", "Código", "Con $ 100.000 y los dividendos, hoy tendrías (pesos)", "Con dividendos, contra la inflación (%)", "Con dividendos, en dólares de la bolsa (%)", "¿Las columnas «con dividendos» los suman?", "Peor caída, en pesos (%)", "Precio contra la ganancia de los últimos 4 trimestres (veces)", "Balances hasta (fecha)", "Dividendos por año, contra el precio de hoy (%)", "Puntaje, de 1 a 5", "Solo el precio: con $ 100.000, hoy tendrías (pesos)", "Solo el precio, contra la inflación (%)", "Solo el precio, contra el plazo fijo (%)", "Señales en contra", "Señales a favor", "Años con ganancia", "Años que se pudieron confirmar, de 8"]);
+  assert.deepEqual([[...h.filas[0]!.slice(0, 7), ...h.filas[0]!.slice(11, 14)], h.filas[0]!.slice(-2)], [["Galicia", "GGAL", 130000, -13.3, 4, "sí", 10, 130000, -13.3, 6.6], [null, null]]);
   assert.deepEqual(x["Fuentes y límites"]!.filas.filter((f) => f[0] === "Queda aparte").map((f) => f[1]), ["=1+1", "con \"comillas\"; <b> & 'algo'"]);
 });
 test("noticias: fórmulas, letras raras y enlaces con problemas quedan como texto", async () => {

@@ -22,10 +22,10 @@ export const aniosDesde = (hasta: string, hoy: string) => Math.max(1, (Date.pars
 export interface Banco { cer: Serie; dolar: Serie; /** Plazo fijo de personas, % nominal anual. */ tasa: Serie }
 /**
  * `series` empieza con las 16 principales; `sumarMas` le agrega las otras. `mas` dice cuáles hay para pedir.
- * `plata` es cuánto se negocia en un día común, en pesos, de cada una de las otras.
+ * `plata` es cuánto se negoció por día de bolsa, en pesos y en promedio, desde `plataDesde` hasta la última fecha.
  */
-export interface Copia extends Banco { bajada: number; series: Series; hasta: string; fechas: string[]; mas: string[]; plata: Record<string, number> }
-export const VERSION = 3;
+export interface Copia extends Banco { bajada: number; series: Series; hasta: string; fechas: string[]; mas: string[]; plata: Record<string, number>; plataDesde?: string }
+export const VERSION = 4;
 /** `alDia` es falso si hubo que quedarse con la copia; `motivo` dice por qué. */
 export interface Precios extends Banco { serie: Serie; alDia: boolean; motivo?: string }
 
@@ -38,7 +38,7 @@ function leerSerie(fechas: string[], codigo: Codigo): Serie {
 export function leerCopia(v: any): Copia {
   if (v?.version !== VERSION || !Array.isArray(v.dias) || Number.isNaN(Date.parse(v.bajada))) throw new Error("copia desconocida");
   const fechas = fechasDe(v.inicio, v.dias), serie = (codigo: Codigo) => leerSerie(fechas, codigo);
-  return { bajada: Date.parse(v.bajada), hasta: fechas.at(-1)!, fechas, mas: v.mas ?? [], plata: {}, cer: serie(v.cer), dolar: serie(v.dolar), tasa: serie(v.tasa), series: Object.fromEntries(Object.entries<any>(v.precios).map(([t, x]) => [t, serie(x)])) };
+  return { bajada: Date.parse(v.bajada), hasta: fechas.at(-1)!, fechas, mas: v.mas ?? [], plata: { ...v.plata }, ...(v.plataDesde && { plataDesde: v.plataDesde }), cer: serie(v.cer), dolar: serie(v.dolar), tasa: serie(v.tasa), series: Object.fromEntries(Object.entries<any>(v.precios).map(([t, x]) => [t, serie(x)])) };
 }
 export const bajarCopia = async (url: string) => leerCopia(await bajarJson(url, 3_000_000));
 

@@ -39,7 +39,7 @@ export function copiaFija() {
   const parte = (mas: boolean) => Object.fromEntries(EMPRESAS.filter((e) => !!e.mas === mas).map((e) => [e.ticker, precios[e.ticker]!])), base = { version: VERSION, bajada: `${FIN}T22:00:00.000Z` };
   const mas = { ...base, precios: parte(true), plata: Object.fromEntries(EMPRESAS.filter((e) => e.mas).map((e) => [e.ticker, e.ticker === "BMA" ? 3.9e9 : 1.2e7])) };
   return { mas, datos: {
-    ...base, mas: Object.keys(mas.precios), inicio: fechas[0]!, dias: distancias(fechas), precios: parte(false),
+    ...base, mas: Object.keys(mas.precios), inicio: fechas[0]!, dias: distancias(fechas), precios: parte(false), plata: Object.fromEntries(EMPRESAS.filter((e) => !e.mas).map((e) => [e.ticker, 2e9])), plataDesde: fechas.at(-63)!,
     cer: codificar(anios.map((a) => 2 * Math.exp(inflacion(a)))), dolar: codificar(anios.map((a, i) => (fechas[i]! < "2010-06-01" ? null : 2.5 * Math.exp(0.9 * inflacion(a))))),
     tasa: codificar(anios.map((a, i) => (fechas[i]! < "2010-01-04" ? null : tramos([[2010, 10], [2018, 24], [2023, 75], [2023.95, 120], [2024.5, 35], [2027, 24]])(a)))),
   } };

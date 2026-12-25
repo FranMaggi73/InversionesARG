@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const RAIZ = join(import.meta.dirname, "..");
-export interface Apartado { id: string; guion: string; archivo: string }
+export interface Apartado { id: string; guion: string; archivo: string; /** Cuánto puede tardar, si no son 5: la primera vez que baja todo, la CNV lleva unos 15. */ minutos?: number }
 export const APARTADOS: readonly Apartado[] = [
   { id: "acciones", guion: "scripts/copia.ts", archivo: "src/copia/datos.json" },
   { id: "bonos", guion: "scripts/bonos.ts", archivo: "src/bonos/precios-bonos.json" },
@@ -16,6 +16,8 @@ export const APARTADOS: readonly Apartado[] = [
 ];
 /** Las cuentas de las empresas (scripts/valor.ts). No es un apartado: sin ellas, la página dice que no tiene ese dato. */
 export const VALOR: Apartado = { id: "cuentas de las empresas", guion: "scripts/valor.ts", archivo: "src/copia/valor.json" };
+/** Los balances de los últimos trimestres y los dividendos (scripts/cnv.ts). Usa las copias de arriba. */
+export const CNV: Apartado = { id: "balances y dividendos", guion: "scripts/cnv.ts", archivo: "src/copia/cnv.json", minutos: 40 };
 /** Los antecedentes y las del medio (scripts/referencias.ts): se calculan con las copias de arriba, sin pedir nada. */
 export const REFERENCIAS: Apartado = { id: "referencias", guion: "scripts/referencias.ts", archivo: "src/copia/referencias.json" };
 /** Una copia vacía tiene versión 0: ningún guion la toma por buena, y la próxima vez se vuelve a intentar. */
@@ -31,12 +33,12 @@ export function armarTodas(apartados: readonly Apartado[], raiz = RAIZ, args: st
       mkdirSync(dirname(ruta), { recursive: true });
       writeFileSync(ruta, '{"version":0}');
     }
-    return spawnSync(process.execPath, [join(raiz, a.guion), ...args], { stdio: "inherit", timeout: 300_000 }).status !== 0;
+    return spawnSync(process.execPath, [join(raiz, a.guion), ...args], { stdio: "inherit", timeout: (a.minutos ?? 5) * 60_000 }).status !== 0;
   });
 }
 
 if (import.meta.main) {
-  const fallaron = armarTodas([...APARTADOS, VALOR, REFERENCIAS], RAIZ, process.argv.slice(2));
-  for (const a of fallaron) console.error(`ATENCIÓN: falló la copia de ${a.id} (${a.guion}). ${a.id === "acciones" || a === VALOR || a === REFERENCIAS || !vacia(a) ? "" : "Ese apartado no va a aparecer en el menú. "}Las demás siguieron.`);
+  const fallaron = armarTodas([...APARTADOS, VALOR, CNV, REFERENCIAS], RAIZ, process.argv.slice(2));
+  for (const a of fallaron) console.error(`ATENCIÓN: falló la copia de ${a.id} (${a.guion}). ${a.id === "acciones" || a === VALOR || a === CNV || a === REFERENCIAS || !vacia(a) ? "" : "Ese apartado no va a aparecer en el menú. "}Las demás siguieron.`);
   if (fallaron.some((a) => a.id === "acciones")) process.exitCode = 1;
 }

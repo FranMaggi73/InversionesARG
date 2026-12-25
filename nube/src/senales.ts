@@ -9,9 +9,10 @@ import type { Balances } from "./balances.ts";
 import { peorCaida, sumarDias } from "./cuentas.ts";
 import * as f from "./formato.ts";
 import { esperando, lugarDeHoy, medidoEn, movimiento, type Lugar, type Tramo } from "./pasado.ts";
+import { periodoDe, type Repartido } from "./dividendos.ts";
 import { leerReferencias } from "./referencias.ts";
 import type { Serie } from "./splits.ts";
-import { enVeces, grupoDe, QUIENES, type Medio, type Valor } from "./valor.ts";
+import { DEUDA_BANCO, enVeces, grupoDe, QUIENES, type Medio, type Valor } from "./valor.ts";
 
 export const REFERENCIAS = leerReferencias(DATOS);
 export type Lado = "en contra" | "a favor" | "neutra";
@@ -33,15 +34,23 @@ export const REGLAS: readonly [string, string][] = [
   ["Dividendos", "A favor si en el año repartió 4 % del precio de hoy o más. Si no, neutra."],
   ["Se negocia poco", "En contra si en un día común se mueven menos de $ 100 millones."],
 ];
+/** Las de las acciones: los mismos límites, sobre los últimos 4 trimestres y los dividendos del período elegido. */
+const EN_ACCIONES: Readonly<Record<string, [string, string]>> = {
+  "Ganancia del último año": ["Ganancia de los últimos 4 trimestres", "En contra si perdió plata o si ganó al menos 25 % menos que en los 4 anteriores. A favor si ganó al menos 25 % más."],
+  "Ventas del último año": ["Ventas de los últimos 4 trimestres", "Contra los 4 anteriores: en contra si bajaron 10 % o más. A favor si subieron 10 % o más."],
+  Dividendos: ["Dividendos", "A favor si en el período elegido repartió, por año, 4 % del precio de hoy o más. Si no, neutra. Si no pudimos confirmar todos los pagos, no hay señal."],
+  "Se negocia poco": ["Se negocia poco", "En contra si por día se mueven menos de $ 100 millones, en promedio, en los últimos 3 meses de la copia."],
+};
+export const REGLAS_ACCIONES: readonly [string, string][] = REGLAS.map((r) => EN_ACCIONES[r[0]] ?? r);
 const lado = (malo: boolean, bueno: boolean): Lado => (malo ? "en contra" : bueno ? "a favor" : "neutra");
 const pct = (v: number) => ({ cifra: redondo(v), decimales: 1, unidad: "%" });
 const dice = (v: number, menos: string, mas: string) => `${v < 0 ? menos : mas} ${f.pct(Math.abs(redondo(v)))}`;
 
-export interface Entrada { serie: Serie; cer: Serie; /** En CEDEARs, el de la bolsa. */ dolar?: Serie; hasta: string; valor: Valor | null; balances?: Balances[string]; /** Pesos por día, si se negocia poco. */ poco?: number | null; medios?: Record<string, Medio | null> }
+export interface Entrada { serie: Serie; cer: Serie; /** En CEDEARs, el de la bolsa. */ dolar?: Serie; hasta: string; valor: Valor | null; balances?: Balances[string]; /** Pesos por día, si se negocia poco. */ poco?: number | null; /** De las acciones: lo que pagó en el período elegido. */ reparto?: Repartido | null; medios?: Record<string, Medio | null> }
 /** Todo lo que se mide de un papel, siempre igual. Los cambios son fracciones, contra la inflación. */
 export interface Perfil { uno: number | null; tres: number | null; seis: number | null; doce: number | null; tresAnios: number | null; cinco: number | null; enDolares: number | null; lugar: Lugar; mueve: number | null; caida: number; tramos: Tramo[]; estado: Estado | null; senales: Senal[] }
 
-export function perfil({ serie, cer, dolar, hasta, valor: v, balances, poco, medios = REFERENCIAS.medios }: Entrada): Perfil {
+export function perfil({ serie, cer, dolar, hasta, valor: v, balances, poco, reparto, medios = REFERENCIAS.medios }: Entrada): Perfil {
   const desde = (d: string) => contraInflacion(serie, cer, d, hasta), hace = (n: number) => desde(haceAnios(hasta, n)), real = medidoEn(serie, cer, true), lugar = lugarDeHoy(real), mueve = movimiento(serie.cierres), viene = comoViene(serie, cer, hasta), doce = hace(1), tres = desde(sumarDias(hasta, -TRES_MESES)), cinco = hace(5), s: Senal[] = [];
   // Es la misma cuenta, con el dólar en lugar de la inflación
   const enDolares = dolar ? contraInflacion(serie, dolar, haceAnios(hasta, 1), hasta) : null;
@@ -54,11 +63,11 @@ export function perfil({ serie, cer, dolar, hasta, valor: v, balances, poco, med
   s.push({ senal: lugar.bajo < -0.5 ? "Muy lejos de su precio más alto" : "Distancia a su precio más alto", lado: lado(lugar.bajo < -0.5, false), ...pct(lugar.bajo), dato: lugar.bajo < -0.0005 ? `está ${f.pct(-redondo(lugar.bajo))} abajo del de ${f.mes(lugar.cuando)}, contando la inflación` : "está en su precio más alto, contando la inflación", periodo: `Desde ${f.mes(real.fechas[0]!)}`, fecha: hasta, porque: "Quien compró arriba todavía pierde. Puede volver o no: haber estado más alto no asegura nada.", peso: 8 });
   if (mueve !== null) s.push({ senal: mueve > 0.6 ? "Se mueve mucho" : mueve < 0.3 ? "Se mueve poco" : "Se mueve lo común", lado: lado(mueve > 0.6, mueve < 0.3), ...pct(mueve), dato: `su precio se mueve ${f.pct(redondo(mueve))}, llevado a un año`, periodo: "Últimos 3 meses", fecha: hasta, porque: "Cuanto más se mueve, más se puede perder en poco tiempo. Importa sobre todo si vas a necesitar la plata pronto.", peso: 7 });
   if (v) {
-    const u = v.ultimo, cierre = v.c.cierre, periodo = `Año que cerró en ${f.mes(cierre)}`, g = u.ganancia, medio = medios[grupoDe(v, !!dolar)] ?? null, quienes = QUIENES[grupoDe(v, !!dolar)];
-    if (g !== null && g < 0) s.push({ senal: "Perdió plata en su último año", lado: "en contra", cifra: Math.round(Number((g / 1e6).toPrecision(3))), decimales: 0, unidad: `millones, en la moneda de su informe (${v.c.moneda})`, dato: "su último balance dio pérdida", periodo, fecha: cierre, porque: "Una empresa que pierde plata tiene que achicarse, endeudarse o pedirles más a sus dueños.", peso: 1 });
-    else if (v.ganancia !== null) s.push({ senal: v.ganancia <= -0.25 ? "Su ganancia cayó fuerte" : v.ganancia >= 0.25 ? "Su ganancia creció fuerte" : "Su ganancia cambió poco", lado: lado(v.ganancia <= -0.25, v.ganancia >= 0.25), ...pct(v.ganancia), dato: `ganó ${f.pct(Math.abs(redondo(v.ganancia)))} ${v.ganancia < 0 ? "menos" : "más"} que el año anterior`, periodo, fecha: cierre, porque: "A la larga, el precio de una empresa depende de lo que gana.", peso: 1 });
-    if (v.ventas !== null) s.push({ senal: v.ventas <= -0.1 ? "Vende menos" : v.ventas >= 0.1 ? "Vende más" : "Vende parecido", lado: lado(v.ventas <= -0.1, v.ventas >= 0.1), ...pct(v.ventas), dato: `vendió ${f.pct(Math.abs(redondo(v.ventas)))} ${v.ventas < 0 ? "menos" : "más"} que el año anterior`, periodo, fecha: cierre, porque: "Las ventas cambian menos que la ganancia de un año a otro: muestran si el negocio crece. También suben si compró otra empresa.", peso: 9 });
-    if (v.deudas !== null) s.push({ senal: v.c.banco ? "Deudas de un banco" : v.deudas > 2 / 3 ? "Debe mucho" : v.deudas < 0.5 ? "Debe poco" : "Debe una parte intermedia", lado: v.c.banco ? "neutra" : lado(v.deudas > 2 / 3, v.deudas < 0.5), ...pct(v.deudas), dato: `debe ${f.pct(redondo(v.deudas))} de todo lo que tiene`, periodo: `Al ${f.dia(cierre)}`, fecha: cierre, porque: v.c.banco ? "En un banco es normal que sea alto: los depósitos son deudas." : "Con mucha deuda, un mal año se siente más.", peso: 4 });
+    const u = v.ultimo, cierre = v.c.cierre, cuatro = v.c.trimestres, periodo = cuatro ? `4 trimestres, del ${f.dia(cuatro.desde)} al ${f.dia(cierre)}` : `Año que cerró en ${f.mes(cierre)}`, anterior = cuatro ? "en los 4 trimestres anteriores" : "el año anterior", g = u.ganancia, medio = medios[grupoDe(v, !!dolar)] ?? null, quienes = QUIENES[grupoDe(v, !!dolar)];
+    if (g !== null && g < 0) s.push({ senal: cuatro ? "Perdió plata en los últimos 4 trimestres" : "Perdió plata en su último año", lado: "en contra", cifra: Math.round(Number((g / 1e6).toPrecision(3))), decimales: 0, unidad: `millones, en la moneda de su informe (${v.c.moneda})`, dato: cuatro ? "sus últimos 4 trimestres juntos dan pérdida" : "su último balance dio pérdida", periodo, fecha: cierre, porque: "Una empresa que pierde plata tiene que achicarse, endeudarse o pedirles más a sus dueños.", peso: 1 });
+    else if (v.ganancia !== null) s.push({ senal: v.ganancia <= -0.25 ? "Su ganancia cayó fuerte" : v.ganancia >= 0.25 ? "Su ganancia creció fuerte" : "Su ganancia cambió poco", lado: lado(v.ganancia <= -0.25, v.ganancia >= 0.25), ...pct(v.ganancia), dato: `ganó ${f.pct(Math.abs(redondo(v.ganancia)))} ${v.ganancia < 0 ? "menos" : "más"} que ${anterior}`, periodo, fecha: cierre, porque: "A la larga, el precio de una empresa depende de lo que gana.", peso: 1 });
+    if (v.ventas !== null) s.push({ senal: v.ventas <= -0.1 ? "Vende menos" : v.ventas >= 0.1 ? "Vende más" : "Vende parecido", lado: lado(v.ventas <= -0.1, v.ventas >= 0.1), ...pct(v.ventas), dato: `vendió ${f.pct(Math.abs(redondo(v.ventas)))} ${v.ventas < 0 ? "menos" : "más"} que ${anterior}`, periodo, fecha: cierre, porque: "Las ventas cambian menos que la ganancia de un año a otro: muestran si el negocio crece. También suben si compró otra empresa.", peso: 9 });
+    if (v.deudas !== null) s.push({ senal: v.c.banco ? (cuatro ? "Deudas de un banco o de la bolsa" : "Deudas de un banco") : v.deudas > 2 / 3 ? "Debe mucho" : v.deudas < 0.5 ? "Debe poco" : "Debe una parte intermedia", lado: v.c.banco ? "neutra" : lado(v.deudas > 2 / 3, v.deudas < 0.5), ...pct(v.deudas), dato: `debe ${f.pct(redondo(v.deudas))} de todo lo que tiene`, periodo: `Al ${f.dia(cierre)}`, fecha: cierre, porque: v.c.banco ? cuatro ? DEUDA_BANCO : "En un banco es normal que sea alto: los depósitos son deudas." : "Con mucha deuda, un mal año se siente más.", peso: 4 });
     for (const [k, senal, que, porque] of [["veces", "contra lo que gana", "lo que ganó en un año", "Si gana lo mismo, tarda esos años en juntar lo que cuesta. Cara puede ser porque se espera que crezca; barata, porque se espera que gane menos."], ["sobrePatrimonio", "contra lo que tiene", "lo que tiene, sin sus deudas", "Con menos de 1 se paga menos de lo que dicen sus cuentas. A veces es una oportunidad y a veces es que rinde poco."]] as const) {
       const x = v[k], m = k === "veces" ? medio?.veces : medio?.patrimonio;
       if (x === null || !m) continue;
@@ -66,9 +75,10 @@ export function perfil({ serie, cer, dolar, hasta, valor: v, balances, poco, med
     }
     if (v.dividendo !== null) s.push({ senal: v.dividendo >= 0.04 ? "Reparte buenos dividendos" : "Reparte poco o nada", lado: lado(false, v.dividendo >= 0.04), ...pct(v.dividendo), dato: `repartió ${f.pct(redondo(v.dividendo))} de lo que cuesta hoy`, periodo, fecha: cierre, porque: "Es plata que se cobra sin vender. No es seguro que la repita.", peso: 12 });
   }
+  if (reparto?.confirmado) { const buenos = reparto.porAnio >= 0.04; s.push({ senal: buenos ? "Reparte buenos dividendos" : reparto.pagos.length ? "Reparte poco" : "No repartió dividendos", lado: lado(false, buenos), ...pct(reparto.porAnio), dato: reparto.pagos.length ? `pagó ${f.pct(redondo(reparto.porAnio))} por año de lo que cuesta hoy, en ${reparto.pagos.length} ${reparto.pagos.length === 1 ? "pago" : "pagos"}` : "no pagó dividendos en plata en ese tiempo", periodo: periodoDe(reparto), fecha: reparto.pagos.at(-1)?.fecha ?? hasta, porque: "Es plata que se cobra sin vender. No es seguro que la repita.", peso: 12 }); }
   const ciertos = balances?.filter((a) => a.signo !== "sin confirmar") ?? [];
   if (ciertos.length) { const gano = ciertos.filter((a) => a.signo === "gano").length, n = ciertos.length; s.push({ senal: n - gano >= n / 2 ? "Pierde plata seguido" : gano === n ? "Gana plata todos los años" : "Gana plata la mayoría de los años", lado: lado(n - gano >= n / 2, gano === n), cifra: gano, decimales: 0, unidad: `años de ${n}`, dato: `ganó plata en ${gano} de ${n} años`, periodo: `De ${ciertos[0]!.anio} a ${ciertos.at(-1)!.anio}`, fecha: ciertos.at(-1)!.cierre ?? hasta, porque: "Muestra si la ganancia es algo de siempre o de un año bueno.", peso: 10 }); }
-  if (poco) s.push({ senal: "Se negocia poco", lado: "en contra", cifra: Math.round(poco / 1e5) / 10, decimales: 1, unidad: "millones de pesos por día", dato: `en un día común se mueven unos ${f.plata(poco)}`, periodo: "Últimos 3 meses de la copia", fecha: hasta, porque: "Para vender rápido quizás haya que aceptar un precio más bajo.", peso: 6.5 });
+  if (poco) s.push({ senal: "Se negocia poco", lado: "en contra", cifra: Math.round(poco / 1e5) / 10, decimales: 1, unidad: "millones de pesos por día", dato: `se mueven unos ${f.plata(poco)} por día, en promedio`, periodo: "Últimos 3 meses de la copia", fecha: hasta, porque: "Para vender rápido quizás haya que aceptar un precio más bajo.", peso: 6.5 });
   return { uno: desde(sumarDias(hasta, -30)), tres, seis: desde(sumarDias(hasta, -182)), doce, tresAnios: hace(3), cinco, enDolares, lugar, mueve, caida: -(peorCaida(real.cierres)?.cambio ?? 0), tramos: esperando(serie, cer, hasta), estado: viene?.estado ?? null, senales: ordenar(s) };
 }
 const LADOS: readonly Lado[] = ["en contra", "a favor", "neutra"];

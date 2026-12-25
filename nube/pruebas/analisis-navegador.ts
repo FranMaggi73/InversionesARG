@@ -95,7 +95,7 @@ const pruebas: Record<string, () => Promise<void>> = {
   async "los tres, en computadora y teléfono: análisis a la vista, sin desborde ni errores de consola"() {
     for (const id of APARTADOS) await Promise.all(([["computadora", 1280, 900], ["telefono", 390, 844], ["angosto", 320, 640]] as const).map(async ([nombre, width, height]) => {
       const { c, p, errores, pedidos } = await abrir(id, { viewport: { width, height } }), zona = `#${id}-analisis`;
-      const frases = await p.locator(`${zona} .conclusiones li`).count(), filas = await p.locator(`${zona} tbody tr`).count();
+      const frases = await p.locator(`${zona} .conclusiones li`).count(), filas = await p.locator(`${zona} .principal tbody tr`).count();
       assert.ok(frases >= 3 && frases <= 6, `${id}: ${frases} conclusiones`);
       if (!REALES) assert.equal(filas, { acciones: 41, bonos: 10, cedears: 20 }[id], id);
       assert.doesNotMatch(await texto(p, zona), /undefined|NaN|null|Infinity/);
@@ -217,17 +217,17 @@ const pruebas: Record<string, () => Promise<void>> = {
       const referencias = await p.locator(`${zona} .referencias > div`).evaluateAll((l) => l.map((x) => [x.children[0]!.textContent!, x.children[1]!.textContent!]));
       for (const [k, v] of referencias) esta(`${n(k!)}: ${n(v!)}`, "la referencia");
       // Cada celda de la pantalla, contra la columna del mismo título: signo, unidad y tipo
-      const tabla = await p.locator(`${zona} table tr`).evaluateAll((l) => l.map((r) => [...r.children].map((x) => x.textContent!))), titulos = tabla[0]!.map(n), donde = titulos.map((x) => h.encabezados.findIndex((y) => y.startsWith(x)));
+      const tabla = await p.locator(`${zona} .principal tr`).evaluateAll((l) => l.map((r) => [...r.children].map((x) => x.textContent!))), titulos = tabla[0]!.map(n), donde = titulos.map((x) => h.encabezados.findIndex((y) => y.startsWith(x)));
       assert.ok(donde.every((x) => x >= 0), `${titulos} contra ${h.encabezados}`);
       assert.equal(h.filas.length, tabla.length - 1);
       tabla.slice(1).forEach((f, i) => f.forEach((crudo, j) => {
-        const visto = n(crudo), v = h.filas[i]![donde[j]!]!, k = `${id}, ${f[0]}, ${titulos[j]}: ${JSON.stringify(v)} contra ${visto}`;
+        const visto = n(crudo).replace(/ \(solo precio\)$/, ""), v = h.filas[i]![donde[j]!]!, k = `${id}, ${f[0]}, ${titulos[j]}: ${JSON.stringify(v)} contra ${visto}`;
         if (!j) return assert.ok(visto.startsWith(v as string) && visto.includes(h.filas[i]![h.encabezados.indexOf("Código")] as string), k);
-        if (["sin dato", "ni cobrando todo", "perdió plata"].includes(visto)) return assert.equal(v, null, k);
+        if (["sin dato", "ni cobrando todo", "perdió plata", "sin confirmar", "sin total"].includes(visto)) return assert.equal(v, null, k);
         if (/^\d{2}\/\d{2}\/\d{4}$/.test(visto)) return assert.deepEqual(v, { fecha: visto.split("/").reverse().join("-") }, k);
         const anios = /^(\d+) de (\d+)$/.exec(visto);
         if (anios) return assert.deepEqual([v, h.filas[i]!.at(-1)], [Number(anios[1]), Number(anios[2])], k);
-        const num = /([−-]?)([\d.]+(?:,\d+)?)/.exec(visto), esperado = visto === "igual" ? 0 : Number(num![2]!.replaceAll(".", "").replace(",", ".")) * (/mill/.test(visto) ? 1e6 : 1) * (num![1] || visto.endsWith("menos") ? -1 : 1);
+        const num = /([−-]?)([\d.]+(?:,\d+)?)/.exec(visto), esperado = visto === "igual" || visto === "no pagó" ? 0 : Number(num![2]!.replaceAll(".", "").replace(",", ".")) * (/mill/.test(visto) ? 1e6 : 1) * (num![1] || visto.endsWith("menos") ? -1 : 1);
         assert.ok(typeof v === "number" && Math.abs(v - esperado) < 1e-6 * Math.max(1, Math.abs(esperado)), k);
       }));
       assert.deepEqual(errores, []);
@@ -240,9 +240,9 @@ const pruebas: Record<string, () => Promise<void>> = {
       await p.locator(`${zona} input[value="10"]`).check({ force: true });
       assert.notEqual(await texto(p, `${zona} .bajada`), antes);
       if (!REALES) assert.match(await texto(p, `${zona} .banda`), aparte);
-      const largo = await p.locator(`${zona} tbody tr`).count();
+      const largo = await p.locator(`${zona} .principal tbody tr`).count();
       await p.locator(`${zona} input[value="${corto}"]`).check({ force: true });
-      assert.ok(await p.locator(`${zona} tbody tr`).count() >= largo);
+      assert.ok(await p.locator(`${zona} .principal tbody tr`).count() >= largo);
       if (!REALES) assert.equal(await p.locator(`${zona} .banda li`).count(), 0);
       await c.close();
     }
@@ -251,10 +251,10 @@ const pruebas: Record<string, () => Promise<void>> = {
     let hay = false;
     const { c, p } = await abrir("acciones", { hayMas: () => hay }), zona = "#acciones-analisis";
     assert.match(await texto(p, zona), /Faltan 25 empresas: no pudimos traer sus precios/);
-    assert.equal(await p.locator(`${zona} tbody tr`).count(), 16);
+    assert.equal(await p.locator(`${zona} .principal tbody tr`).count(), 16);
     hay = true;
     await p.locator(`${zona} .enlace`).click();
-    await p.waitForFunction(() => document.querySelectorAll("#acciones-analisis tbody tr").length === 41);
+    await p.waitForFunction(() => document.querySelectorAll("#acciones-analisis .principal tbody tr").length === 41);
     assert.doesNotMatch(await texto(p, zona), /Faltan 25/);
     await c.close();
   },

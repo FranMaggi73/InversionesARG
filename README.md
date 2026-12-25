@@ -27,7 +27,7 @@ El estudio completo, con lo que falló: [investigacion/RESULTADOS.md](investigac
 
 ## Qué muestra
 
-- **41 acciones.** Qué puede pasar en 2 semanas o 1 mes, la peor caída desde 2006, y cómo le fue a quien compró y esperó, contra la inflación, un plazo fijo y el dólar oficial. También qué cambiaba al repartir entre varias.
+- **41 acciones.** Qué puede pasar en 2 semanas o 1 mes, la peor caída desde 2006, y cómo le fue a quien compró y esperó, contra la inflación, un plazo fijo y el dólar oficial. También qué cambiaba al repartir entre varias, qué dividendos pagó y cuánto rindió contándolos, y un puntaje de 1 a 5 con sus reglas a la vista.
 - **10 bonos en dólares del Estado.** Qué prometen pagar y cuándo, cuánto se podía perder en el medio y qué pasó las veces que el Estado no pagó.
 - **20 CEDEARs.** Cuánto de lo que ganaste lo hizo la empresa y cuánto el dólar.
 - **Señales a favor y en contra**, con las mismas reglas para todos y a la vista. En una acción, por ejemplo: cómo viene, cuánto se mueve y, si hay datos, cuánto debe, si gana plata y si está cara o barata.
@@ -53,11 +53,11 @@ El detalle de cada una está en [nube/README.md](nube/README.md).
 
 ## Fuentes y límites
 
-Los precios son de [data912.com](https://data912.com), un proyecto gratuito que no es una fuente oficial. La inflación, el dólar y las tasas son del [Banco Central](https://www.bcra.gob.ar). Los balances son los que presentan las empresas ante la [SEC](https://www.sec.gov) de Estados Unidos.
+Los precios son de [data912.com](https://data912.com), un proyecto gratuito que no es una fuente oficial. La inflación, el dólar y las tasas son del [Banco Central](https://www.bcra.gob.ar). Los balances y los dividendos de las acciones son los que cada empresa presenta ante la [Comisión Nacional de Valores](https://www.cnv.gov.ar); los de los CEDEARs, ante la [SEC](https://www.sec.gov) de Estados Unidos.
 
 - Solo están las empresas que siguen en la bolsa. Con las que quebraron o se fueron, los resultados serían peores.
-- Los resultados de acciones y CEDEARs no cuentan dividendos, impuestos ni comisiones.
-- Hay cuentas de 13 de las 41 acciones: las demás no presentan informes anuales propios ante la SEC. De los CEDEARs, las tienen las 17 empresas; los otros 3 son fondos.
+- Ningún resultado cuenta impuestos ni comisiones. En las acciones, los dividendos se suman solo si se pudieron confirmar todos los del período; si no, dice que es solo el precio. En los CEDEARs no se cuentan.
+- Las cuentas de las 41 acciones son de sus últimos 4 trimestres, y se actualizan solo al publicar. De los CEDEARs, tienen cuentas las 17 empresas; los otros 3 son fondos.
 - Lo que pasó antes no dice qué va a pasar. **Nada de esto es asesoramiento financiero.**
 
 ## Cómo se hizo

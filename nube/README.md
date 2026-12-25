@@ -12,7 +12,7 @@ npm ci
 npm run demo
 ```
 
-Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con pausas: tarda unos dos minutos.
+Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, los balances y los dividendos, con pausas: tarda unos veinte minutos. Las siguientes, unos cinco como mucho, porque cada ficha de la CNV se baja una sola vez.
 
 ## Los apartados
 
@@ -24,7 +24,8 @@ Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con 
 | `src/bonos/`, `src/cedears/` | Ver [Bonos](#bonos) y [CEDEARs](#cedears) |
 | `src/listas.ts` | La lista de bonos de data912 (`arg_bonds`): un solo pedido por hora en cada visita |
 | `scripts/copias.ts` | Arma las copias de todos, una por vez. Si falla una, avisa y siguen las demás; si esa no tenía copia anterior, el apartado no aparece en el menú |
-| `scripts/valor.ts` | Las cuentas de 13 acciones y 17 CEDEARs, del último informe anual de cada una ante la SEC. Ver [Las señales](#las-señales) |
+| `scripts/valor.ts` | Las cuentas de 17 CEDEARs, del último informe anual de cada una ante la SEC. Baja también las de 13 acciones, que sirven para controlar los balances de la CNV. Ver [Las señales](#las-señales) |
+| `scripts/cnv.ts` | Los últimos 4 trimestres y los dividendos de las 41 acciones, de la Comisión Nacional de Valores. Ver [Balances y dividendos](#balances-y-dividendos) |
 | `scripts/referencias.ts` | Los antecedentes y las empresas del medio, con los precios y las cuentas ya bajados. No pide nada a nadie |
 
 Las noticias y la economía están abajo de todos. Al abrir Acciones no se baja nada de los otros.
@@ -39,6 +40,7 @@ Los tres apartados tienen lo mismo:
 - **«Descargar Excel»** (`src/descargas.ts`, `src/excel.ts` y el `excel.ts` de cada apartado). Es la única descarga: está en lo que se elige (una acción, un bono o un CEDEAR, con su monto y su fecha), en el análisis general y en las noticias. El archivo se entiende solo, para una persona o para la IA a la que se lo suba:
   - «Resumen»: qué es, la fecha de los precios, el aviso de que no es una recomendación, y cada resultado de la pantalla con su número, su unidad y en palabras.
   - Arriba de todo del «Resumen», la lectura directa: cuántas señales en contra y a favor, las que más pesan con su número, y qué pasó las otras veces.
+  - En Acciones, «Puntaje», «Por sector», «Balances usados» y «Dividendos», con la fecha al lado de cada cifra de balance.
   - «Señales», «Medidas», «Frente a las demás», «Antecedentes», «Cuentas de la empresa», «Según cuánto se esperó» y, en los bonos, «Si vendés antes» y «Si dejan de pagar». El general trae las mismas medidas para todos, para filtrar y ordenar. También cuánto da hoy un plazo fijo y cómo le fue contra la inflación.
   - Una hoja por tabla: precios (la historia que ya está cargada, con inflación, dólar y tasa), balances, pagos o la comparación. Los encabezados van en la primera fila, con la unidad; los números y las fechas son números y fechas de Excel; un dato que falta queda vacío.
   - «Fuentes y límites»: fuentes, período, las reglas de las señales, qué no cuenta, qué no trae el archivo, datos sin confirmar y la dirección de la página.
@@ -51,7 +53,7 @@ Los tres apartados tienen lo mismo:
 «¿Qué dicen los datos?» y «¿Está cara o barata?» salen de datos que la página ya tiene. Nadie los carga a mano.
 
 - **Señales** (`src/senales.ts`, `src/bonos/senales.ts`). Cada una es a favor, en contra o neutra, con su número, período y fecha. Las reglas son las mismas para todos y están escritas en la página y en el Excel. Se fijaron antes de ver a quién le tocaba cada una, salvo la de deudas: ya se habían visto las cifras, y por eso usa los cortes de siempre (dos tercios y la mitad). Varias miran el mismo precio, así que contarlas no es una nota. La página no dice comprar ni vender.
-- **Cuentas** (`scripts/valor.ts`, `src/valor.ts`). La SEC no deja que una página le pregunte desde el navegador: se bajan al publicar, y como mucho una vez por semana. Solo se baja un informe si hay uno nuevo; la primera vez son 30. Si la SEC no responde, quedan las anteriores. De las otras 28 acciones no hay informe, y se dice.
+- **Cuentas** (`scripts/valor.ts`, `src/valor.ts`). La SEC no deja que una página le pregunte desde el navegador: se bajan al publicar, y como mucho una vez por semana. Solo se baja un informe si hay uno nuevo; la primera vez son 30. Si la SEC no responde, quedan las anteriores. Las acciones no usan ese informe: ver [Balances y dividendos](#balances-y-dividendos).
 - **La misma plata.** Un balance argentino está en pesos de su fecha de cierre. Para comparar dos años se toman del mismo informe, y se controla que el patrimonio del año anterior se haya actualizado como la inflación (5 % de tolerancia). Si no pasa, la variación queda vacía. Las 30 pasan.
 - **Antecedentes** (`src/antecedentes.ts`). Qué pasó 3 y 12 meses después, las otras veces que un papel venía perdiendo o ganando más de 25 % contra la inflación. No es el predictor: son veces contadas. Inclina la balanza solo si el margen de 95 % (2.000 sorteos por bloques de dos años) no toca el cero y las dos mitades de la historia van para el mismo lado.
 
@@ -65,6 +67,18 @@ Los tres apartados tienen lo mismo:
 
 Ninguno inclina la balanza, y la página lo dice así. En los CEDEARs hay muy pocos casos antes de 2021.
 
+### Balances y dividendos
+
+Solo de las acciones; los CEDEARs siguen con el informe anual. `scripts/cnv.ts` los trae al publicar, no antes ni después: un balance que se presenta después no está hasta la próxima vez. Lo único escrito a mano es el CUIT de cada empresa.
+
+- **De dónde salen.** De la lista pública de cada empresa en la CNV y de los datos cargados en cada ficha (`scripts/fichas.ts`), no de los PDF. Va de a un pedido, con pausas, y guarda lo leído en `src/copia/cnv-fichas.json`. Si el sitio rechaza un pedido, no insiste: queda lo anterior y avisa.
+- **Los últimos 4 trimestres** (`scripts/trimestres.ts`). Los balances vienen acumulados: es lo que va del año, más el año pasado entero, menos lo mismo del año pasado. En pesos, cada parte se lleva antes a plata del último cierre, con el CER de 45 días después, que es el que ya incluye la inflación de ese mes. Una empresa que lleva sus cuentas en dólares las presenta en pesos: cada trimestre vuelve a dólares con el promedio del mayorista, o con el del cierre si la empresa convierte así.
+- **Los controles.** La unidad (pesos, miles o millones) se deduce del capital, las acciones y los dividendos, y tienen que coincidir. La moneda, de cuánto cambió el patrimonio del año anterior de un balance al siguiente. Lo que tiene debe ser lo que debe más lo propio. Las que presentan 20-F se comparan con la SEC. Si algo no pasa, esa cifra queda vacía y se dice el motivo.
+- **Los dividendos** (`scripts/dividendos.ts`, `src/dividendos.ts`). Salen del formulario de pago de la CNV y, si falta, del aviso ante la SEC. Yahoo sirve solo para saber si falta alguno: no se publica nada de ahí. Que no haya formulario no quiere decir que no hubo pago, así que cada empresa tiene una fecha desde la que su lista está completa. Un período que empieza antes dice «sin confirmar», no 0.
+- **El rendimiento total** supone que cada dividendo compra más acciones ese día. En dólares usa el de la bolsa (CCL), con la misma serie de los CEDEARs. Si los dividendos están sin confirmar, va solo el precio y lo dice al lado.
+- **El puntaje** (`src/puntaje.ts`). De 1 a 5 en cinco factores: precio 30, ganancia 25, deudas 20, cuánto se negocia 15 y dividendos 10. Las reglas se escribieron antes de calcular el de ninguna empresa. Si falta un factor, su peso se reparte; con menos de 70 de 100 no hay total. No cuenta la recompra de acciones: no hay un dato confiable para todas. Es un resumen, no una predicción.
+- **Por sector** va la empresa del medio. Con una o dos no hay un medio, y va la cifra de cada una.
+
 Lo que sigue es sobre Acciones, hasta [Bonos](#bonos).
 
 ## Qué responde
@@ -73,7 +87,9 @@ Lo que sigue es sobre Acciones, hasta [Bonos](#bonos).
 |---|---|
 | ¿Qué puede pasar? | El rango de `modules/model_trainer.py` (`calibrar` y `rango`), a 10 y 21 ruedas, los dos plazos medidos |
 | ¿Qué dicen los datos? | Las señales y los antecedentes. Ver [Las señales](#las-señales) |
-| ¿Está cara o barata? | El precio de hoy contra lo que la empresa gana y tiene, según su último informe ante la SEC |
+| ¿Está cara o barata? | El precio de hoy contra lo que la empresa gana y tiene, según sus últimos 4 trimestres ante la CNV |
+| ¿Reparte dividendos? | Lo que pagó en el período del análisis general, por año y contra el precio de hoy |
+| ¿Qué puntaje tiene? | Los cinco factores de [Balances y dividendos](#balances-y-dividendos) |
 | ¿Cuánto puede doler? | La mayor caída desde un máximo desde 2006, en pesos y contando la inflación |
 | ¿Y si hubiera comprado y esperado? | Precio de la acción contra el CER, el plazo fijo y el dólar minorista del Banco Central |
 | ¿Y si reparto entre varias? | La misma plata en una sola empresa o en partes iguales entre 2 a 4, desde el mismo día |
@@ -105,7 +121,7 @@ La regla está en `scripts/elegir.ts` y se escribió antes de bajar los precios.
 - **Se negocian poco:** GARO, GBAN, GRIM, INTR, RIGO y ROSE. **Poca historia o ninguna:** A3, ECOG, EDLH, EDSH, HSAT, IEB, INAG, RAGH, REGE, REIT y VALO. **Demasiadas filas sin precio:** DOME y POLL.
 - Una división de menos de 18 % puede haber pasado sin que la veamos.
 
-Cada grupo calibra el rango con sus propias empresas y tiene su propia medición, publicada en [RESULTADOS.md](../investigacion/RESULTADOS.md#las-otras-25-empresas-de-la-página). De las que mueven menos de $ 100 millones en un día común (la mediana de 63 ruedas al armar la copia), la página avisa que se negocian poco.
+Cada grupo calibra el rango con sus propias empresas y tiene su propia medición, publicada en [RESULTADOS.md](../investigacion/RESULTADOS.md#las-otras-25-empresas-de-la-página). De las que mueven menos de $ 100 millones por día (el promedio de las últimas 63 ruedas de la copia), la página avisa que se negocian poco.
 
 ### El último precio de todas
 
@@ -118,7 +134,7 @@ Está en `src/ultimos.ts`.
 
 ### Cada cuánto volver a publicar
 
-Ya no hace falta hacerlo seguido: alcanza con **cada tres meses**, y cuando se agregue un split a la tabla. Lo que envejece es esto:
+Ya no hace falta hacerlo seguido: alcanza con **cada tres meses**, cuando ya se presentaron los balances del trimestre (a mediados de marzo, mayo, agosto y noviembre), y cuando se agregue un split a la tabla. Lo que envejece es esto:
 
 | La copia tiene | Rango a 1 mes, empresa de volatilidad media | La empresa que más cambia | Empresas que se apartarían sin haber tenido un split |
 |---|---|---|---|
@@ -143,7 +159,7 @@ La página tiene que seguir diciendo la verdad sola. Se prueba con `npm run test
 - **Una división o un cambio de proporción nuevo** no se muestra como caída. Si data912 corrige la historia, sigue todo al día. Si no la corrige, esa empresa queda en la copia y se dice, hasta que alguien la agregue a la tabla. Una caída de verdad de más de 33 % en un día, que el resto no tuvo, se trata igual.
 - **El dólar de los CEDEARs y de los bonos** se compara con el de la copia. El límite se agranda con los años y, en los CEDEARs, con la inflación.
 - **Los bonos** descuentan solos los pagos cuya fecha ya pasó. La página no puede comprobar que el Estado los haya hecho, y lo aclara.
-- **Lo que se queda quieto:** los balances, las cuentas de las empresas (con más de 18 meses se avisa que son viejas), los antecedentes, la empresa del medio, las cifras de «¿se puede adivinar?», la cantidad de acciones por CEDEAR y qué empresas están.
+- **Lo que se queda quieto:** los balances, las cuentas de las empresas (se avisa que son viejas con más de 18 meses en los CEDEARs y con más de 200 días en las acciones), los dividendos, los antecedentes, la empresa del medio, las cifras de «¿se puede adivinar?», la cantidad de acciones por CEDEAR y qué empresas están.
 
 ## El plazo fijo
 
@@ -154,7 +170,7 @@ Es la serie 1190 del Banco Central, «Tasa de interés de depósitos a plazo fij
 - **Años de control**, de enero a enero: 2019, 58 % contra 52 % de inflación; 2023, 157 % contra 153 %; 2025, 38 % contra 31 %.
 - **Huecos.** El más largo es de 7 días, por feriados. Hasta 10 días vale la última tasa. Con más, o antes de 2010, el plazo fijo no se muestra y la página dice por qué.
 - Un dato nuevo que cambia por 4 o más respecto del anterior no se usa.
-- El plazo fijo cuenta intereses y la acción no cuenta dividendos: es despareja en contra de la acción, y la página lo dice a la vista.
+- En «¿Y si hubiera comprado y esperado?», el plazo fijo cuenta intereses y la barra de la acción, solo el precio. La página lo dice a la vista y, si los dividendos de ese tiempo están confirmados, abajo da la cuenta con ellos.
 
 ## Repartir
 
@@ -246,7 +262,8 @@ npx vite pruebas -c pruebas/cedears.vite.ts --open /cedears.html           # ver
 ## Límites
 
 - Las 41 empresas son las que hoy siguen cotizando. Faltan las que dejaron de hacerlo, y eso mejora la historia.
-- No cuenta dividendos, impuestos ni comisiones.
+- No cuenta impuestos ni comisiones. Los dividendos se suman solo en las columnas y frases que lo dicen, y nunca en los CEDEARs.
+- Los balances en dólares se rearman desde los pesos: pueden diferir algunos puntos de los que informa la empresa.
 - La tasa del plazo fijo es un promedio: cada banco paga distinto.
 - El dólar minorista del Banco Central empieza en junio de 2010. Durante el cepo no cualquiera podía comprarlo.
 - El CER sigue a la inflación oficial, que entre 2007 y 2015 fue muy cuestionada por baja.
@@ -266,7 +283,7 @@ Las tipografías se sirven desde el mismo sitio: Saira y Asap, de Omnibus-Type, 
 ## Pruebas
 
 ```
-npm test                                # balances, cuentas, datos, paridad con Python, cifras publicadas y textos
+npm test                                # balances, trimestres, dividendos, puntaje, cuentas, datos, paridad con Python, cifras publicadas y textos
 npm run build && npm run test:navegador # Acciones y el menú, en Edge real; CANAL=chrome para Chrome, CAPTURAS=carpeta para guardar imágenes
 npm run build && npm run test:analisis  # análisis general y Excel en los tres, celda por celda contra la pantalla; REALES=1 usa las copias de verdad
 npm run build && npm run test:futuro    # la misma página 6 meses, 1 año y 2 años después, con precios nuevos y sin ellos

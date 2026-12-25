@@ -1,6 +1,9 @@
 /** 3. ¿Y si hubiera comprado y esperado? Contra la inflación, un plazo fijo y el dólar oficial, para todas las empresas. */
 import { comienzos, esperar, perdidas, plazoFijo, sumarDias } from "./cuentas.ts";
+import { redondo } from "./analisis.ts";
+import { CNV } from "./cnv.ts";
 import type { Contexto, Seccion } from "./contexto.ts";
+import { cuantoElDolar, reinvertido, repartio } from "./dividendos.ts";
 import { barra, boton, h, icono, plegable, ubicar } from "./dom.ts";
 import { empresa } from "./empresas.ts";
 import * as f from "./formato.ts";
@@ -44,11 +47,20 @@ export function compra(c: Contexto) {
   const hasta = u && propio ? u.dia : [serie, cer, dolar].map((s) => s.fechas.at(-1)!).sort()[0]!, inicios = comienzos(serie.fechas, hasta).filter((d) => d <= c.copia.hasta);
   if (!inicios.length) return null;
   const desde = inicios.find((d) => d.slice(0, 7) >= c.desde) ?? inicios.at(-1)!, x = esperar(serie, cer, dolar, desde, hasta)!;
-  return { propio: !!propio, serie, cer, dolar, tasa, hasta, inicios, desde, x, plazo: plazoFijo(tasa, x.desde, x.hasta) };
+  // Cuántas veces se multiplicó sumando los dividendos. null si no se pudieron confirmar todos los de ese tiempo
+  const reparto = repartio(CNV.dividendos[c.empresa.ticker], x.desde, x.hasta, serie.cierres.at(-1)!, cer), con = reparto.confirmado ? x.accion * reinvertido(reparto.pagos, serie) : null, ccl = cuantoElDolar(CNV.ccl, x.desde, x.hasta);
+  return { propio: !!propio, serie, cer, dolar, tasa, hasta, inicios, desde, x, plazo: plazoFijo(tasa, x.desde, x.hasta), reparto, con, enDolares: con && ccl ? con / ccl - 1 : null };
 }
 /** Cuándo se consultó la lista de últimos precios, y qué quiere decir. */
 export const consultado = (u: Ultimos) => `el último precio que informaba data912 el ${f.momento(u.hora)}, que puede ser de ese día o del último día de bolsa`;
 
+/** Lo mismo que «hoy tendrías», con los dividendos. Falta si no se pudieron confirmar. */
+function conDividendos({ x, reparto, con, enDolares }: NonNullable<ReturnType<typeof compra>>, monto: number): string {
+  if (con === null) return `La acción no cuenta los dividendos, la parte de la ganancia que algunas empresas reparten. No los sumamos porque no pudimos confirmar todos los de ese tiempo: ${reparto.motivo}. Si pagó, le habría ido algo mejor.`;
+  if (!reparto.pagos.length) return "La acción no pagó dividendos en plata en ese tiempo, así que no falta sumar nada.";
+  const real = con / x.inflacion - 1;
+  return `La acción no cuenta los dividendos, la parte de la ganancia que algunas empresas reparten. Si los usabas para comprar más acciones, hoy tendrías ${f.plata(monto * con)}. Contra la inflación, es un cambio de ${f.pct(redondo(real))}${enDolares === null ? "" : `; en dólares de la bolsa, de ${f.pct(redondo(enDolares))}`}.`;
+}
 export function seccionEsperar(alElegir: (mes: string) => void): Seccion {
   const titular = h("h2", { id: "t-esperar", "aria-live": "polite" }), cuerpo = h("div", {}), cuantas = h("h3", {}), lista = h("div", {}), faltaron = h("p", { class: "error", role: "status" }), panel = plegable(cuantas, lista, faltaron), nota = h("p", { class: "nota" });
   let traer: Contexto["completar"] | null = null;
@@ -93,7 +105,7 @@ export function seccionEsperar(alElegir: (mes: string) => void): Seccion {
         ...(plazo ? [{ clase: "plazo", rotulo: "Plazo fijo renovado cada 30 días: hoy tendrías", valor: c.monto * plazo }] : []),
         ...(x.dolar ? [{ clase: "dolar", rotulo: "Dólares al precio oficial: hoy tendrías", valor: c.monto * x.dolar }] : [])]),
       h("p", { class: "bajada" }, `Tener muchos más pesos no alcanza, porque todo aumentó. En poder de compra, los ${f.monto(c.monto)} que ponías en ${c.empresa.nombre} en ${f.mes(desde)} hoy serían ${f.plata(c.monto * x.accion / x.inflacion)}.`),
-      h("p", { class: "aviso" }, h("strong", {}, "Ojo: la comparación es despareja. "), "El plazo fijo cuenta los intereses. La acción no cuenta los dividendos, la parte de la ganancia que algunas empresas reparten: con ellos le habría ido algo mejor."),
+      h("p", { class: "aviso" }, h("strong", {}, "Ojo: la comparación es despareja. "), `El plazo fijo cuenta los intereses. ${conDividendos(hecha, c.monto)}`),
       h("p", {}, plazo ? "La tasa del plazo fijo es un promedio: cada banco paga distinto. " : x.desde < tasa.fechas[0]! ? "El plazo fijo no aparece porque el Banco Central publica esa tasa para personas desde enero de 2010. " : "El plazo fijo no aparece porque no pudimos traer la tasa de estos días del Banco Central. ",
         x.dolar ? "Durante el cepo, cuando comprar dólares estaba limitado, no cualquiera conseguía el dólar oficial." : "El dólar oficial no aparece porque el Banco Central publica ese dato desde junio de 2010."),
       h("p", { class: "aviso" }, h("strong", {}, "El momento cambia todo. "), `Probamos comprar ${c.empresa.nombre} al empezar cada mes desde ${f.mes(inicios[0]!)}. De ${p.total} comienzos, en ${p.perdio} hoy estarías perdiendo contra la inflación.`));

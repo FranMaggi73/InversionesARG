@@ -546,7 +546,7 @@ const pruebas: Record<string, () => Promise<void>> = {
       await p.focus("#empresa");
       await p.keyboard.type("Havanna");
       await p.waitForFunction(() => /en Havanna\. En las/.test(document.querySelector("#riesgo .respuesta")!.textContent!));
-      assert.match(await texto(p, "#riesgo"), /Se negocia poco\. En un día común, entre todos compran y venden unos \$ 12 millones en acciones de Havanna/);
+      assert.match(await texto(p, "#riesgo"), /Se negocia poco\. Por día, en promedio, entre todos compran y venden unos \$ 12 millones en acciones de Havanna/);
       await p.getByText(`Precios de Havanna al ${f.dia(sumarDias(HASTA, 3))}`).waitFor();
       // La lista del último precio ya la tenía: no se vuelve a pedir
       assert.match(await texto(p, "#esperar > .nota"), /último precio que informaba data912/);

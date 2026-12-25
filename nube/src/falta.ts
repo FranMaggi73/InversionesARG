@@ -5,6 +5,12 @@ export const FALTA_EMPRESA: readonly string[] = [
   "Los dividendos de las empresas cuyo informe no los separa: esas celdas están vacías, y eso no quiere decir que no repartan. Los cambios de precio tampoco los suman.",
   "Lo que está pasando en la política, la economía o cada empresa: hay que buscarlo en las noticias.",
 ];
+/** Lo de las acciones. Sus cuentas salen de la CNV. */
+export const FALTA_ACCION: readonly string[] = [
+  "Los balances que las empresas presentaron después de que se publicó la página.", FALTA_EMPRESA[1]!,
+  "Los dividendos que no pudimos confirmar: donde dice «sin confirmar», eso no quiere decir que la empresa no reparta.",
+  "La recompra de acciones propias: no tenemos un dato confiable de todas las empresas.", FALTA_EMPRESA[4]!,
+];
 export const FALTA_SIEMPRE: readonly string[] = [
   "Tu situación: para qué es la plata, cuándo la vas a necesitar, cuánto podés perder y qué otras inversiones o deudas tenés.", "Las comisiones de tu banco o agente y los impuestos.", "Cuánto rinden hoy otras opciones que no están en este archivo, como fondos comunes o bonos en pesos.",
 ];

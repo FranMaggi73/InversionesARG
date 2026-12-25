@@ -12,10 +12,12 @@ import { aSerie, DESDE, direccion, interpretar } from "../src/data912.ts";
 import { BCRA, CER, DOLAR, TASA } from "../src/bcra.ts";
 import { VERSION } from "../src/copia.ts";
 import { EMPRESAS, PRINCIPALES } from "../src/empresas.ts";
-import { corregirSplits, mediana, type Serie, type Series } from "../src/splits.ts";
+import { corregirSplits, type Serie, type Series } from "../src/splits.ts";
 
 const CARPETA = join(import.meta.dirname, "../src/copia"), DATOS = join(CARPETA, "datos.json"), MAS = join(CARPETA, "mas.json");
-const PAUSA_MS = 1000, HORAS = 12, PARADA = 5, MAX_AFUERA = 4, RUEDAS_PLATA = 63;
+const PAUSA_MS = 1000, HORAS = 12, PARADA = 5, MAX_AFUERA = 4;
+/** Los tres meses de bolsa que se miran para saber cuánto se negocia por día. */
+const RUEDAS_PLATA = 63;
 
 const pausa = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function json(url: string): Promise<any> {
@@ -54,15 +56,17 @@ export function emparejar(crudas: Series): { series: Series; hasta: string; ulti
   return { series, hasta, ultima, atrasadas: siguen.filter(([, s]) => s.fechas.at(-1)! < ultima).map(([t]) => t), paradas };
 }
 
+/** El promedio por día de bolsa, con tres cifras. Un día en que nadie compró ni vendió cuenta como cero. */
+export const porDia = (movio: ReadonlyMap<string, number>, dias: readonly string[]) => Number((dias.reduce((a, d) => a + (movio.get(d) ?? 0), 0) / dias.length).toPrecision(3));
+
 async function armar() {
-  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }), crudas: Series = {}, plata: Record<string, number> = {};
+  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }), crudas: Series = {}, movio: Record<string, Map<string, number>> = {};
   const banco = Promise.all([serieBcra(CER, hoy), serieBcra(DOLAR, hoy), serieBcra(TASA, hoy)]);
   banco.catch(() => {}); // se espera más abajo
   for (const { ticker } of EMPRESAS) {
     const filas = interpretar(await json(direccion(ticker)), hoy);
     crudas[ticker] = aSerie(filas);
-    // Dos cifras: es para tener una idea de cuánto se negocia en un día común
-    plata[ticker] = Number(mediana(filas.slice(-RUEDAS_PLATA).map((x) => x.c * x.v)).toPrecision(2));
+    movio[ticker] = new Map(filas.map((x) => [x.date, x.c * x.v]));
     await pausa(PAUSA_MS);
   }
   const { series: parejas, hasta, ultima, atrasadas, paradas } = emparejar(crudas);
@@ -78,13 +82,14 @@ async function armar() {
   // Un día en que solo tiene precio alguna de las menos negociadas no cuenta como día de bolsa
   const fechas = [...new Set(principales.flatMap((t) => series[t]!.fechas))].sort(), bajada = new Date().toISOString();
   const precios = (tickers: string[]) => Object.fromEntries(tickers.map((t) => { const s = series[t]!, mapa = new Map(s.fechas.map((f, i) => [f, s.cierres[i]!])); return [t, codificar(fechas.map((f) => mapa.get(f) ?? null))]; }));
+  const dias = fechas.slice(-RUEDAS_PLATA), plata = (tickers: string[]) => Object.fromEntries(tickers.map((t) => [t, porDia(movio[t]!, dias)]));
   mkdirSync(CARPETA, { recursive: true });
-  escribir(MAS, { version: VERSION, bajada, precios: precios(mas), plata: Object.fromEntries(mas.map((t) => [t, plata[t]])) });
+  escribir(MAS, { version: VERSION, bajada, precios: precios(mas), plata: plata(mas) });
   escribir(DATOS, {
     version: VERSION, bajada, mas, inicio: fechas[0], dias: distancias(fechas), cer: codificar(fechas.map((f) => valorAl(cer, f))), dolar: codificar(fechas.map((f) => valorAl(dolar, f))),
     // Si la serie se corta, la copia no sigue repitiendo la última tasa
     tasa: codificar(fechas.map((f) => (tasa.fechas.some((d) => d <= f && d >= sumarDias(f, -TASA_VENCE)) ? valorAl(tasa, f) : null))),
-    precios: precios(principales),
+    precios: precios(principales), plata: plata(principales), plataDesde: dias[0],
   });
   console.log(`copia: ${Object.keys(series).length} empresas, precios al ${fechas.at(-1)}`);
 }

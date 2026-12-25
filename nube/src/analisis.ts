@@ -33,6 +33,8 @@ export interface Analisis {
   aparte: string[]; limites: string[]; fuentes: Fuente[];
   /** Solo para el Excel: lo que más pesa, las hojas de más con sus aclaraciones, y lo que el archivo no trae. */
   lectura?: [dato: string, palabras: string][]; hojas?: () => Hoja[]; aclaraciones?: [tipo: string, detalle: string][]; falta?: readonly string[];
+  /** Más cuadros, después de la tabla. */
+  tablas?: readonly { titulo: string; nota: string; columnas: string[]; filas: string[][] }[];
   /** Todos, con las mismas medidas: para comparar a uno con los demás. */
   fichados?: readonly Fichado[];
   /** Para decir en el Excel cuánto da un plazo fijo. */
@@ -97,11 +99,11 @@ export function cayeron(filas: readonly { nombre: string; caida: number }[], g: 
 }
 
 /** Cuál cuesta más y cuál menos, contra lo que gana. Vacío si no hay con qué comparar. */
-export function segunValor(filas: readonly { nombre: string; valor: Valor | null }[]): string[] {
+export function segunValor(filas: readonly { nombre: string; valor: Valor | null }[], cuando = "en su último año"): string[] {
   const con = filas.flatMap((x) => (x.valor?.veces ? [{ nombre: x.nombre, veces: x.valor.veces }] : [])), perdieron = filas.filter((x) => x.valor?.perdio).map((x) => x.nombre);
   if (con.length < 2) return [];
   const e = extremos(con, (x) => x.veces, (x) => enVeces(x.veces).texto), quien = (x: typeof con) => nombres(x.map((y) => y.nombre));
-  return [`Contra lo que ganó en su último año, ${e.menos.length === 1 ? "la empresa más barata es" : "las empresas más baratas son"} ${quien(e.menos)}: ${e.menos.length === 1 ? "cuesta" : "cuestan"} ${enVeces(e.menos[0]!.veces).texto} esa ganancia. ${e.mas.length === 1 ? "La más cara es" : "Las más caras son"} ${quien(e.mas)}: ${enVeces(e.mas[0]!.veces).texto}.${perdieron.length ? ` ${perdieron.length === 1 ? "Perdió" : "Perdieron"} plata: ${nombres(perdieron, 6)}.` : ""} Barata no quiere decir buena.`];
+  return [`Contra lo que ganó ${cuando}, ${e.menos.length === 1 ? "la empresa más barata es" : "las empresas más baratas son"} ${quien(e.menos)}: ${e.menos.length === 1 ? "cuesta" : "cuestan"} ${enVeces(e.menos[0]!.veces).texto} esa ganancia. ${e.mas.length === 1 ? "La más cara es" : "Las más caras son"} ${quien(e.mas)}: ${enVeces(e.mas[0]!.veces).texto}.${perdieron.length ? ` ${perdieron.length === 1 ? "Perdió" : "Perdieron"} plata: ${nombres(perdieron, 6)}.` : ""} Barata no quiere decir buena.`];
 }
 export const COLUMNA_VALOR: Columna = { titulo: "Precio contra la ganancia", excel: "Precio contra la ganancia de un año (veces)" };
 /** Cuántas señales tiene cada uno. Cuáles son va solo en el Excel, para filtrar. */
@@ -138,9 +140,9 @@ const aLaVista = <T>(a: Analisis, x: T[]) => x.filter((_, i) => !a.columnas[i]!.
 /** `controles`: para elegir el período. */
 export function vistaAnalisis(id: Analisis["id"], titulo: string, controles?: HTMLElement) {
   let actual: Analisis | null = null;
-  const t = `t-${id}-analisis`, cuando = h("p", { class: "bajada" }), ojo = h("p", { class: "aviso" }), frases = h("ol", { class: "conclusiones" }), cifras = h("dl", { class: "referencias" }), cuadro = h("div", {}), aparte = h("div", {}), mas = h("div", {}), falta = h("div", {});
+  const t = `t-${id}-analisis`, cuando = h("p", { class: "bajada" }), ojo = h("p", { class: "aviso" }), frases = h("ol", { class: "conclusiones" }), cifras = h("dl", { class: "referencias" }), cuadro = h("div", {}), aparte = h("div", {}), otras = h("div", {}), mas = h("div", {}), falta = h("div", {});
   const bajar = descargas("con todos juntos", () => { const a = actual!; return import("./excel.ts").then((m) => m.general(a)); });
-  const cuerpo = h("div", {}, cuando, ojo, frases, cifras, bajar.nodo, cuadro, aparte, h("div", { class: "detalles" }, plegable("Cómo hicimos este análisis", mas)));
+  const cuerpo = h("div", {}, cuando, ojo, frases, cifras, bajar.nodo, cuadro, aparte, otras, h("div", { class: "detalles" }, plegable("Cómo hicimos este análisis", mas)));
   const nodo = h("section", { class: "seccion ancho analisis", id: `${id}-analisis`, "aria-labelledby": t }, h("h2", { id: t }, h("span", { class: "pregunta" }, "Análisis general"), ` ${titulo}`), controles, falta, cuerpo);
   cuerpo.hidden = true;
   return {
@@ -158,8 +160,9 @@ export function vistaAnalisis(id: Analisis["id"], titulo: string, controles?: HT
       frases.replaceChildren(...a.conclusiones.map((x) => h("li", {}, x)));
       cifras.hidden = !a.referencias.length;
       cifras.replaceChildren(...a.referencias.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v.texto))));
-      cuadro.replaceChildren(...(a.filas.length ? [h("p", { class: "guia" }, `${a.orden} No es un orden de preferencia.`), h("div", { class: "cuadro", role: "region", tabindex: 0, "aria-label": `${a.titulo}: la tabla` }, tabla(a.titulo, aLaVista(a, a.columnas).map((c) => c.titulo), a.filas.map((x) => aLaVista(a, x).map((c) => c.texto)))), h("p", { class: "nota corrida" }, "La tabla sigue hacia la derecha: deslizala con el dedo.")] : []));
+      cuadro.replaceChildren(...(a.filas.length ? [h("p", { class: "guia" }, `${a.orden} No es un orden de preferencia.`), h("div", { class: "cuadro principal", role: "region", tabindex: 0, "aria-label": `${a.titulo}: la tabla` }, tabla(a.titulo, aLaVista(a, a.columnas).map((c) => c.titulo), a.filas.map((x) => aLaVista(a, x).map((c) => c.texto)))), h("p", { class: "nota corrida" }, "La tabla sigue hacia la derecha: deslizala con el dedo.")] : []));
       aparte.replaceChildren(...(a.aparte.length ? [banda("info", h("p", {}, h("strong", {}, "Quedan aparte, porque no se pueden comparar en igualdad:")), h("ul", { class: "puntos" }, ...a.aparte.map((x) => h("li", {}, x))))] : []));
+      otras.replaceChildren(...(a.tablas ?? []).flatMap((x) => [h("h3", {}, x.titulo), h("p", { class: "guia" }, x.nota), h("div", { class: "cuadro", role: "region", tabindex: 0, "aria-label": `${x.titulo}: la tabla` }, tabla(x.titulo, x.columnas, x.filas))]));
       mas.replaceChildren(h("ul", { class: "puntos" }, ...[...a.limites, ...a.fuentes.map((x) => x[0])].map((x) => h("li", {}, x))));
     },
   };
