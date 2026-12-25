@@ -25,12 +25,13 @@ export function vacia(a: Apartado, raiz = RAIZ): boolean {
 /** Corre los guiones que haya. Devuelve los que no terminaron bien. */
 export function armarTodas(apartados: readonly Apartado[], raiz = RAIZ, args: string[] = []): Apartado[] {
   return apartados.filter((a) => {
-    const bien = spawnSync(process.execPath, [join(raiz, a.guion), ...args], { stdio: "inherit", timeout: 300_000 }).status === 0, ruta = join(raiz, a.archivo);
-    if (!bien && !existsSync(ruta)) {
+    const ruta = join(raiz, a.archivo);
+    // Va antes de correr el guion: algunos importan código de la página que lee ese mismo archivo, y en una copia nueva del proyecto todavía no está
+    if (!existsSync(ruta)) {
       mkdirSync(dirname(ruta), { recursive: true });
       writeFileSync(ruta, '{"version":0}');
     }
-    return !bien;
+    return spawnSync(process.execPath, [join(raiz, a.guion), ...args], { stdio: "inherit", timeout: 300_000 }).status !== 0;
   });
 }
 
