@@ -16,7 +16,7 @@ const DIA = 86_400_000;
 export function repartio(d: Dividendos | undefined, desde: string, hasta: string, precio: number, cer: Serie): Repartido {
   const pagos = (d?.pagos ?? []).filter((p) => p.fecha > desde && p.fecha <= hasta), hoy = valorAl(cer, hasta), enHoy = pagos.map((p) => { const x = valorAl(cer, p.fecha); return hoy && x ? p.pesos * hoy / x : NaN; }), total = enHoy.reduce((a, x) => a + x, 0);
   const sabe = !Number.isNaN(total), confirmado = !!d && sabe && desde >= d.desde;
-  return { desde, hasta, pagos, total: sabe ? total : 0, porAnio: sabe ? total / precio / ((Date.parse(hasta) - Date.parse(desde)) / (365.25 * DIA)) : 0, confirmado, motivo: confirmado ? "" : d?.motivo ?? "no pudimos traer sus pagos" };
+  return { desde, hasta, pagos, total: sabe ? total : 0, porAnio: sabe ? total / precio / ((Date.parse(hasta) - Date.parse(desde)) / (365.25 * DIA)) : 0, confirmado, motivo: confirmado ? "" : !d ? "no pudimos traer sus pagos" : `${d.motivo}${sabe && d.desde > desde && d.desde < hasta ? `. Desde el ${f.dia(d.desde)} sí los tenemos todos` : ""}` };
 }
 /** Cuántas veces se multiplica la cantidad de acciones si cada dividendo se usa para comprar más, al precio de ese día. */
 export const reinvertido = (pagos: readonly Pago[], serie: Serie) => pagos.reduce((a, p) => a * (1 + p.pesos / valorAl(serie, p.fecha)!), 1);
