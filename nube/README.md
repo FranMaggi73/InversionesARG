@@ -107,7 +107,7 @@ La página tiene que seguir diciendo la verdad sola. Se prueba con `npm run test
 | La copia tiene | Con data912 andando | Con data912 caída |
 |---|---|---|
 | Más de 7 días | Precios nuevos | La copia. Arriba dice de qué día es, y que «hoy» es ese día |
-| Más de 30 días | Además, el CEDEAR y el bono elegidos bajan su historia (75 y 31 KB comprimidos, una vez por día): sin eso, la peor caída se saltearía ese tramo. La acción elegida ya lo hacía | Igual |
+| Más de 30 días | Además, el CEDEAR y el bono elegidos bajan su historia (75 y 31 KB comprimidos, una vez por visita): sin eso, la peor caída se saltearía ese tramo. La acción elegida ya lo hacía | Igual |
 | Más de 6 meses | La lista de acciones y el análisis de Acciones y de CEDEARs quedan en la fecha de la copia, y lo dicen. El elegido de cada apartado y los bonos siguen al día | Igual |
 
 - **Por qué seis meses.** La lista trae un precio suelto por empresa, sin ajustar. Para no confundir una división con una caída se rechaza el que se aleja demasiado del resto, y con el tiempo eso les pasa también a precios buenos. En las 41 acciones, con su propia historia: 12 % a los seis meses, 27 % al año y 48 % a los dos años. En los CEDEARs, 8, 18 y 27 %. En los bonos, ninguno: por eso siguen.
@@ -228,7 +228,7 @@ npx vite pruebas -c pruebas/cedears.vite.ts --open /cedears.html           # ver
 - La CSP de `firebase.json` permite, además del propio sitio, solo estas direcciones: `data912.com/historical/stocks/`, `data912.com/historical/cedears/`, `data912.com/historical/bonds/`, `data912.com/live/arg_stocks`, `data912.com/live/arg_bonds`, `data912.com/live/arg_cedears`, `api.bcra.gob.ar/estadisticas/v4.0/` y `api.rss2json.com/v1/api.json`.
 - `firestore.rules` niega todo. La página ya no usa la base; lo que había quedó guardado y se ve desde la consola de Firebase.
 - Los textos externos se insertan como texto y los enlaces solo pueden ser http o https.
-- En el navegador quedan el tema elegido, las noticias y la lista de últimos precios por una hora, y la historia de cada empresa elegida por un día.
+- En el navegador quedan el tema elegido, las noticias y la lista de últimos precios por una hora, y la historia de cada acción elegida por un día. La de un bono o un CEDEAR no se guarda.
 
 Las noticias son los RSS de Ámbito y La Nación. Llegan por [rss2json.com](https://rss2json.com), que ve la IP del visitante; si falla, la sección lo dice y el resto sigue. El Cronista no se usa porque sus términos piden autorización.
 

@@ -78,7 +78,12 @@ async function abrir(id: "acciones" | "bonos" | "cedears", hoy: string, red: "bi
 const quieto = async (p: Page) => { await p.waitForLoadState("networkidle"); await p.waitForFunction(() => !/Buscando si hay|Trayendo/.test(document.querySelector("#principal")!.textContent!)); };
 let turno: Promise<unknown> = Promise.resolve();
 const copiado = (p: Page): Promise<string> => { const x = turno.then(async () => { await p.locator(".ia button").click(); await p.locator(".ia .dice", { hasText: "Copiado" }).waitFor(); return n(await p.evaluate(() => navigator.clipboard.readText())); }); turno = x.catch(() => {}); return x; };
-const captura = async (p: Page, nombre: string) => { if (CAPTURAS) await p.screenshot({ path: join(CAPTURAS, `futuro-${nombre}.png`), fullPage: true }); };
+/** Edge repite la imagen en las capturas de más de 16.384 píxeles de alto: las largas van en partes. */
+const captura = async (p: Page, nombre: string) => {
+  if (!CAPTURAS) return;
+  const { ancho, alto } = await p.evaluate(() => ({ ancho: innerWidth, alto: document.documentElement.scrollHeight })), partes = Math.ceil(alto / 15_000);
+  for (let i = 0; i < partes; i++) await p.screenshot({ path: join(CAPTURAS, `futuro-${nombre}${partes > 1 ? `-parte${i + 1}` : ""}.png`), fullPage: true, clip: { x: 0, y: i * 15_000, width: ancho, height: Math.min(15_000, alto - i * 15_000) } });
+};
 const FALSO = /undefined|\bNaN\b|\bnull\b|Infinity|Invalid|\[object/;
 const PLAZOS = [["6 meses", 182], ["1 año", 365], ["2 años", 731]] as const;
 
