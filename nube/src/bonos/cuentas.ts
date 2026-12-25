@@ -27,6 +27,20 @@ export function rendimiento({ hoy, pagos }: Pick<Cuenta, "hoy" | "pagos">, dia: 
   for (let i = 0; i < 100; i++) { const r = (menos + mas) / 2; if (vale(r) > hoy) menos = r; else mas = r; }
   return (menos + mas) / 2;
 }
+type Cobros = Pick<Cuenta, "hoy" | "pagos">;
+const enAnios = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / DIA / 365;
+/** Lo que valen los pagos que quedan después de `dia`, si se les pide `tasa` por año. */
+const valen = (pagos: Pago[], dia: string, tasa: number) => pagos.reduce((a, p) => (p.fecha > dia ? a + (p.interes + p.capital) / (1 + tasa) ** enAnios(dia, p.fecha) : a), 0);
+/** Cuánto baja el precio, como fracción, si el rendimiento que pide la gente sube un punto (duración modificada). También los años que se tarda, en promedio, en cobrar. */
+export function duracion({ hoy, pagos }: Cobros, dia: string, tasa: number): { anios: number; porPunto: number } {
+  const anios = pagos.reduce((a, p) => a + enAnios(dia, p.fecha) * (p.interes + p.capital) / (1 + tasa) ** enAnios(dia, p.fecha), 0) / hoy;
+  return { anios, porPunto: anios / (1 + tasa) / 100 };
+}
+/** Vender dentro de unos años, si para entonces se pide `tasa`: lo cobrado más el precio de ese día, contra lo puesto. Fracción, en dólares. */
+export function vendiendoEn({ hoy, pagos }: Cobros, dia: string, anios: number, tasa: number): number {
+  const fin = new Date(Date.parse(dia) + Math.round(anios * 365) * DIA).toISOString().slice(0, 10), cobrado = pagos.reduce((a, p) => (p.fecha <= fin ? a + p.interes + p.capital : a), 0);
+  return (cobrado + valen(pagos, fin, tasa)) / hoy - 1;
+}
 /** Con qué pago se junta lo que se puso, sin contar nada más. null si ni con todos alcanza. */
 export function recupera({ hoy, pagos }: Pick<Cuenta, "hoy" | "pagos">): string | null {
   let suma = 0;

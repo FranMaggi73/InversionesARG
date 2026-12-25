@@ -6,7 +6,9 @@ import { descargas } from "../descargas.ts";
 import { alMedir, banda, barra, boton, esperando, h, plegable, svg, tabla, ubicar } from "../dom.ts";
 import * as f from "../formato.ts";
 import { ANEXO_LOCAL, bono, BONOS, corte, DECRETO, peorMomento, porAnio, PROSPECTO, type Bono, type Momento, type Pago } from "./condiciones.ts";
+import { seccionSenales } from "../seccion-senales.ts";
 import { analizar } from "./analisis.ts";
+import { perfilBono, REGLAS_BONOS } from "./senales.ts";
 import type { Eleccion } from "./excel.ts";
 import { cuenta, dolares, nDolar } from "./cuentas.ts";
 import { bajarCopia, copiaVieja, deHistoria, deLaCopia, guardados, pedir, pedirHistoria, REFERENCIA, sinComprobar, type Copia } from "./datos.ts";
@@ -73,7 +75,7 @@ function armar(copia: Copia): Node[] {
     h("div", { class: "campo" }, h("label", { for: "bonos-monto" }, "Pongo"), h("div", { class: "con-signo" }, h("span", { "aria-hidden": "true" }, "$"), campo)),
     h("div", { class: "campo" }, h("label", { for: "bonos-cual" }, "en el bono"), elegir), error);
   const titular = h("h1", { id: "bonos-t-promesa", "aria-live": "polite" }), viejo = h("p", { class: "viejo" }), respuesta = h("div", { class: "bonos-respuesta" }), estado = h("p", { class: "nota estado", role: "status" });
-  const tCuando = h("h2", { id: "bonos-t-cuando" }), cuando = h("div", {}), cada = h("div", {}), tCaida = h("h2", { id: "bonos-t-caida" }), caida = h("div", {}), fechas = h("div", {}), cuentas = h("div", {}), excel = descargas("de este bono", () => { const x = eleccion!; return import("./excel.ts").then((m) => m.libro(x)); }), general = vistaAnalisis("bonos", "Todos los bonos, lado a lado.");
+  const tCuando = h("h2", { id: "bonos-t-cuando" }), cuando = h("div", {}), cada = h("div", {}), tCaida = h("h2", { id: "bonos-t-caida" }), caida = h("div", {}), fechas = h("div", {}), cuentas = h("div", {}), excel = descargas("de este bono", () => { const x = eleccion!, todos = analizar(copia, precios, x.monto, (y) => momento(y)); return import("./excel.ts").then((m) => m.libro(x, todos)); }), general = vistaAnalisis("bonos", "Todos los bonos, lado a lado."), datos = seccionSenales("bonos-senales", REGLAS_BONOS);
   /** Se calcula una sola vez por bono: compara todos los días entre sí. */
   function momento(b: Bono, s = copia.dolares[b.ticker]!): Momento | null {
     const clave = `${b.ticker} ${s.fechas.length}`;
@@ -89,6 +91,8 @@ function armar(copia: Copia): Node[] {
     viejo.hidden = !viejo.textContent;
     excel.nodo.hidden = !primero;
     excel.limpiar();
+    datos.nodo.hidden = !primero;
+    if (primero) datos.pintar(perfilBono(b, p, historia, eleccion.x).senales, []);
     if (!primero || !ultimo) {
       titular.replaceChildren(pregunta(`El ${ticker} ya terminó.`), " No le quedan pagos por delante.");
       for (const x of [viejo, respuesta, tCuando, cuando, cada, tCaida, caida, fechas, cuentas]) x.replaceChildren();
@@ -183,6 +187,7 @@ function armar(copia: Copia): Node[] {
   return [
     h("section", { class: "portada ancho", id: "bonos-promesa", "aria-labelledby": "bonos-t-promesa" },
       h("p", { class: "entrada" }, "Un bono es un préstamo. Vos ponés la plata y el Estado promete devolverla de a partes, con intereses. Elegí cuánto y en cuál:"), formulario, titular, viejo, respuesta, estado, excel.nodo, irAlAnalisis("bonos", "Ver todos los bonos juntos: el análisis general")),
+    datos.nodo,
     h("section", { class: "seccion ancho", id: "bonos-cuando", "aria-labelledby": "bonos-t-cuando" }, tCuando, cuando, h("div", { class: "detalles" }, plegable("Ver cada pago", cada))),
     h("section", { class: "seccion ancho", id: "bonos-caida", "aria-labelledby": "bonos-t-caida" }, tCaida, caida, h("div", { class: "detalles" }, plegable("Las fechas exactas", fechas))),
     seccionHistoria(), general.nodo,

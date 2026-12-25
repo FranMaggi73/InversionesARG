@@ -24,6 +24,8 @@ Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con 
 | `src/bonos/`, `src/cedears/` | Ver [Bonos](#bonos) y [CEDEARs](#cedears) |
 | `src/listas.ts` | La lista de bonos de data912 (`arg_bonds`): un solo pedido por hora en cada visita |
 | `scripts/copias.ts` | Arma las copias de todos, una por vez. Si falla una, avisa y siguen las demás; si esa no tenía copia anterior, el apartado no aparece en el menú |
+| `scripts/valor.ts` | Las cuentas de 13 acciones y 17 CEDEARs, del último informe anual de cada una ante la SEC. Ver [Las señales](#las-señales) |
+| `scripts/referencias.ts` | Los antecedentes y las empresas del medio, con los precios y las cuentas ya bajados. No pide nada a nadie |
 
 Las noticias y la economía están abajo de todos. Al abrir Acciones no se baja nada de los otros.
 
@@ -31,16 +33,37 @@ Las noticias y la economía están abajo de todos. Al abrir Acciones no se baja 
 
 Los tres apartados tienen lo mismo:
 
-- **El análisis general** (`src/analisis.ts` y el `analisis.ts` de cada uno). Entre 3 y 5 conclusiones armadas con reglas y una tabla con todos, en las mismas fechas. El que no tiene historia para ese período queda aparte, con el motivo. Los empates se dicen, y se decide con la cifra redondeada que se ve. No hay pronósticos ni un orden de «qué comprar»: la tabla va por orden alfabético o por el año en que terminan.
+- **El análisis general** (`src/analisis.ts` y el `analisis.ts` de cada uno). Entre 3 y 6 conclusiones armadas con reglas y una tabla con todos, en las mismas fechas. El que no tiene historia para ese período queda aparte, con el motivo. Los empates se dicen, y se decide con la cifra redondeada que se ve. No hay pronósticos ni un orden de «qué comprar»: la tabla va por orden alfabético o por el año en que terminan.
 - **El período** abre en 5 años para Acciones y en 3 para CEDEARs: el más largo con precios de todos.
 - **Acciones** necesita las 41: `mas.json` (unos 117 KB, de este mismo sitio) se baja también al acercarse al análisis. El análisis no le pide nada a data912. Si la empresa elegida tiene precios más nuevos que la copia, lo aclara.
 - **«Descargar Excel»** (`src/descargas.ts`, `src/excel.ts` y el `excel.ts` de cada apartado). Es la única descarga: está en lo que se elige (una acción, un bono o un CEDEAR, con su monto y su fecha), en el análisis general y en las noticias. El archivo se entiende solo, para una persona o para la IA a la que se lo suba:
   - «Resumen»: qué es, la fecha de los precios, el aviso de que no es una recomendación, y cada resultado de la pantalla con su número, su unidad y en palabras.
+  - Arriba de todo del «Resumen», la lectura directa: cuántas señales en contra y a favor, las que más pesan con su número, y qué pasó las otras veces.
+  - «Señales», «Medidas», «Frente a las demás», «Antecedentes», «Cuentas de la empresa», «Según cuánto se esperó» y, en los bonos, «Si vendés antes» y «Si dejan de pagar». El general trae las mismas medidas para todos, para filtrar y ordenar. También cuánto da hoy un plazo fijo y cómo le fue contra la inflación.
   - Una hoja por tabla: precios (la historia que ya está cargada, con inflación, dólar y tasa), balances, pagos o la comparación. Los encabezados van en la primera fila, con la unidad; los números y las fechas son números y fechas de Excel; un dato que falta queda vacío.
-  - «Fuentes y límites»: fuentes, período, qué no cuenta, datos sin confirmar y la dirección de la página.
+  - «Fuentes y límites»: fuentes, período, las reglas de las señales, qué no cuenta, qué no trae el archivo, datos sin confirmar y la dirección de la página.
   - No lleva instrucciones para la IA. No se pide nada a data912 para armarlo.
 - **El `.xlsx`** (`src/xlsx.ts`) se escribe a mano: es un zip con XML. Son unos 3 KB comprimidos, contra más de 100 de una biblioteca, y se bajan recién al tocar el botón. Comprime el propio navegador; en uno de antes de 2023, que no sabe, el archivo sale igual pero más grande. Un texto de afuera nunca es una fórmula, y un enlace que no sea http o https, o que esté mal escrito, queda como texto.
 - **Noticias.** Se descargan los titulares leídos, también los plegados: título, medio, fecha y hora, enlace y empresas nombradas. Ni el texto ni el resumen, que son de cada medio. No se pide nada nuevo.
+
+### Las señales
+
+«¿Qué dicen los datos?» y «¿Está cara o barata?» salen de datos que la página ya tiene. Nadie los carga a mano.
+
+- **Señales** (`src/senales.ts`, `src/bonos/senales.ts`). Cada una es a favor, en contra o neutra, con su número, período y fecha. Las reglas son las mismas para todos y están escritas en la página y en el Excel. Se fijaron antes de ver a quién le tocaba cada una, salvo la de deudas: ya se habían visto las cifras, y por eso usa los cortes de siempre (dos tercios y la mitad). Varias miran el mismo precio, así que contarlas no es una nota. La página no dice comprar ni vender.
+- **Cuentas** (`scripts/valor.ts`, `src/valor.ts`). La SEC no deja que una página le pregunte desde el navegador: se bajan al publicar, y como mucho una vez por semana. Solo se baja un informe si hay uno nuevo; la primera vez son 30. Si la SEC no responde, quedan las anteriores. De las otras 28 acciones no hay informe, y se dice.
+- **La misma plata.** Un balance argentino está en pesos de su fecha de cierre. Para comparar dos años se toman del mismo informe, y se controla que el patrimonio del año anterior se haya actualizado como la inflación (5 % de tolerancia). Si no pasa, la variación queda vacía. Las 30 pasan.
+- **Antecedentes** (`src/antecedentes.ts`). Qué pasó 3 y 12 meses después, las otras veces que un papel venía perdiendo o ganando más de 25 % contra la inflación. No es el predictor: son veces contadas. Inclina la balanza solo si el margen de 95 % (2.000 sorteos por bloques de dos años) no toca el cero y las dos mitades de la historia van para el mismo lado.
+
+| Al 24/12/2026, terminó por debajo de la inflación | Venía así | Los demás | Margen de la diferencia |
+|---|---|---|---|
+| Acciones perdiendo, 3 meses después | 53 de 100 | 53 de 100 | −8,0 a 6,9 |
+| Acciones perdiendo, 12 meses después | 58 de 100 | 46 de 100 | −0,7 a 22,7 |
+| Acciones ganando, 3 meses después | 50 de 100 | 54 de 100 | −10,1 a 4,1 |
+| Acciones ganando, 12 meses después | 43 de 100 | 51 de 100 | −17,7 a 2,0 |
+| CEDEARs perdiendo, 12 meses después | 33 de 100 | 51 de 100 | −34,3 a 12,8 |
+
+Ninguno inclina la balanza, y la página lo dice así. En los CEDEARs hay muy pocos casos antes de 2021.
 
 Lo que sigue es sobre Acciones, hasta [Bonos](#bonos).
 
@@ -49,6 +72,8 @@ Lo que sigue es sobre Acciones, hasta [Bonos](#bonos).
 | Pregunta | De dónde sale |
 |---|---|
 | ¿Qué puede pasar? | El rango de `modules/model_trainer.py` (`calibrar` y `rango`), a 10 y 21 ruedas, los dos plazos medidos |
+| ¿Qué dicen los datos? | Las señales y los antecedentes. Ver [Las señales](#las-señales) |
+| ¿Está cara o barata? | El precio de hoy contra lo que la empresa gana y tiene, según su último informe ante la SEC |
 | ¿Cuánto puede doler? | La mayor caída desde un máximo desde 2006, en pesos y contando la inflación |
 | ¿Y si hubiera comprado y esperado? | Precio de la acción contra el CER, el plazo fijo y el dólar minorista del Banco Central |
 | ¿Y si reparto entre varias? | La misma plata en una sola empresa o en partes iguales entre 2 a 4, desde el mismo día |
@@ -118,7 +143,7 @@ La página tiene que seguir diciendo la verdad sola. Se prueba con `npm run test
 - **Una división o un cambio de proporción nuevo** no se muestra como caída. Si data912 corrige la historia, sigue todo al día. Si no la corrige, esa empresa queda en la copia y se dice, hasta que alguien la agregue a la tabla. Una caída de verdad de más de 33 % en un día, que el resto no tuvo, se trata igual.
 - **El dólar de los CEDEARs y de los bonos** se compara con el de la copia. El límite se agranda con los años y, en los CEDEARs, con la inflación.
 - **Los bonos** descuentan solos los pagos cuya fecha ya pasó. La página no puede comprobar que el Estado los haya hecho, y lo aclara.
-- **Lo que se queda quieto:** los balances, las cifras de «¿se puede adivinar?», la cantidad de acciones por CEDEAR y qué empresas están.
+- **Lo que se queda quieto:** los balances, las cuentas de las empresas (con más de 18 meses se avisa que son viejas), los antecedentes, la empresa del medio, las cifras de «¿se puede adivinar?», la cantidad de acciones por CEDEAR y qué empresas están.
 
 ## El plazo fijo
 

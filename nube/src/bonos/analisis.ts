@@ -3,13 +3,25 @@ import { BONO, celda, CODIGO, DATA912, enFecha, enPct, extremos, laQue, mayuscul
 import { sumarDias } from "../cuentas.ts";
 import * as f from "../formato.ts";
 import { BONOS, DECRETO, type Bono, type Momento } from "./condiciones.ts";
+import { FALTA_BONOS } from "../falta.ts";
+import { conMas, hojaSenales, LIMITES_SENALES } from "../perfiles.ts";
+import { de } from "../senales.ts";
+import { celdasSenales, COLUMNAS_SENALES } from "../analisis.ts";
+import type { Dato, Hoja } from "../xlsx.ts";
 import { cuenta, dolares, recupera, rendimiento } from "./cuentas.ts";
+import { perfilBono, REGLAS_BONOS, vender, type PerfilBono } from "./senales.ts";
 import { deLaCopia, REFERENCIA, sinComprobar, type Copia, type Precios } from "./datos.ts";
 
 export const enDolares = (v: number): Celda => ({ texto: dolares(v), valor: v < 20 ? Number(v.toFixed(2)) : v < 1e6 ? Math.round(v) : Math.round(v / 1e5) * 1e5, decimales: v < 20 ? 2 : 0 });
 /** Los que empezaron a tener precios más tarde que esto no comparten la historia de los demás. */
 const CASI = 45 * 86_400_000;
 
+/** Los diez con las mismas medidas, para comparar. */
+export function hojaMedidasBonos(todos: readonly { b: Bono; perfil: PerfilBono; caida: number | null }[], dia: string): Hoja {
+  const n = (titulo: string, decimales = 1) => ({ titulo, decimales, ancho: 17 }), p = (v: number | null) => (v === null ? null : redondo(v));
+  return { nombre: "Medidas de cada uno", columnas: [{ titulo: "Código", ancho: 9 }, { titulo: "Ley", ancho: 12 }, n("Termina en (año)", 0), n("Señales en contra", 0), n("Señales a favor", 0), { titulo: "Cuáles, en contra", ancho: 60 }, { titulo: "Cuáles, a favor", ancho: 60 }, n("Rendimiento por año, si pagan todo (%)"), n("Precio cada 100 dólares de préstamo original (US$)", 2), n("Precio contra lo que falta devolver (%)"), n("Tiempo promedio que se tarda en cobrar (años)"), n("Lo que baja el precio si el rendimiento que se pide sube 1 punto (%)"), n("Cambio en 3 meses, en dólares y con lo cobrado (%)"), n("Cambio en 6 meses, en dólares y con lo cobrado (%)"), n("Cambio en 12 meses, en dólares y con lo cobrado (%)"), n("Peor caída, en dólares y con lo cobrado (%)"), { titulo: "Juntás lo que pusiste (fecha)", ancho: 14 }, n("Si vendés en 6 meses y se pide el mismo rendimiento (%)"), n("Si vendés en 6 meses y se piden 5 puntos más (%)"), n("Si vendés en 6 meses y se piden 10 puntos más (%)"), n("Si vendés en 5 años y se pide el mismo rendimiento (%)"), n("Si vendés en 5 años y se piden 5 puntos más (%)")],
+    filas: todos.map(({ b, perfil: x, caida }): Dato[] => [b.ticker, b.ley, Number(b.vence), de(x.senales, "en contra").length, de(x.senales, "a favor").length, de(x.senales, "en contra").map((s) => s.senal).join("; ") || null, de(x.senales, "a favor").map((s) => s.senal).join("; ") || null, p(x.tir), Math.round(x.precio * 100) / 100, p(x.precio / x.debe), x.anios === null ? null : Math.round(x.anios * 10) / 10, p(x.porPunto), p(x.tres), p(x.seis), p(x.doce), p(caida), x.vuelve ? { dia: x.vuelve } : null, ...([[0.5, 0], [0.5, 5], [0.5, 10], [5, 0], [5, 5]] as const).map(([a, s]) => p(vender(x, dia, a, s)))]) };
+}
 /** `momento`: la peor caída de un bono, que ya calculó la ficha. */
 export function analizar(copia: Copia, precios: Precios | null, monto: number, momento: (b: Bono) => Momento | null): Analisis {
   const p = precios ?? deLaCopia(copia), lista = BONOS.filter((b) => copia.dolares[b.ticker]), aparte: string[] = [], desde = lista.map((b) => copia.dolares[b.ticker]!.fechas[0]!).sort()[0]!;
@@ -19,8 +31,9 @@ export function analizar(copia: Copia, precios: Precios | null, monto: number, m
     if (!primero || r === null) { aparte.push(`${b.ticker}: ya terminó de pagar.`); return []; }
     const corta = Date.parse(copia.dolares[b.ticker]!.fechas[0]!) - Date.parse(desde) > CASI, m = corta ? null : momento(b);
     if (corta) aparte.push(`${b.ticker}, solo en la peor caída: tenemos sus precios desde más tarde que los de los otros.`);
-    return [{ b, c, primero, rinde: redondo(r), vuelve: recupera(c), caida: corta ? null : m ? 1 - m.queda : 0 }];
+    return [{ b, c, primero, rinde: redondo(r), vuelve: recupera(c), caida: corta ? null : m ? 1 - m.queda : 0, perfil: perfilBono(b, p, copia.dolares[b.ticker]!, m) }];
   });
+  const conSenales = filas.map((y) => ({ nombre: `Bono ${y.b.ticker}`, ticker: y.b.ticker, senales: y.perfil.senales })), enContra = conMas(conSenales, "en contra"), aFavor = conMas(conSenales, "a favor");
   const puse = f.monto(monto), n = filas.length, tickers = (x: typeof filas) => x.map((y) => y.b.ticker), conclusiones: string[] = [], uno = filas[0];
   if (uno) {
     const fechas = [...new Set(filas.map((y) => y.primero.fecha))], t = extremos(filas, (y) => y.c.total, (y) => dolares(y.c.total)), g = extremos(filas, (y) => y.rinde, (y) => f.pct(y.rinde)), cuando = fechas.length === 1 ? ` El próximo pago es en ${f.mes(fechas[0]!)}${n > 1 ? " para todos" : ""}.` : "";
@@ -35,12 +48,15 @@ export function analizar(copia: Copia, precios: Precios | null, monto: number, m
     if (caidas.length) { const e = extremos(caidas, (y) => y.caida, (y) => f.pct(y.caida * 100)), que = f.pct(e.mas[0]!.caida * 100); const cuando = p.dia > sumarDias(copia.hasta, 7) ? `entre ${f.mes(desde)} y ${f.mes(copia.hasta)}` : `desde ${f.mes(desde)}`; conclusiones.push(redondo(e.mas[0]!.caida) ? `Vender antes puede doler. ${e.iguales && caidas.length > 1 ? `En el peor momento todos bajaron ${que}` : `${laQue(tickers(e.mas), BONO, "más bajó", "más bajaron")}: ${que} en el peor momento`} ${cuando}, medido en dólares y contando lo cobrado.` : `${mayuscula(cuando)}, ${parte(0, caidas.length, BONO, "bajó", "bajaron")}. Eso no quiere decir que no puedan bajar.`); }
   } else conclusiones.push("No tenemos precios de bonos a los que les queden pagos.");
   return {
-    id: "bonos", titulo: "Los bonos, todos juntos", monto, dia: p.dia, conclusiones, aparte,
+    id: "bonos", titulo: "Los bonos, todos juntos", monto, dia: p.dia, conclusiones, aparte, falta: FALTA_BONOS,
+    lectura: [...(enContra ? [["Con más señales en contra (cuántas)", `Cuidado con ${enContra}.`] as [string, string]] : []), ...(aFavor ? [["Con más señales a favor (cuántas)", `${aFavor}.`] as [string, string]] : [])],
+    hojas: () => (filas.length ? [hojaMedidasBonos(filas, p.dia), hojaSenales(conSenales)] : []),
+    aclaraciones: [["Hoja «Medidas de cada uno»", "Las columnas «Si vendés» son cuentas, no un pronóstico: suponen que hasta ese día pagan todo y que el rendimiento que pide la gente es ese."], ...LIMITES_SENALES(REGLAS_BONOS)],
     periodo: `Si ponés ${puse} en cada uno y esperás hasta el final.`, datos: `${p.hora ? `Precios que informaba data912.com el ${f.momento(p.hora)}: pueden ser de ese día o del último día de bolsa.` : `Precios al ${f.dia(p.dia)}, de data912.com.`} Las caídas, con precios del ${f.dia(desde)} al ${f.dia(copia.hasta)}.`,
     referencias: uno ? [[`${puse} al dólar de la bolsa de hoy (${f.pesos(p.dolar)})`, enDolares(uno.c.hoy), "US$"]] : [],
     orden: "Por año en que terminan.",
-    columnas: [{ titulo: "Bono", excel: "Bono" }, CODIGO, { titulo: "Ley", excel: "Ley", soloExcel: true }, ...[["Último pago", "Último pago (fecha)"], ["Próximo pago", "Próximo pago (fecha)"], ["Cobrás ese día", "Cobrás ese día (US$)"], ["Cobrás en total", "Cobrás en total (US$)"], ["Rinde por año, si pagan", "Rinde por año, si pagan todo (%)"], ["Juntás lo que pusiste", "Juntás lo que pusiste (fecha)"], ["Peor caída, en dólares", "Peor caída, en dólares (%)"]].map(([titulo, excel]) => ({ titulo: titulo!, excel: excel! }))],
-    filas: filas.map(({ b, c, primero, rinde, vuelve, caida }) => [celda(`${b.ticker} (ley ${b.ley})`), celda(b.ticker), celda(b.ley), enFecha(c.pagos.at(-1)!.fecha), enFecha(primero.fecha), enDolares(primero.interes + primero.capital), enDolares(c.total), enPct(rinde / 100), vuelve ? enFecha(vuelve) : { texto: "ni cobrando todo", valor: null }, caida === null ? SIN_DATO : enPct(caida)]),
+    columnas: [{ titulo: "Bono", excel: "Bono" }, CODIGO, { titulo: "Ley", excel: "Ley", soloExcel: true }, ...[["Último pago", "Último pago (fecha)"], ["Próximo pago", "Próximo pago (fecha)"], ["Cobrás ese día", "Cobrás ese día (US$)"], ["Cobrás en total", "Cobrás en total (US$)"], ["Rinde por año, si pagan", "Rinde por año, si pagan todo (%)"], ["Juntás lo que pusiste", "Juntás lo que pusiste (fecha)"], ["Peor caída, en dólares", "Peor caída, en dólares (%)"]].map(([titulo, excel]) => ({ titulo: titulo!, excel: excel! })), ...COLUMNAS_SENALES],
+    filas: filas.map(({ b, c, primero, rinde, vuelve, caida, perfil }) => [celda(`${b.ticker} (ley ${b.ley})`), celda(b.ticker), celda(b.ley), enFecha(c.pagos.at(-1)!.fecha), enFecha(primero.fecha), enDolares(primero.interes + primero.capital), enDolares(c.total), enPct(rinde / 100), vuelve ? enFecha(vuelve) : { texto: "ni cobrando todo", valor: null }, caida === null ? SIN_DATO : enPct(caida), ...celdasSenales(perfil.senales)]),
     limites: [
       ...(uno && sinComprobar(uno.b, copia.hasta, p.dia) ? [sinComprobar(uno.b, copia.hasta, p.dia)] : []),
       "Todo es una promesa: vale si el Estado paga todo y en fecha, y ya incumplió varias veces.",

@@ -96,7 +96,7 @@ const pruebas: Record<string, () => Promise<void>> = {
     for (const id of APARTADOS) await Promise.all(([["computadora", 1280, 900], ["telefono", 390, 844], ["angosto", 320, 640]] as const).map(async ([nombre, width, height]) => {
       const { c, p, errores, pedidos } = await abrir(id, { viewport: { width, height } }), zona = `#${id}-analisis`;
       const frases = await p.locator(`${zona} .conclusiones li`).count(), filas = await p.locator(`${zona} tbody tr`).count();
-      assert.ok(frases >= 3 && frases <= 5, `${id}: ${frases} conclusiones`);
+      assert.ok(frases >= 3 && frases <= 6, `${id}: ${frases} conclusiones`);
       if (!REALES) assert.equal(filas, { acciones: 41, bonos: 10, cedears: 20 }[id], id);
       assert.doesNotMatch(await texto(p, zona), /undefined|NaN|null|Infinity/);
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, `${id} ${nombre}: hay desplazamiento horizontal`);
@@ -223,7 +223,7 @@ const pruebas: Record<string, () => Promise<void>> = {
       tabla.slice(1).forEach((f, i) => f.forEach((crudo, j) => {
         const visto = n(crudo), v = h.filas[i]![donde[j]!]!, k = `${id}, ${f[0]}, ${titulos[j]}: ${JSON.stringify(v)} contra ${visto}`;
         if (!j) return assert.ok(visto.startsWith(v as string) && visto.includes(h.filas[i]![h.encabezados.indexOf("Código")] as string), k);
-        if (visto === "sin dato" || visto === "ni cobrando todo") return assert.equal(v, null, k);
+        if (["sin dato", "ni cobrando todo", "perdió plata"].includes(visto)) return assert.equal(v, null, k);
         if (/^\d{2}\/\d{2}\/\d{4}$/.test(visto)) return assert.deepEqual(v, { fecha: visto.split("/").reverse().join("-") }, k);
         const anios = /^(\d+) de (\d+)$/.exec(visto);
         if (anios) return assert.deepEqual([v, h.filas[i]!.at(-1)], [Number(anios[1]), Number(anios[2])], k);

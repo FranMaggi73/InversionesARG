@@ -166,7 +166,7 @@ const pruebas: Record<string, () => Promise<void>> = {
     assert.deepEqual(orden, ["cedears-monto", "cedears-cual", "cedears-mes", "cedears-anio", "BUTTON", "A", "SUMMARY"]);
     assert.notEqual(await p.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle), "none");
     await p.keyboard.press("Enter");
-    assert.ok(await p.locator("#cedears-separar details").evaluate((d) => (d as HTMLDetailsElement).open));
+    assert.ok(await p.locator("#cedears-senales > .detalles details, #cedears-senales details").first().evaluate((d) => (d as HTMLDetailsElement).open));
     await p.fill("#cedears-monto", "hola");
     assert.match(await texto(p, "#cedears-error"), /solo con números/);
     await p.fill("#cedears-monto", "50");

@@ -9,7 +9,7 @@ import * as f from "../formato.ts";
 import { descargas } from "../descargas.ts";
 import { irA } from "../rutas.ts";
 import { conUltimo } from "../ultimos.ts";
-import { analizar } from "./analisis.ts";
+import { analizar, perfilDe } from "./analisis.ts";
 import { bajarCopia, copiaVieja, type Copia } from "./copia.ts";
 import URL_COPIA from "./copia/cedears.json?url";
 import { CEDEARS, cedear, type Cedear } from "./lista.ts";
@@ -17,8 +17,12 @@ import { deAhora, guardados, pedirHistoria, pedirNuevos, type Historia } from ".
 import { faltaHistoria, motivoDe } from "../copia.ts";
 import { respuesta, separar } from "./separar.ts";
 import { caidaEnDolares, type Vista } from "./vista.ts";
+import { seccionValor } from "../seccion-valor.ts";
+import { seccionSenales } from "../seccion-senales.ts";
+import { probabilidad, REFERENCIAS } from "../senales.ts";
+import { deCedear, QUIENES } from "../valor.ts";
 
-const COMIENZO = "AAPL", ANIOS = 5;
+const COMIENZO = "AAPL", ANIOS = 5, COMO = "El precio de la acción sale del CEDEAR: lo que cuesta en pesos, por cuántos hacen una acción, dividido por el dólar de la bolsa. Puede diferir un poco del de Estados Unidos.";
 const enlace = (texto: string, href: string) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, texto);
 const veces = (v: number) => (v >= 1.995 ? `se multiplicó por ${v.toLocaleString("es-AR", { maximumFractionDigits: 1 })}` : Math.abs(v - 1) < 0.0005 ? "quedó igual" : `${v > 1 ? "subió" : "bajó"} ${f.pct(Math.abs(v - 1) * 100)}`);
 const barras = (filas: [clase: string, rotulo: string, valor: number][]) => {
@@ -93,7 +97,7 @@ function armar(copia: Copia, raiz: HTMLElement) {
     h("div", { class: "campo cedears-ancho" }, h("label", { for: "cedears-cual" }, "en el CEDEAR de"), lista),
     h("div", { class: "campo" }, h("span", { "aria-hidden": "true" }, "en"), h("div", { class: "cedears-fecha" }, selMes, selAnio)), error);
   const titular = h("h1", { "aria-live": "polite" }), viejo = h("p", { class: "viejo" }), cuerpo = h("div", {}), estado = h("p", { class: "nota estado", role: "status" });
-  const partes = seccionSeparar(), caida = seccionCaida(), queEs = seccionQueEs(), enDolares = h("p", { class: "aviso" }), excel = descargas("de este CEDEAR", () => { const v = vista!, m = motivo; return import("./excel.ts").then((x) => x.libro(v, m)); });
+  const partes = seccionSeparar(), caida = seccionCaida(), queEs = seccionQueEs(), valor = seccionValor("cedears-valor"), datos = seccionSenales("cedears-senales"), enDolares = h("p", { class: "aviso" }), excel = descargas("de este CEDEAR", () => { const v = vista!, m = motivo; return import("./excel.ts").then((x) => x.libro(v, analizar(copia, nuevos && Object.keys(nuevos.precios).length ? nuevos : null, v.monto, Number(anios)), m)); });
   let vista: Vista | null = null;
   let anios = "3"; // el período más largo con precios de todos: es la regla para estar en la lista
   const general = vistaAnalisis("cedears", "Todos los CEDEARs, en las mismas fechas.", h("div", { class: "periodo" }, h("span", { "aria-hidden": "true" }, "Mirando"), selector("cedears-periodo", "Cuánto tiempo mirar", PERIODOS, anios, (v) => { anios = v; pintarGeneral(); })));
@@ -117,7 +121,8 @@ function armar(copia: Copia, raiz: HTMLElement) {
     const inicios = comienzos(serie.fechas, hasta), compra = inicios.find((d) => d.slice(0, 7) >= desde) ?? inicios.at(-1)!, anio = compra.slice(0, 4), x = esperar(serie, cer, dolar, compra, hasta)!;
     opciones(selAnio, [...new Set(inicios.map((d) => d.slice(0, 4)))].map((a) => [a, a]), anio);
     opciones(selMes, inicios.filter((d) => d.startsWith(anio)).map((d) => [d.slice(5, 7), f.nombreMes(Number(d.slice(5, 7)))]), compra.slice(5, 7));
-    const v: Vista = { que, monto, copia, nuevos: n, x, plazo: plazoFijo(tasa, x.desde, x.hasta), precio: ahora?.precio ?? serie.cierres.at(-1)!, historia: previa?.serie ?? copia.series[ticker]!, alDia: !!ahora, dolares: [valorAl(dolar, x.desde)!, valorAl(dolar, x.hasta)!] }, real = x.accion / x.inflacion;
+    const propio = deCedear(ticker, serie.cierres.at(-1)! / valorAl(dolar, x.hasta)!, que.proporcion);
+    const v: Vista = { que, monto, copia, nuevos: n, x, plazo: plazoFijo(tasa, x.desde, x.hasta), precio: ahora?.precio ?? serie.cierres.at(-1)!, historia: previa?.serie ?? copia.series[ticker]!, alDia: !!ahora, dolares: [valorAl(dolar, x.desde)!, valorAl(dolar, x.hasta)!], valor: propio, perfil: perfilDe(ticker, serie, cer, dolar, propio) }, real = x.accion / x.inflacion;
     vista = v;
     titular.replaceChildren(h("span", { class: "pregunta" }, "¿Cuánto tendría hoy?"), " ", h("span", { class: "b" }, `${f.plata(monto * x.accion)}.`), ` ${Math.abs(real - 1) < 0.03 ? "Casi empata con la inflación" : real > 1 ? "Le ganó a la inflación" : "Perdió contra la inflación"}.`);
     viejo.replaceChildren(f.avisoViejo(x.hasta));
@@ -130,6 +135,10 @@ function armar(copia: Copia, raiz: HTMLElement) {
     decirEstado(v);
     partes.pintar(v);
     queEs.pintar(v);
+    // Un fondo no gana ni debe: junta empresas
+    valor.nodo.hidden = !!que.fondo;
+    if (!que.fondo) valor.pintar(que.nombre, v.valor, REFERENCIAS.medios.cedears, QUIENES.cedears, COMO);
+    datos.pintar(v.perfil.senales, probabilidad(v.perfil.estado, REFERENCIAS.antecedentes.cedears, "un CEDEAR"));
     excel.limpiar();
     pintarGeneral();
     // La peor caída sale solo de la historia, que tiene fechas. En dólares llega hasta la copia: después no hay un dólar de cada día
@@ -175,7 +184,7 @@ function armar(copia: Copia, raiz: HTMLElement) {
 
   raiz.replaceChildren(h("section", { class: "portada ancho", id: "cedears-hoy" },
     h("p", { class: "entrada" }, "Un CEDEAR es una parte de una acción de afuera, como Apple o Coca-Cola, que se compra acá y en pesos. Elegí uno y mirá cómo le habría ido a tu plata."),
-    formulario, titular, viejo, cuerpo, estado, excel.nodo, irAlAnalisis("cedears", "Ver todos los CEDEARs juntos: el análisis general")), partes.nodo, caida.nodo, queEs.nodo, general.nodo);
+    formulario, titular, viejo, cuerpo, estado, excel.nodo, irAlAnalisis("cedears", "Ver todos los CEDEARs juntos: el análisis general")), datos.nodo, partes.nodo, caida.nodo, valor.nodo, queEs.nodo, general.nodo);
   traerHistoria();
   if (!nuevos && copiaVieja(copia)) traer();
   else pintar();

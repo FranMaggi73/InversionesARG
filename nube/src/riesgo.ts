@@ -8,7 +8,7 @@ import { FECHAS, RESULTADOS, type Cobertura, type Reparto } from "./historico.ts
 export const enPlazo = (m: Cobertura) => (m.ruedas === 21 ? "En un mes" : "En dos semanas");
 const cuantas = (que: string, p: Reparto) => [que, ...[p.abajo, p.adentro, p.arriba].map(f.puntos)];
 /** Con menos de esto por día, una venta mediana ya puede mover el precio. Las 16 principales mueven más. */
-const POCA_PLATA = 100_000_000;
+export const POCA_PLATA = 100_000_000;
 const veces = (n: number) => (n === 1 ? "1 vez" : `${n} veces`);
 
 export const seNegociaPoco = (c: Contexto) => { const x = c.copia.plata[c.empresa.ticker]; return x !== undefined && x < POCA_PLATA ? x : null; };

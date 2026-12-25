@@ -558,7 +558,7 @@ const pruebas: Record<string, () => Promise<void>> = {
       assert.match(await texto(p, "#riesgo details"), /con 25 empresas.*La prueba junta a 25 empresas.*a 1 mes, la que menos acertó quedó adentro 72 de cada 100 veces, y la que más, 85/);
       await p.selectOption("#empresa", "BMA");
       await p.waitForFunction(() => /en Banco Macro\. En las/.test(document.querySelector("#riesgo .respuesta")!.textContent!));
-      assert.equal(await p.getByText("Se negocia poco").isVisible(), false);
+      assert.equal(await p.locator("#riesgo").getByText("Se negocia poco").isVisible(), false);
       await p.reload();
       await p.waitForSelector("#riesgo h1");
       await p.getByLabel("Segunda empresa").selectOption("LOMA");

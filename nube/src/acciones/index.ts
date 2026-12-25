@@ -1,4 +1,4 @@
-/** Acciones: el formulario y las siete preguntas sobre una empresa. */
+/** Acciones: el formulario y las ocho preguntas sobre una empresa. */
 import { seccionAdivinar } from "../adivinar.ts";
 import { seccionBalances } from "../balances.ts";
 import { seccionCaida } from "../caida.ts";
@@ -16,6 +16,10 @@ import { HISTORICO, PRUEBA_MAS, PRUEBA_PRINCIPALES } from "../historico.ts";
 import { seccionIdeas } from "../ideas.ts";
 import { seccionRepartir } from "../repartir.ts";
 import { seccionRiesgo } from "../riesgo.ts";
+import { seccionValor } from "../seccion-valor.ts";
+import { seccionSenales } from "../seccion-senales.ts";
+import { probabilidad, REFERENCIAS } from "../senales.ts";
+import { COMO, valorDe } from "./valor.ts";
 import { irA } from "../rutas.ts";
 import { copiaVieja, otraVez, pedirUltimos, ultimosGuardados, type Ultimos } from "../ultimos.ts";
 import { enlaceGeneral, seccionGeneral } from "./general.ts";
@@ -41,8 +45,9 @@ function armar(raiz: HTMLElement, copia: Copia) {
     h("div", { class: "campo" }, h("label", { for: "empresa" }, "en acciones de"), lista),
     h("div", { class: "campo" }, h("span", { "aria-hidden": "true" }, "y miro a"), selector("plazo", "Plazo", HISTORICO.map((m) => [String(m.ruedas), m.plazo]), String(medicion.ruedas), (v) => { medicion = HISTORICO.find((m) => String(m.ruedas) === v)!; pintar(); })), error, trayendo);
   const estado = h("p", { class: "nota estado", role: "status" });
-  const historia = [seccionEsperar((mes) => { desde = mes; pintarHistoria(); }), seccionRepartir()], balances = seccionBalances(), ideas = seccionIdeas(), general = seccionGeneral(new URL(URL_MAS, document.baseURI).href), excel = descargas("de esta empresa", () => { const c = contexto(); return import("./excel.ts").then((m) => m.libro(c)); });
-  const secciones = [seccionRiesgo(formulario, estado), seccionCaida(), ...historia, balances, ideas];
+  const historia = [seccionEsperar((mes) => { desde = mes; pintarHistoria(); }), seccionRepartir()], balances = seccionBalances(), ideas = seccionIdeas(), general = seccionGeneral(new URL(URL_MAS, document.baseURI).href), excel = descargas("de esta empresa", async () => { const c = contexto(), [m, todas] = await Promise.all([import("./excel.ts"), general.completo(c)]); return m.libro(c, todas); });
+  const caraOBarata = seccionValor("valor"), valor = { nodo: caraOBarata.nodo, pintar(c: Contexto) { const { v, medio, quienes, perfil: { senales, estado } } = valorDe(c); caraOBarata.pintar(c.empresa.nombre, v, medio, quienes, COMO); datos.pintar(senales, probabilidad(estado, REFERENCIAS.antecedentes.acciones, "una acción")); } }, datos = seccionSenales("senales");
+  const secciones = [seccionRiesgo(formulario, estado), seccionCaida(), ...historia, balances, valor, ideas];
   secciones[0]!.nodo.append(excel.nodo, enlaceGeneral());
 
   /** El rango se calibra con el grupo en el que se lo probó: las 16 principales o las otras. */
@@ -70,7 +75,7 @@ function armar(raiz: HTMLElement, copia: Copia) {
   /** Lo que depende de la fecha de compra y del último precio de todas. */
   function pintarHistoria() {
     const c = contexto();
-    for (const s of [...historia, general]) s.pintar(c);
+    for (const s of [...historia, valor, general]) s.pintar(c);
     excel.limpiar();
   }
   /** Una vez por visita, y solo si la copia ya tiene un día: el último precio de todas. */
@@ -133,7 +138,7 @@ function armar(raiz: HTMLElement, copia: Copia) {
   });
   campo.addEventListener("blur", () => { const v = f.leerMonto(campo.value); if (v !== null) campo.value = f.entero(v); });
 
-  raiz.replaceChildren(...secciones.slice(0, -1).map((s) => s.nodo), seccionAdivinar(), ideas.nodo, general.nodo);
+  raiz.replaceChildren(secciones[0]!.nodo, datos.nodo, ...secciones.slice(1, -1).map((s) => s.nodo), seccionAdivinar(), ideas.nodo, general.nodo);
   traer(0);
   traerUltimos();
 }

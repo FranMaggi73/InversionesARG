@@ -7,7 +7,7 @@ import EMPRESAS from "../../modules/empresas.json";
 import { descargas } from "./descargas.ts";
 import { boton, esperando, h, plegable } from "./dom.ts";
 import * as f from "./formato.ts";
-import { enOrden, type Leidas, type Nota } from "./leidas.ts";
+import { enOrden, ultimas, type Leidas, type Nota } from "./leidas.ts";
 import { bajarJson } from "./red.ts";
 
 // Sin El Cronista: sus términos piden autorización para difundir contenido.
@@ -107,6 +107,7 @@ export function vistaNoticias(): HTMLElement {
   const pedir = () => {
     zona.replaceChildren(esperando("Buscando noticias", 4));
     buscar().then((x) => {
+      ultimas.leidas = x;
       const bajar = descargas("de las noticias", () => import("./excel.ts").then((m) => m.noticias(x)));
       zona.replaceChildren(...lista(enOrden(x.notas)), bajar.nodo);
     })

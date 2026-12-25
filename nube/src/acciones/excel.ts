@@ -1,20 +1,26 @@
 /** El Excel de una acción: las mismas cuentas y palabras que en pantalla, y toda su historia de precios. */
-import { BANCO_CENTRAL, DATA912, type Fuente } from "../analisis.ts";
+import { BANCO_CENTRAL, DATA912, type Analisis, type Fuente } from "../analisis.ts";
 import { ANIOS, BALANCES, CIK, resumen as enPalabras } from "../balances.ts";
 import { caidas } from "../caida.ts";
 import type { Contexto } from "../contexto.ts";
 import { perdidas } from "../cuentas.ts";
 import { compra, consultado, veredicto } from "../esperar.ts";
-import { corto, enNombre, eseDia, filasCaida, fuentesYLimites, pct, pesos, resumen, type Fila } from "../excel.ts";
+import { comparacion, corto, cuentasDe, enNombre, eseDia, filasCaida, fuentesYLimites, historiaPropia, LIMITES_HISTORIA, lecturaDe, limitesComparacion, medidas, noticiasDe, filasPlazo, noTrae, pct, pesos, resumen, type Fila } from "../excel.ts";
 import * as f from "../formato.ts";
+import { ultimas } from "../leidas.ts";
 import { enPlazo, montos, seNegociaPoco } from "../riesgo.ts";
 import type { Hoja, Libro } from "../xlsx.ts";
+import { hojaAntecedentes, hojaFrente, hojaSenales, LIMITES_ANTECEDENTES, LIMITES_SENALES } from "../perfiles.ts";
+import { FALTA_EMPRESA } from "../falta.ts";
+import { probabilidad, REFERENCIAS, REGLAS } from "../senales.ts";
+import { valorDe } from "./valor.ts";
 
 const RESULTADO = { gano: "ganó", perdio: "perdió", "sin confirmar": "sin confirmar" };
 
-export function libro(c: Contexto): Libro {
+export function libro(c: Contexto, todas: Analisis): Libro {
   const { nombre, rubro, ticker } = c.empresa, { serie, motivo } = c.precios, { fechas } = serie, ultimo = fechas.at(-1)!, m = montos(c), k = caidas(c.precios), e = compra(c), balances = BALANCES[ticker], poco = seNegociaPoco(c), puse = f.monto(c.monto);
   const { cer, dolar, tasa } = c.ultimos ?? c.precios, dia = e && e.x.hasta < ultimo ? e.x.hasta : ultimo, dudas = (balances ?? []).filter((a) => a.signo === "sin confirmar");
+  const { v, medio, quienes, perfil: { senales, estado } } = valorDe(c), antecedentes = REFERENCIAS.antecedentes.acciones, cuentas = cuentasDe(nombre, v, medio, quienes), propia = historiaPropia(e?.serie ?? serie, { cer, dolar, tasa }, dia, "dólares al precio oficial");
   const filas: Fila[] = [];
   if (m) {
     const tema = `¿Qué puede pasar? ${enPlazo(m.m)}`, fallo = `En 2025 y 2026 esa cuenta falló más para abajo: de cada 100 veces, ${f.entero(m.m.reciente.abajo)} terminaron con menos que el monto más bajo. Lo esperado eran 10.`;
@@ -39,17 +45,22 @@ export function libro(c: Contexto): Libro {
   filas.push(...(balances ? [["¿La empresa gana plata?", "Años con ganancia", balances.filter((a) => a.signo === "gano").length, "años", `${enPalabras(balances)} El detalle está en la hoja «Balances». Que la empresa gane plata no significa que la acción vaya a subir.`], ["¿La empresa gana plata?", "Años que se pudieron confirmar", ciertos, "años", ""]] as Fila[]
     : [["¿La empresa gana plata?", "Años con ganancia", null, "años", `De ${nombre} no tenemos ese dato. Que falte no dice nada malo de la empresa.`]] as Fila[]));
 
+  filas.push(...cuentas.filas);
+
   const hojas: Hoja[] = [
-    resumen(`Acciones de ${nombre} (${rubro}), código ${ticker}: las cuentas de InversionesARG para ${puse}. La historia de precios está en la hoja «Precios».`, dia, `Precios de ${nombre} al ${f.dia(ultimo)}, de data912.com.${motivo ? ` No se pudieron traer más nuevos: data912 ${motivo}.` : ""}`, c.monto, filas),
+    resumen(`Acciones de ${nombre} (${rubro}), código ${ticker}: las cuentas de InversionesARG para ${puse}. La historia de precios está en la hoja «Precios».`, dia, `Precios de ${nombre} al ${f.dia(ultimo)}, de data912.com.${motivo ? ` No se pudieron traer más nuevos: data912 ${motivo}.` : ""}`, c.monto, filas, lecturaDe(senales, probabilidad(estado, antecedentes, "una acción"))),
+    hojaSenales([{ nombre, ticker, senales }]), ...hojaFrente(ticker, todas.fichados ?? [], false),
+    medidas([...propia.medidas, ...filasPlazo(tasa, cer, ultimo)]), ...propia.hojas, ...hojaAntecedentes(antecedentes, "una acción", { nombre, estado }), ...cuentas.hojas, ...(todas.hojas?.() ?? []).filter((x) => x.nombre === "Medidas de cada una"), ...comparacion(todas), ...noticiasDe(ticker, ultimas.leidas),
     { nombre: "Precios", columnas: [{ titulo: "Fecha", ancho: 12 }, { titulo: "Precio de la acción, corregido por divisiones (pesos)", decimales: 2, ancho: 22 }, { titulo: "Inflación: índice CER", decimales: 2, ancho: 16 }, { titulo: "Dólar oficial, al público (pesos)", decimales: 2, ancho: 18 }, { titulo: "Tasa del plazo fijo (% por año)", decimales: 2, ancho: 18 }],
       filas: fechas.map((d, i) => [{ dia: d }, corto(serie.cierres[i]!), eseDia(cer, d), eseDia(dolar, d), eseDia(tasa, d)]) },
     ...(balances ? [{ nombre: "Balances", columnas: [{ titulo: "Año", ancho: 8 }, { titulo: "Resultado", ancho: 15 }, { titulo: "Cierre del año contable (fecha)", ancho: 17 }, { titulo: "Informe presentado (fecha)", ancho: 17 }, { titulo: "Número de informe en la SEC", ancho: 24 }, { titulo: "Aclaración", ancho: 70 }, { titulo: "Otro documento que usamos", ancho: 55 }],
       filas: balances.map((a) => [{ anio: a.anio }, RESULTADO[a.signo], a.cierre ? { dia: a.cierre } : null, a.presentado ? { dia: a.presentado } : null, a.informe ?? null, a.motivo ?? null, a.fuente ? { enlace: a.fuente } : null]) }] : []),
   ];
   const fuentes: Fuente[] = [["Precios: data912.com, el proyecto gratuito de una persona. No es una fuente oficial y puede tener errores.", DATA912], ["Inflación (CER), dólar oficial y tasa promedio del plazo fijo de personas: Banco Central.", BANCO_CENTRAL],
-    ...(balances ? [[`Balances: informes anuales de ${nombre} ante la SEC, el organismo que controla la bolsa de Estados Unidos.`, `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${CIK[ticker]}&type=20-F`] as Fuente] : [])];
+    ...(balances ? [[`Balances: informes anuales de ${nombre} ante la SEC, el organismo que controla la bolsa de Estados Unidos.`, `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${CIK[ticker]}&type=20-F`] as Fuente] : []), ...cuentas.fuentes];
   hojas.push(fuentesYLimites(fuentes, `Precios del ${f.dia(fechas[0]!)} al ${f.dia(ultimo)}.${e ? ` La compra es del ${f.dia(e.x.desde)}.` : ""}`, [
     ...dudas.map((a): [string, string] => ["Dato sin confirmar", `Balance de ${a.anio}. ${a.motivo}`]), ...(balances ? [] : [["Dato que falta", `Los balances de ${nombre}. Son públicos y se pueden leer en la Comisión Nacional de Valores.`, "https://www.cnv.gov.ar"] as [string, string, string]]),
+    ...cuentas.limites, ...LIMITES_HISTORIA, ...limitesComparacion(todas), ...LIMITES_SENALES(REGLAS), ...LIMITES_ANTECEDENTES,
     ["Qué cuenta y qué no", "No cuenta dividendos, comisiones ni impuestos. El plazo fijo sí cuenta los intereses."],
     ["Qué cuenta y qué no", "Las divisiones de acciones están corregidas: por eso los precios viejos no son los que se veían en ese momento."],
     ["Qué cuenta y qué no", "El CER sigue a los precios con un mes y medio de atraso. Entre 2007 y 2015 la inflación oficial fue muy cuestionada por marcar menos que otras mediciones."],
@@ -57,6 +68,7 @@ export function libro(c: Contexto): Libro {
     ...(e?.propio ? [["Qué cuenta y qué no", "El último precio que se usa para «Hoy tendrías» no está en la hoja «Precios»: data912 no dice de qué día es."] as [string, string]] : []),
     ["Qué cuenta y qué no", "Que esta haya sido la peor caída no quiere decir que no pueda haber una más grande."],
     ...(balances ? [["Qué cuenta y qué no", `Los balances van de ${ANIOS[0]} a ${ANIOS.at(-1)}, los mismos años para todas las empresas. La mayoría descuenta la inflación.`] as [string, string]] : []),
+    ...noTrae(FALTA_EMPRESA),
   ], "esperar"));
   return { nombre: `${enNombre(nombre)}-${dia}`, titulo: `Acciones de ${nombre}`, hojas };
 }

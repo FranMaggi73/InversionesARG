@@ -14,6 +14,10 @@ export const APARTADOS: readonly Apartado[] = [
   { id: "bonos", guion: "scripts/bonos.ts", archivo: "src/bonos/precios-bonos.json" },
   { id: "cedears", guion: "scripts/cedears.ts", archivo: "src/cedears/copia/cedears.json" },
 ];
+/** Las cuentas de las empresas (scripts/valor.ts). No es un apartado: sin ellas, la página dice que no tiene ese dato. */
+export const VALOR: Apartado = { id: "cuentas de las empresas", guion: "scripts/valor.ts", archivo: "src/copia/valor.json" };
+/** Los antecedentes y las del medio (scripts/referencias.ts): se calculan con las copias de arriba, sin pedir nada. */
+export const REFERENCIAS: Apartado = { id: "referencias", guion: "scripts/referencias.ts", archivo: "src/copia/referencias.json" };
 /** Una copia vacía tiene versión 0: ningún guion la toma por buena, y la próxima vez se vuelve a intentar. */
 export function vacia(a: Apartado, raiz = RAIZ): boolean {
   try { return !JSON.parse(readFileSync(join(raiz, a.archivo), "utf8")).version; } catch { return true; }
@@ -31,7 +35,7 @@ export function armarTodas(apartados: readonly Apartado[], raiz = RAIZ, args: st
 }
 
 if (import.meta.main) {
-  const fallaron = armarTodas(APARTADOS, RAIZ, process.argv.slice(2));
-  for (const a of fallaron) console.error(`ATENCIÓN: falló la copia de ${a.id} (${a.guion}). ${a.id === "acciones" || !vacia(a) ? "" : "Ese apartado no va a aparecer en el menú. "}Las demás siguieron.`);
+  const fallaron = armarTodas([...APARTADOS, VALOR, REFERENCIAS], RAIZ, process.argv.slice(2));
+  for (const a of fallaron) console.error(`ATENCIÓN: falló la copia de ${a.id} (${a.guion}). ${a.id === "acciones" || a === VALOR || a === REFERENCIAS || !vacia(a) ? "" : "Ese apartado no va a aparecer en el menú. "}Las demás siguieron.`);
   if (fallaron.some((a) => a.id === "acciones")) process.exitCode = 1;
 }

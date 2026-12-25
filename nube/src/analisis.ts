@@ -2,7 +2,11 @@
 import { descargas } from "./descargas.ts";
 import { banda, h, plegable, tabla } from "./dom.ts";
 import * as f from "./formato.ts";
-import type { Series } from "./splits.ts";
+import type { Serie, Series } from "./splits.ts";
+import type { Fichado } from "./perfiles.ts";
+import type { Hoja } from "./xlsx.ts";
+import { de, type Senal } from "./senales.ts";
+import { cuentasViejas, enVeces, type Valor } from "./valor.ts";
 
 export const SITIO = "https://inversiones-arg-73.web.app/";
 /** `texto` es lo que se ve; `valor`, lo mismo para el Excel, con el redondeo de la pantalla. null si no hay dato. */
@@ -27,6 +31,12 @@ export interface Analisis {
   orden: string; columnas: Columna[]; filas: Celda[][];
   /** Los que no entran en la comparación, y por qué. */
   aparte: string[]; limites: string[]; fuentes: Fuente[];
+  /** Solo para el Excel: lo que más pesa, las hojas de más con sus aclaraciones, y lo que el archivo no trae. */
+  lectura?: [dato: string, palabras: string][]; hojas?: () => Hoja[]; aclaraciones?: [tipo: string, detalle: string][]; falta?: readonly string[];
+  /** Todos, con las mismas medidas: para comparar a uno con los demás. */
+  fichados?: readonly Fichado[];
+  /** Para decir en el Excel cuánto da un plazo fijo. */
+  banco?: { tasa: Serie; cer: Serie };
 }
 
 // ---------- Celdas ----------
@@ -85,6 +95,19 @@ export function cayeron(filas: readonly { nombre: string; caida: number }[], g: 
   if (!peor) return `En ese tiempo no bajó ${g.ninguna}${donde}. Eso no quiere decir que no puedan bajar.`;
   return `La peor caída${donde} fue la de ${nombres(quienes(e.mas))}: en el medio llegó a bajar ${f.pct(peor)}.${e.iguales ? "" : !menor ? ` ${nombres(quienes(e.menos))} no ${e.menos.length === 1 ? "bajó" : "bajaron"}.` : ` Hasta ${g.la.toLowerCase()} que menos cayó, ${nombres(quienes(e.menos))}, bajó ${f.pct(menor)}.`}`;
 }
+
+/** Cuál cuesta más y cuál menos, contra lo que gana. Vacío si no hay con qué comparar. */
+export function segunValor(filas: readonly { nombre: string; valor: Valor | null }[]): string[] {
+  const con = filas.flatMap((x) => (x.valor?.veces ? [{ nombre: x.nombre, veces: x.valor.veces }] : [])), perdieron = filas.filter((x) => x.valor?.perdio).map((x) => x.nombre);
+  if (con.length < 2) return [];
+  const e = extremos(con, (x) => x.veces, (x) => enVeces(x.veces).texto), quien = (x: typeof con) => nombres(x.map((y) => y.nombre));
+  return [`Contra lo que ganó en su último año, ${e.menos.length === 1 ? "la empresa más barata es" : "las empresas más baratas son"} ${quien(e.menos)}: ${e.menos.length === 1 ? "cuesta" : "cuestan"} ${enVeces(e.menos[0]!.veces).texto} esa ganancia. ${e.mas.length === 1 ? "La más cara es" : "Las más caras son"} ${quien(e.mas)}: ${enVeces(e.mas[0]!.veces).texto}.${perdieron.length ? ` ${perdieron.length === 1 ? "Perdió" : "Perdieron"} plata: ${nombres(perdieron, 6)}.` : ""} Barata no quiere decir buena.`];
+}
+export const COLUMNA_VALOR: Columna = { titulo: "Precio contra la ganancia", excel: "Precio contra la ganancia de un año (veces)" };
+/** Cuántas señales tiene cada uno. Cuáles son va solo en el Excel, para filtrar. */
+export const COLUMNAS_SENALES: Columna[] = [{ titulo: "Señales en contra", excel: "Señales en contra" }, { titulo: "Señales a favor", excel: "Señales a favor" }];
+export const celdasSenales = (s: readonly Senal[]): Celda[] => (["en contra", "a favor"] as const).map((l) => { const n = de(s, l).length; return { texto: String(n), valor: n }; });
+export const limiteValor = (filas: readonly { nombre: string; valor: Valor | null }[]) => { const viejas = filas.filter((x) => x.valor && cuentasViejas(x.valor)).map((x) => x.nombre); return `«Precio contra la ganancia» es cuántas veces se paga hoy lo que la empresa ganó en su último año, según su informe ante la SEC. No todas cierran el año el mismo mes.${viejas.length ? ` Hay cuentas viejas, porque esta página no tiene un informe más nuevo: ${nombres(viejas, 8)}.` : ""}`; };
 
 // ---------- El mismo período para todos ----------
 const VENTANA = 7 * 86_400_000;

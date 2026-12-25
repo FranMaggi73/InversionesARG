@@ -22,7 +22,7 @@ import { copiaBonos, HASTA } from "./bonos-copia.ts";
 import { leerExcel, revisarLibro, textoExcel } from "./leer-archivos.ts";
 
 const n = (t: string) => t.replace(/[\u00a0\s]+/g, " "), dice = (a: Analisis) => n(a.conclusiones.join(" | "));
-const sano = (a: Analisis) => { assert.doesNotMatch(JSON.stringify(a), /undefined|NaN|Infinity/); assert.ok(a.conclusiones.length >= 1 && a.conclusiones.length <= 5); for (const f of a.filas) assert.equal(f.length, a.columnas.length); pendientes.push(leer(general(a)).then(revisarLibro)); };
+const sano = (a: Analisis) => { assert.doesNotMatch(JSON.stringify(a), /undefined|NaN|Infinity/); assert.ok(a.conclusiones.length >= 1 && a.conclusiones.length <= 6); for (const f of a.filas) assert.equal(f.length, a.columnas.length); pendientes.push(leer(general(a)).then(revisarLibro)); };
 const leer = async (x: Libro) => leerExcel(await escribir(x)), pendientes: Promise<void>[] = [];
 /** La celda de una columna, por su título en la página. */
 const ver = (a: Analisis, i: number, titulo: string) => a.filas[i]![a.columnas.findIndex((c) => c.titulo === titulo)]!;
@@ -41,7 +41,7 @@ test("acciones: lo común, contra la inflación y el plazo fijo", () => {
   assert.match(dice(a), /La que más rindió fue Galicia: \$ 100\.000 pasaron a ser \$ 300\.000\. La que menos rindió fue Pampa Energía: \$ 110\.000\./);
   assert.match(dice(a), /La peor caída fue la de Galicia: en el medio llegó a bajar 50,0 %\. Pampa Energía no bajó\./);
   assert.match(dice(a), /no tenemos balances/);
-  assert.deepEqual(a.filas.map((f) => n(f.filter((_, i) => !a.columnas[i]!.soloExcel).map((c) => c.texto).join(" · "))), ["Galicia (GGAL) · $ 300.000 · 100,0 % más · 146,0 % más · 50,0 % · sin dato", "Pampa Energía (PAMP) · $ 110.000 · 26,7 % menos · 9,8 % menos · 0,0 % · sin dato", "YPF (YPFD) · $ 130.000 · 13,3 % menos · 6,6 % más · 10,0 % · sin dato"]);
+  assert.deepEqual(a.filas.map((f) => n(f.filter((_, i) => !a.columnas[i]!.soloExcel).map((c) => c.texto).join(" · ").replace(/ · ([\d,]+ veces|perdió plata|sin dato) · \d+ · \d+ · sin dato$/, " · SEÑALES"))), ["Galicia (GGAL) · $ 300.000 · 100,0 % más · 146,0 % más · 50,0 % · SEÑALES", "Pampa Energía (PAMP) · $ 110.000 · 26,7 % menos · 9,8 % menos · 0,0 % · SEÑALES", "YPF (YPFD) · $ 130.000 · 13,3 % menos · 6,6 % más · 10,0 % · SEÑALES"]);
 });
 test("acciones: empates, todas iguales, ninguna, una sola y vacío", () => {
   assert.match(dice(deAcciones({ GGAL: serie(100, 90, 90, 300), YPFD: serie(10, 9, 9, 30), PAMP: serie(1, 1, 1, 1) })), /Las que más rindieron fueron Galicia y YPF, empatadas:.*La peor caída fue la de Galicia y YPF/);
@@ -133,8 +133,8 @@ test("las frases concuerdan en número y género", () => {
 test("los análisis de arriba, también los vacíos y los que tienen huecos, dan un Excel sano", async () => { assert.ok(pendientes.length > 12); await Promise.all(pendientes); });
 test("el Excel del análisis: números con signo, huecos vacíos y nada que se ejecute", async () => {
   const a = deAcciones({ GGAL: serie(100, 90, 95, 130) }), x = await leer(general({ ...a, aparte: ["=1+1", "con \"comillas\"; <b> & 'algo'"] })), h = x["Comparación"]!;
-  assert.deepEqual(h.encabezados, ["Empresa", "Código", "Con $ 100.000, hoy tendrías (pesos)", "Contra la inflación (%)", "Contra el plazo fijo (%)", "Peor caída, en pesos (%)", "Años con ganancia", "Años que se pudieron confirmar, de 8"]);
-  assert.deepEqual(h.filas, [["Galicia", "GGAL", 130000, -13.3, 6.6, 10, null, null]]);
+  assert.deepEqual(h.encabezados, ["Empresa", "Código", "Con $ 100.000, hoy tendrías (pesos)", "Contra la inflación (%)", "Contra el plazo fijo (%)", "Peor caída, en pesos (%)", "Precio contra la ganancia de un año (veces)", "Señales en contra", "Señales a favor", "Años con ganancia", "Años que se pudieron confirmar, de 8"]);
+  assert.deepEqual([h.filas[0]!.slice(0, 6), h.filas[0]!.slice(-2)], [["Galicia", "GGAL", 130000, -13.3, 6.6, 10], [null, null]]);
   assert.deepEqual(x["Fuentes y límites"]!.filas.filter((f) => f[0] === "Queda aparte").map((f) => f[1]), ["=1+1", "con \"comillas\"; <b> & 'algo'"]);
 });
 test("noticias: fórmulas, letras raras y enlaces con problemas quedan como texto", async () => {

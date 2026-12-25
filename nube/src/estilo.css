@@ -210,6 +210,7 @@ figcaption { margin-top: 1.1rem; font-weight: 600; }
 .referencias { max-width: 52rem; margin-top: 1.75rem; }
 .referencias > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1.25rem; padding: .5rem 0; border-top: 1px solid var(--linea); }
 .referencias dd { flex: none; font-family: Saira, system-ui, sans-serif; font-weight: 700; font-stretch: 80%; font-size: 1.35rem; white-space: nowrap; }
+.valor small { display: block; margin-top: .15rem; color: var(--tenue); }
 .descargas { margin-top: 1.75rem; }
 .descargas .nota { margin-top: .6rem; }
 .cuadro { margin-top: .9rem; overflow-x: auto; }
@@ -283,3 +284,11 @@ figcaption { margin-top: 1.1rem; font-weight: 600; }
   :is(th, td) { padding-left: .5rem; }
 }
 @media (forced-colors: active) { .pista i, .casillas i, .todas em, .lienzo path { forced-color-adjust: none; } }
+[id$="senales"] h3 { margin: 1.75rem 0 .5rem; }
+.senales { margin: .75rem 0 1.5rem; padding: 0; list-style: none; max-width: 52rem; }
+.senales li { display: flex; gap: .8rem; padding: .6rem 0; border-top: 1px solid var(--linea); }
+.senales .icono { flex: none; width: 1.25rem; height: 1.25rem; margin-top: .15rem; }
+.senales small { display: block; margin-top: .15rem; color: var(--tenue); }
+.senales.contra .icono { color: var(--mal); }
+.senales.favor .icono { color: var(--bien); }
+.senales.neutra .icono { color: var(--tenue); }
