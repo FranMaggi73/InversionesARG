@@ -70,11 +70,18 @@ test("acciones: los balances cuentan solo años confirmados", () => {
   assert.deepEqual(Object.fromEntries(a.filas.map((f) => [f[0]!.texto.split(" ")[0], f[a.columnas.findIndex((c) => c.titulo === "Años con ganancia")]!.texto])), { Edenor: "sin dato", Galicia: "8 de 8", Pampa: "1 de 6", YPF: "7 de 7" });
   assert.match(a.limites.join(), /A Edenor, Pampa Energía e YPF|A Edenor, Pampa Energía y YPF/);
 });
-test("acciones: con dividendos, el resumen usa el total; sin confirmar, va solo el precio y se dice al lado", () => {
-  const pago = (pesos: number) => ({ fecha: "2026-06-01", pesos, numero: "1", enlace: "https://aif2.cnv.gov.ar/x" }), a = deAcciones({ GGAL: serie(100, 100, 100, 120), YPFD: serie(100, 100, 100, 130), PAMP: serie(100, 100, 100, 110) }, {}, cnv({ GGAL: { desde: "", pagos: [pago(50)] }, YPFD: { desde: "2026-06-02", motivo: "falta un formulario", pagos: [pago(50)] }, PAMP: { desde: "", pagos: [] } }));
+test("acciones: con dividendos, el resumen usa el total; si puede faltar un pago es «al menos», y si no hay ninguno va solo el precio", () => {
+  const pago = (pesos: number) => ({ fecha: "2026-06-01", pesos, numero: "1", enlace: "https://aif2.cnv.gov.ar/x" }), a = deAcciones({ GGAL: serie(100, 100, 100, 120), YPFD: serie(100, 100, 100, 130), PAMP: serie(100, 100, 100, 110) }, {}, cnv({ GGAL: { desde: "", pagos: [pago(50)] }, YPFD: { desde: "2026-06-02", motivo: "falta un formulario", pagos: [pago(50)] }, PAMP: { desde: "2026-06-02", motivo: "falta otro", pagos: [] } }));
   // Galicia: 1,2 por 1,5 es 1,8, contra una inflación de 1,5 y un dólar de 1,25
-  assert.deepEqual(["Con $ 100.000 y los dividendos, hoy tendrías", "Con dividendos, contra la inflación", "Con dividendos, en dólares de la bolsa", "Solo el precio, contra la inflación", "Dividendos por año"].map((t) => [0, 2].map((i) => n(a.filas[i]![a.columnas.findIndex((c) => n(c.titulo) === t)]!.texto))), [["$ 180.000", "$ 130.000 (solo precio)"], ["20,0 % más", "13,3 % menos (solo precio)"], ["44,0 %", "4,0 % (solo precio)"], ["20,0 % menos", "13,3 % menos"], ["52,1 %", "sin confirmar"]]);
-  assert.match(dice(a), /A la inflación le ganó 1 de las 3 empresas\..*La que más rindió fue Galicia: \$ 100\.000 pasaron a ser \$ 180\.000\..*suman los dividendos de 2 de las 3,.*De la otra no pudimos confirmar todos los pagos/);
+  assert.deepEqual(["Con $ 100.000 y los dividendos, hoy tendrías", "Con dividendos, contra la inflación", "Con dividendos, en dólares de la bolsa", "Solo el precio, contra la inflación", "Dividendos por año"].map((t) => [0, 2, 1].map((i) => n(a.filas[i]![a.columnas.findIndex((c) => n(c.titulo) === t)]!.texto))), [["$ 180.000", "al menos $ 195.000", "$ 110.000 (solo precio)"], ["20,0 % más", "al menos 30,0 % más", "26,7 % menos (solo precio)"], ["44,0 %", "al menos 56,0 %", "−12,0 % (solo precio)"], ["20,0 % menos", "13,3 % menos", "26,7 % menos"], ["52,1 %", "al menos 48,1 %", "sin confirmar"]]);
+  assert.match(dice(a), /A la inflación le ganaron 2 de las 3 empresas\..*La que más rindió fue YPF: \$ 100\.000 pasaron a ser \$ 195\.000\..*Lo de YPF es «al menos»\. Lo de Pampa Energía es solo el precio\..*Están todos en 1 de las 3; en 1 es «al menos», porque puede faltar algún pago; en 1 va solo el precio/);
+  // En el Excel el número sigue siendo un número, y al lado se dice qué es
+  const col = (t: string) => a.filas.map((x) => x[a.columnas.findIndex((c) => n(c.excel) === t)]!.valor);
+  assert.deepEqual(col("¿Las columnas «con dividendos» los suman?"), ["sí", "no, es solo el precio", "al menos: puede faltar algún pago"]);
+  assert.deepEqual(col("Con $ 100.000 y los dividendos, hoy tendrías (pesos)"), [180000, 110000, 195000]);
+  // Perder «al menos» algo diría lo contrario
+  const pierde = deAcciones({ GGAL: serie(100, 100, 100, 100) }, {}, cnv({ GGAL: { desde: "2026-06-02", motivo: "falta uno", pagos: [pago(10)] } }));
+  assert.equal(n(ver(pierde, 0, "Con dividendos, contra la inflación").texto), "como mucho 26,7 % menos");
   assert.match(a.aclaraciones!.join(), /YPF: falta un formulario/);
   assert.match(dice(deAcciones({ GGAL: serie(100, 100, 100, 120) }, {}, cnv({}))), /son solo del precio/);
 });
@@ -144,8 +151,8 @@ test("las frases concuerdan en número y género", () => {
 test("los análisis de arriba, también los vacíos y los que tienen huecos, dan un Excel sano", async () => { assert.ok(pendientes.length > 12); await Promise.all(pendientes); });
 test("el Excel del análisis: números con signo, huecos vacíos y nada que se ejecute", async () => {
   const a = deAcciones({ GGAL: serie(100, 90, 95, 130) }), x = await leer(general({ ...a, aparte: ["=1+1", "con \"comillas\"; <b> & 'algo'"] })), h = x["Comparación"]!;
-  assert.deepEqual(h.encabezados, ["Empresa", "Código", "Con $ 100.000 y los dividendos, hoy tendrías (pesos)", "Con dividendos, contra la inflación (%)", "Con dividendos, en dólares de la bolsa (%)", "¿Las columnas «con dividendos» los suman?", "Peor caída, en pesos (%)", "Precio contra la ganancia de los últimos 4 trimestres (veces)", "Balances hasta (fecha)", "Dividendos por año, contra el precio de hoy (%)", "Puntaje, de 1 a 5", "Solo el precio: con $ 100.000, hoy tendrías (pesos)", "Solo el precio, contra la inflación (%)", "Solo el precio, contra el plazo fijo (%)", "Señales en contra", "Señales a favor", "Años con ganancia", "Años que se pudieron confirmar, de 8"]);
-  assert.deepEqual([[...h.filas[0]!.slice(0, 7), ...h.filas[0]!.slice(11, 14)], h.filas[0]!.slice(-2)], [["Galicia", "GGAL", 130000, -13.3, 4, "sí", 10, 130000, -13.3, 6.6], [null, null]]);
+  assert.deepEqual(h.encabezados, ["Empresa", "Código", "Con $ 100.000 y los dividendos, hoy tendrías (pesos)", "Con dividendos, contra la inflación (%)", "Con dividendos, en dólares de la bolsa (%)", "¿Las columnas «con dividendos» los suman?", "Peor caída, en pesos (%)", "Precio contra la ganancia de los últimos 4 trimestres (veces)", "Balances hasta (fecha)", "Dividendos por año, contra el precio de hoy (%)", "¿Están todos los pagos de esa cifra?", "Puntaje, de 1 a 5", "Solo el precio: con $ 100.000, hoy tendrías (pesos)", "Solo el precio, contra la inflación (%)", "Solo el precio, contra el plazo fijo (%)", "Señales en contra", "Señales a favor", "Años con ganancia", "Años que se pudieron confirmar, de 8"]);
+  assert.deepEqual([[...h.filas[0]!.slice(0, 7), ...h.filas[0]!.slice(12, 15)], h.filas[0]!.slice(-2)], [["Galicia", "GGAL", 130000, -13.3, 4, "sí", 10, 130000, -13.3, 6.6], [null, null]]);
   assert.deepEqual(x["Fuentes y límites"]!.filas.filter((f) => f[0] === "Queda aparte").map((f) => f[1]), ["=1+1", "con \"comillas\"; <b> & 'algo'"]);
 });
 test("noticias: fórmulas, letras raras y enlaces con problemas quedan como texto", async () => {

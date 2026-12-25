@@ -25,6 +25,7 @@ export interface Puntaje { factores: Record<Factor, number | null>; /** null si 
 const hasta = (v: number, cortes: readonly [number, number, number, number]) => { const i = cortes.findIndex((c) => v <= c); return i < 0 ? 1 : 5 - i; };
 const desde = (v: number, cortes: readonly [number, number, number, number]) => { const i = cortes.findIndex((c) => v >= c); return i < 0 ? 1 : 5 - i; };
 
+export const notaDividendos = (v: number) => (v <= 0 ? 1 : Math.max(2, desde(v, [0.06, 0.04, 0.02, 0])));
 export function puntuar(m: Medido): Puntaje {
   const ganancia = m.perdio ? 1 : m.veces === null ? null : hasta(m.veces, [6, 10, 16, 25]), patrimonio = m.sobrePatrimonio === null ? null : hasta(m.sobrePatrimonio, [0.7, 1, 1.5, 2.5]);
   const factores: Record<Factor, number | null> = {
@@ -32,9 +33,11 @@ export function puntuar(m: Medido): Puntaje {
     tendencia: m.ganancia === null || m.antes === null ? null : m.ganancia < 0 ? (m.ganancia > m.antes ? 2 : 1) : m.antes <= 0 ? 5 : desde(m.ganancia / m.antes - 1, [0.25, 0.05, -0.05, -0.25]),
     deuda: m.banco || m.deudas === null ? null : hasta(m.deudas, [0.3, 0.45, 0.6, 0.75]),
     liquidez: m.porDia === null ? null : desde(m.porDia, [5e9, 1e9, 3e8, 1e8]),
-    dividendos: m.dividendo === null ? null : m.dividendo <= 0 ? 1 : Math.max(2, desde(m.dividendo, [0.06, 0.04, 0.02, 0])),
+    dividendos: m.dividendo === null ? null : notaDividendos(m.dividendo),
   };
   const con = FACTORES.filter((f) => factores[f.id] !== null), conDatos = con.reduce((a, f) => a + f.peso, 0);
   return { factores, conDatos, total: conDatos < MINIMO ? null : Math.round(con.reduce((a, f) => a + f.peso * factores[f.id]!, 0) / conDatos * 10) / 10 };
 }
+/** Qué se hace cuando puede faltar un pago. No cambia ninguna regla: dice cuándo se puede aplicar. */
+export const PUNTAJE_PISO = "Si puede faltar algún dividendo, ese factor tiene nota solo si lo que encontramos ya alcanza el 5: con otro pago no podría cambiar. Si no, queda sin dato.";
 export const COMO_PUNTAJE = `Va de 1 a 5. Si falta un factor, su peso se reparte entre los demás; si los que hay no llegan a ${MINIMO} de 100, no hay total. Resume estos datos y nada más: no dice qué va a hacer el precio.`;

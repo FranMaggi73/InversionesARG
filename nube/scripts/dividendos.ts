@@ -13,7 +13,7 @@ import { MONEDA, TIPO, type Aviso, type Formulario } from "./fichas.ts";
 export interface Pagado { presentado: string; numero: string; enlace: string; f: Formulario | null }
 /** Un pago, según el control: el día en que la acción deja de tener derecho a cobrarlo y cuánto por acción. */
 export type Control = readonly [corte: string, porAccion: number];
-export interface Entrada { ticker: string; formularios: readonly Pagado[]; /** Los avisos que hablan de dividendos y no son el formulario. */ avisos: readonly Aviso[]; control: readonly Control[]; /** Los que se comprobaron en otro documento oficial. */ otros?: readonly (Pago & { corte: string })[];
+export interface Entrada { ticker: string; formularios: readonly Pagado[]; /** Los avisos que hablan de dividendos y no son el formulario. */ avisos: readonly Aviso[]; control: readonly Control[]; /** Los que se comprobaron en otro documento oficial. */ otros?: readonly (Pago & { corte: string; parcial?: true })[];
   /** Cuántas acciones había ese día, y el valor nominal de cada una. null si no se sabe. */ acciones: (dia: string) => number | null; nominal: (dia: string) => number | null; /** El dólar de la bolsa. */ dolar: Serie; hasta: string }
 
 const cerca = (a: number, b: number, margen: number) => Math.abs(a / b - 1) <= margen;
@@ -45,7 +45,7 @@ const HABLA = /(AVISO|PAGO|PUESTA A DISPOSICI|DISTRIBUCI).*DIVIDENDO|DIVIDENDO.*
 /** La lista de una empresa. Va al revés de lo común: primero se busca qué no se pudo explicar, y lo confirmado empieza después. */
 export function listar(e: Entrada): Dividendos {
   const pagos: (Pago & { presentado: string })[] = [], dudas: [dia: string, motivo: string][] = [], controles = e.control.map(([corte, v]) => ({ corte, v, usado: false }));
-  for (const o of e.otros ?? []) { const { corte, ...pago } = o; pagos.push({ ...pago, presentado: "" }); for (const c of controles) if (c.corte === corte) c.usado = true; }
+  for (const o of e.otros ?? []) { const { corte, parcial, ...pago } = o; pagos.push({ ...pago, presentado: "" }); for (const c of controles) if (c.corte === corte) c.usado = true; if (parcial) dudas.push([pago.fecha, "una parte de un pago se entregó en acciones de otra empresa y no está sumada"]); }
   for (const x of [...e.formularios].sort((a, b) => a.presentado.localeCompare(b.presentado) || Number(a.numero) - Number(b.numero))) {
     const paga = x.f?.paga;
     if (x.f && x.f.tipo.every((t) => t === TIPO.acciones)) continue;
@@ -69,18 +69,47 @@ export function listar(e: Entrada): Dividendos {
 }
 
 const INGLES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const FECHA = "(January|February|March|April|May|June|July|August|September|October|November|December)\\s+(\\d{1,2})(?:\\s*(?:st|nd|rd|th))?\\s*,?\\s*(\\d{4})";
+const enIso = (mes: string, dia: string, anio: string) => `${anio}-${String(INGLES.indexOf(mes.toLowerCase()) + 1).padStart(2, "0")}-${dia.padStart(2, "0")}`;
+/** `parcial`: el aviso dice que otra parte se pagó de otra forma, y esa parte no está sumada. */
+export interface Hallado { pesos: number; fecha: string; en?: "especie"; parcial?: true }
 /**
- * Busca en un aviso ante la SEC, en inglés, el monto por acción del control y el día en que se paga. Vale solo si están los dos: el monto que
- * se publica es el del aviso.
+ * Busca en un aviso ante la SEC, en inglés, cuánto se pagó y qué día. Puede estar por acción o como un total en pesos: ese se divide por las
+ * acciones que dice el mismo aviso o, si no las dice, por las del balance. El control solo sirve para reconocerlo: el monto es el del aviso.
  */
-export function enAviso(texto: string, [corte, v]: Control): { pesos: number; fecha: string } | null {
+export function enAviso(texto: string, c: Control, acciones: number | null = null, partes = 1): Hallado | null {
   if (!/dividend/i.test(texto)) return null;
+  return deUna(texto, c) ?? delTotal(texto, c, acciones, partes);
+}
+/** Las mismas cifras, sin mirar dónde cae la coma: en los avisos el porcentaje viene como «541,438059261 %» o como «2,731.345050496%». */
+const mismasCifras = (escrito: string, n: number) => { const s = escrito.replace(/\D/g, "").replace(/^0+/, "").slice(0, 7); return s.length >= 5 && cerca(Number(`0.${s}`), n / 10 ** (Math.floor(Math.log10(n)) + 1), 1e-4); };
+function delTotal(texto: string, [corte, v]: Control, acciones: number | null, partes: number): Hallado | null {
+  const fecha = [...texto.matchAll(new RegExp(`available[^.;]{0,160}?(?:as of|as from|from|since|on)\\s+${FECHA}`, "gi"))].map((m) => enIso(m[1]!, m[2]!, m[3]!)).find((x) => x >= corte && x <= sumarDias(corte, 20));
+  if (!fecha) return null;
+  for (const m of texto.matchAll(/(?:AR\$|ARS|Ps\.?|\$)\s?(\d{1,3}(?:,\d{3}){2,})(?!,?\d)/g)) {
+    if (!/dividend/i.test(texto.slice(Math.max(0, m.index - 400), m.index + 400))) continue;
+    const total = Number(m[1]!.replace(/,/g, "")), sigue = texto.slice(m.index, m.index + 900), dice = /total of (\d{1,3}(?:,\d{3}){2,}) shares/i.exec(sigue)?.[1], cuantas = dice ? Number(dice.replace(/,/g, "")) : acciones;
+    if (!cuantas) continue;
+    const una = total / cuantas, porcentaje = /equivalent to (\d[\d.,\s]*?)\s?%/i.exec(sigue)?.[1];
+    // Con las acciones del aviso, el porcentaje tiene que dar lo mismo. El control puede estar corrido porque después la empresa entregó más acciones
+    if (![v, v * partes].some((x) => cerca(una, x, dice ? 0.12 : 0.01)) || (dice && (!porcentaje || !mismasCifras(porcentaje, una)))) continue;
+    if (!/dividend in kind/i.test(sigue)) return { pesos: una / partes, fecha };
+    // Otra parte se entregó en acciones de otra empresa: se suma si el aviso dice cuántas, a qué precio y qué porcentaje es, y todo coincide
+    const especie = /delivery of (\d{1,3}(?:,\d{3})+) shares[^%]*?price of[^%]*?(?:ARS|\$)\s?(\d+\.\d+)/i.exec(sigue), suyo = /(\d[\d.,\s]*?)\s?% for the dividend in kind/i.exec(sigue)?.[1], otra = especie && Number(especie[1]!.replace(/,/g, "")) * Number(especie[2]) / cuantas;
+    return otra && suyo && mismasCifras(suyo, otra) ? { pesos: (una + otra) / partes, fecha, en: "especie" } : { pesos: una / partes, fecha, parcial: true };
+  }
+  return null;
+}
+function deUna(texto: string, [corte, v]: Control): Hallado | null {
   for (const m of texto.matchAll(/(?<![\d.,])\d{1,3}(?:,\d{3})*\.\d+(?![\d,])/g)) {
     const n = Number(m[0].replace(/,/g, "")), escala = [1, 100].find((k) => cerca(n / k, v, 0.004)), alrededor = texto.slice(Math.max(0, m.index - 2500), m.index + 2500);
     if (!escala || !/dividend/i.test(alrededor) || (escala === 100 && !/^\s*%/.test(texto.slice(m.index + m[0].length)))) continue;
-    for (const [, mes, dia, anio] of alrededor.matchAll(/(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2})(?:\s*(?:st|nd|rd|th))?\s*,?\s*(\d{4})/gi)) {
-      const fecha = `${anio}-${String(INGLES.indexOf(mes!.toLowerCase()) + 1).padStart(2, "0")}-${dia!.padStart(2, "0")}`;
-      if (fecha > corte && fecha <= sumarDias(corte, 20)) return { pesos: n / escala, fecha };
+    for (const [, mes, dia, anio] of alrededor.matchAll(new RegExp(FECHA, "gi"))) {
+      const fecha = enIso(mes!, dia!, anio!);
+      if (!(fecha > corte && fecha <= sumarDias(corte, 20))) continue;
+      // A veces el control trae solo la parte que se pagó en pesos, y el aviso dice el total: la parte tiene que ser justo ese porcentaje
+      const todo = [...texto.matchAll(/equivalent to \$\s?(\d+\.\d+) per share/gi)].map((x) => Number(x[1])).find((x) => x > n / escala * 1.01 && [...texto.matchAll(/(\d{1,2}\.\d+)\s?% of (?:the )?dividend/gi)].some((p) => cerca(x * Number(p[1]) / 100, n / escala, 1e-4)));
+      return todo ? { pesos: todo, fecha, en: "especie" } : { pesos: n / escala, fecha };
     }
   }
   return null;

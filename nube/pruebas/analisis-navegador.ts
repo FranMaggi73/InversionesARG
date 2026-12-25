@@ -221,7 +221,7 @@ const pruebas: Record<string, () => Promise<void>> = {
       assert.ok(donde.every((x) => x >= 0), `${titulos} contra ${h.encabezados}`);
       assert.equal(h.filas.length, tabla.length - 1);
       tabla.slice(1).forEach((f, i) => f.forEach((crudo, j) => {
-        const visto = n(crudo).replace(/ \(solo precio\)$/, ""), v = h.filas[i]![donde[j]!]!, k = `${id}, ${f[0]}, ${titulos[j]}: ${JSON.stringify(v)} contra ${visto}`;
+        const visto = n(crudo).replace(/ \(solo precio\)$|^(al menos|como mucho) /g, ""), v = h.filas[i]![donde[j]!]!, k = `${id}, ${f[0]}, ${titulos[j]}: ${JSON.stringify(v)} contra ${visto}`;
         if (!j) return assert.ok(visto.startsWith(v as string) && visto.includes(h.filas[i]![h.encabezados.indexOf("Código")] as string), k);
         if (["sin dato", "ni cobrando todo", "perdió plata", "sin confirmar", "sin total"].includes(visto)) return assert.equal(v, null, k);
         if (/^\d{2}\/\d{2}\/\d{4}$/.test(visto)) return assert.deepEqual(v, { fecha: visto.split("/").reverse().join("-") }, k);

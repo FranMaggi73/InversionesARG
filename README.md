@@ -56,7 +56,7 @@ El detalle de cada una está en [nube/README.md](nube/README.md).
 Los precios son de [data912.com](https://data912.com), un proyecto gratuito que no es una fuente oficial. La inflación, el dólar y las tasas son del [Banco Central](https://www.bcra.gob.ar). Los balances y los dividendos de las acciones son los que cada empresa presenta ante la [Comisión Nacional de Valores](https://www.cnv.gov.ar); los de los CEDEARs, ante la [SEC](https://www.sec.gov) de Estados Unidos.
 
 - Solo están las empresas que siguen en la bolsa. Con las que quebraron o se fueron, los resultados serían peores.
-- Ningún resultado cuenta impuestos ni comisiones. En las acciones, los dividendos se suman solo si se pudieron confirmar todos los del período; si no, dice que es solo el precio. En los CEDEARs no se cuentan.
+- Ningún resultado cuenta impuestos ni comisiones. En las acciones, se suman los dividendos encontrados: si puede faltar alguno dice «al menos», y si no hay ninguno, que es solo el precio. En los CEDEARs no se cuentan.
 - Las cuentas de las 41 acciones son de sus últimos 4 trimestres, y se actualizan solo al publicar. De los CEDEARs, tienen cuentas las 17 empresas; los otros 3 son fondos.
 - Lo que pasó antes no dice qué va a pasar. **Nada de esto es asesoramiento financiero.**
 

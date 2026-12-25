@@ -8,7 +8,7 @@ export const FALTA_EMPRESA: readonly string[] = [
 /** Lo de las acciones. Sus cuentas salen de la CNV. */
 export const FALTA_ACCION: readonly string[] = [
   "Los balances que las empresas presentaron después de que se publicó la página.", FALTA_EMPRESA[1]!,
-  "Los dividendos que no pudimos confirmar: donde dice «sin confirmar», eso no quiere decir que la empresa no reparta.",
+  "Los dividendos que no pudimos confirmar: donde dice «al menos» puede faltar algún pago, y donde dice «sin confirmar» no encontramos ninguno. Eso no quiere decir que la empresa no reparta.",
   "La recompra de acciones propias: no tenemos un dato confiable de todas las empresas.", FALTA_EMPRESA[4]!,
 ];
 export const FALTA_SIEMPRE: readonly string[] = [

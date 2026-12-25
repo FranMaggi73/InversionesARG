@@ -3,7 +3,7 @@ import { comienzos, esperar, perdidas, plazoFijo, sumarDias } from "./cuentas.ts
 import { redondo } from "./analisis.ts";
 import { CNV } from "./cnv.ts";
 import type { Contexto, Seccion } from "./contexto.ts";
-import { cuantoElDolar, reinvertido, repartio } from "./dividendos.ts";
+import { cuantoElDolar, reinvertido, repartio, seSuma } from "./dividendos.ts";
 import { barra, boton, h, icono, plegable, ubicar } from "./dom.ts";
 import { empresa } from "./empresas.ts";
 import * as f from "./formato.ts";
@@ -47,19 +47,19 @@ export function compra(c: Contexto) {
   const hasta = u && propio ? u.dia : [serie, cer, dolar].map((s) => s.fechas.at(-1)!).sort()[0]!, inicios = comienzos(serie.fechas, hasta).filter((d) => d <= c.copia.hasta);
   if (!inicios.length) return null;
   const desde = inicios.find((d) => d.slice(0, 7) >= c.desde) ?? inicios.at(-1)!, x = esperar(serie, cer, dolar, desde, hasta)!;
-  // Cuántas veces se multiplicó sumando los dividendos. null si no se pudieron confirmar todos los de ese tiempo
-  const reparto = repartio(CNV.dividendos[c.empresa.ticker], x.desde, x.hasta, serie.cierres.at(-1)!, cer), con = reparto.confirmado ? x.accion * reinvertido(reparto.pagos, serie) : null, ccl = cuantoElDolar(CNV.ccl, x.desde, x.hasta);
+  // Cuántas veces se multiplicó sumando los dividendos. null si no encontramos ninguno y tampoco sabemos que no haya pagado
+  const reparto = repartio(CNV.dividendos[c.empresa.ticker], x.desde, x.hasta, serie.cierres.at(-1)!, cer), con = seSuma(reparto) ? x.accion * reinvertido(reparto.pagos, serie) : null, ccl = cuantoElDolar(CNV.ccl, x.desde, x.hasta);
   return { propio: !!propio, serie, cer, dolar, tasa, hasta, inicios, desde, x, plazo: plazoFijo(tasa, x.desde, x.hasta), reparto, con, enDolares: con && ccl ? con / ccl - 1 : null };
 }
 /** Cuándo se consultó la lista de últimos precios, y qué quiere decir. */
 export const consultado = (u: Ultimos) => `el último precio que informaba data912 el ${f.momento(u.hora)}, que puede ser de ese día o del último día de bolsa`;
 
-/** Lo mismo que «hoy tendrías», con los dividendos. Falta si no se pudieron confirmar. */
+/** Lo mismo que «hoy tendrías», con los dividendos. Falta si no encontramos ninguno. */
 function conDividendos({ x, reparto, con, enDolares }: NonNullable<ReturnType<typeof compra>>, monto: number): string {
-  if (con === null) return `La acción no cuenta los dividendos, la parte de la ganancia que algunas empresas reparten. No los sumamos porque no pudimos confirmar todos los de ese tiempo: ${reparto.motivo}. Si pagó, le habría ido algo mejor.`;
+  if (con === null) return `La acción no cuenta los dividendos, la parte de la ganancia que algunas empresas reparten. No los sumamos porque no pudimos confirmar los de ese tiempo: ${reparto.motivo}. Si pagó, le habría ido algo mejor.`;
   if (!reparto.pagos.length) return "La acción no pagó dividendos en plata en ese tiempo, así que no falta sumar nada.";
-  const real = con / x.inflacion - 1;
-  return `La acción no cuenta los dividendos, la parte de la ganancia que algunas empresas reparten. Si los usabas para comprar más acciones, hoy tendrías ${f.plata(monto * con)}. Contra la inflación, es un cambio de ${f.pct(redondo(real))}${enDolares === null ? "" : `; en dólares de la bolsa, de ${f.pct(redondo(enDolares))}`}.`;
+  const real = con / x.inflacion - 1, piso = reparto.piso ? "al menos " : "";
+  return `La acción no cuenta los dividendos, la parte de la ganancia que algunas empresas reparten. Si los usabas para comprar más acciones, hoy tendrías ${piso}${f.plata(monto * con)}. Contra la inflación, es un cambio de ${piso}${f.pct(redondo(real))}${enDolares === null ? "" : `; en dólares de la bolsa, de ${piso}${f.pct(redondo(enDolares))}`}.${piso ? ` Puede faltar algún pago: ${reparto.motivo}.` : ""}`;
 }
 export function seccionEsperar(alElegir: (mes: string) => void): Seccion {
   const titular = h("h2", { id: "t-esperar", "aria-live": "polite" }), cuerpo = h("div", {}), cuantas = h("h3", {}), lista = h("div", {}), faltaron = h("p", { class: "error", role: "status" }), panel = plegable(cuantas, lista, faltaron), nota = h("p", { class: "nota" });

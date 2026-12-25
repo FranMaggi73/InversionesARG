@@ -1,6 +1,6 @@
 /** «¿Reparte dividendos?», en la ficha: lo que pagó en el período del análisis general, y lo que habría sumado reinvertirlo. */
 import { h, plegable, tabla } from "../dom.ts";
-import { LIMITES_DIVIDENDOS, periodoDe, porAnioDe } from "../dividendos.ts";
+import { LIMITES_DIVIDENDOS, periodoDe, porAnioDe, seSuma } from "../dividendos.ts";
 import * as f from "../formato.ts";
 import type { Fichado } from "../perfiles.ts";
 import type { Pago } from "../informes.ts";
@@ -15,10 +15,10 @@ export function seccionDividendos() {
     nodo,
     pintar({ nombre, propio }: Fichado, anios: number) {
       const r = propio!.reparto, lapso = anios === 1 ? "el último año" : `los últimos ${anios} años`, n = r.pagos.length;
-      titular.replaceChildren(h("span", { class: "pregunta" }, "¿Reparte dividendos?"), !r.confirmado ? ` No pudimos confirmar todo lo que pagó en ${lapso}.` : n ? ` En ${lapso} pagó ${porAnioDe(r).texto} por año de lo que cuesta hoy.` : ` En ${lapso} no pagó dividendos en plata.`);
+      titular.replaceChildren(h("span", { class: "pregunta" }, "¿Reparte dividendos?"), !seSuma(r) ? ` No pudimos confirmar lo que pagó en ${lapso}.` : n ? ` En ${lapso} pagó ${porAnioDe(r).texto} por año de lo que cuesta hoy.` : ` En ${lapso} no pagó dividendos en plata.`);
       cuerpo.replaceChildren(h("p", { class: "bajada" }, "Los dividendos son la parte de la ganancia que una empresa les paga a sus dueños. Se cobran sin vender la acción."),
-        ...(r.confirmado ? [] : [h("p", { class: "aviso" }, h("strong", {}, "Sin confirmar no es cero. "), `El motivo: ${r.motivo}.${n ? " Abajo están los pagos que sí encontramos: puede faltar alguno." : ""}`)]),
-        ...(n ? [h("p", { class: "guia" }, `${periodoDe(r)}. ${r.confirmado ? `Sumados y en plata de hoy, son ${enPesos(r.total)} por acción. ` : ""}El período es el mismo del análisis general: si lo cambiás ahí, cambia acá.`), h("div", { class: "cuadro", role: "region", tabindex: 0, "aria-label": "Los pagos: la tabla" }, tabla(`Los dividendos de ${nombre}`, ["Día de pago", "Por acción, en pesos de ese día", "Cómo se pagó"], r.pagos.map((p) => [f.dia(p.fecha), enPesos(p.pesos), enQue(p)])))]
+        ...(r.confirmado ? [] : [h("p", { class: "aviso" }, h("strong", {}, r.piso ? "Es al menos eso: puede faltar algún pago. " : "Sin confirmar no es cero. "), `El motivo: ${r.motivo}.${r.piso ? " Abajo están los que sí encontramos." : ""}`)]),
+        ...(n ? [h("p", { class: "guia" }, `${periodoDe(r)}. ${seSuma(r) ? `Sumados y en plata de hoy, son ${r.piso ? "al menos " : ""}${enPesos(r.total)} por acción. ` : ""}El período es el mismo del análisis general: si lo cambiás ahí, cambia acá.`), h("div", { class: "cuadro", role: "region", tabindex: 0, "aria-label": "Los pagos: la tabla" }, tabla(`Los dividendos de ${nombre}`, ["Día de pago", "Por acción, en pesos de ese día", "Cómo se pagó"], r.pagos.map((p) => [f.dia(p.fecha), enPesos(p.pesos), enQue(p)])))]
           : [h("p", { class: "guia" }, `${periodoDe(r)}. El período es el mismo del análisis general: si lo cambiás ahí, cambia acá.`)]));
     },
   };

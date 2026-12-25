@@ -13,7 +13,7 @@ import type { Dato, Hoja, Libro } from "../xlsx.ts";
 import { hojaAntecedentes, hojaFrente, hojaSenales, LIMITES_ANTECEDENTES, LIMITES_SENALES } from "../perfiles.ts";
 import { FALTA_ACCION } from "../falta.ts";
 import { probabilidad, REFERENCIAS, REGLAS_ACCIONES } from "../senales.ts";
-import { LIMITES_DIVIDENDOS, periodoDe } from "../dividendos.ts";
+import { LIMITES_DIVIDENDOS, periodoDe, seSuma } from "../dividendos.ts";
 import { COMO_PUNTAJE } from "../puntaje.ts";
 import { decimalesDe, enQue } from "./dividendos.ts";
 import { hojaPuntaje, LIMITES_PUNTAJE } from "./puntaje.ts";
@@ -43,8 +43,8 @@ export function libro(c: Contexto, todas: Analisis): Libro {
       [tema, "Plazo fijo renovado cada 30 días: hoy tendrías", plazo ? pesos(c.monto * plazo) : null, "pesos", plazo ? "Cuenta los intereses. «Hoy tendrías» no cuenta los dividendos: para comparar parejo, mirá el renglón que los suma." : "Falta la tasa de ese período."],
       [tema, "Dólares al precio oficial: hoy tendrías", x.dolar ? pesos(c.monto * x.dolar) : null, "pesos", x.dolar ? "" : "El Banco Central publica ese dato desde junio de 2010."],
       [tema, "En poder de compra, hoy serían", pesos(c.monto * x.accion / x.inflacion), "pesos", `Lo que valdrían hoy esos ${puse}, en plata de ${f.mes(x.desde)}.`],
-      [tema, "Con los dividendos reinvertidos: hoy tendrías", e.con === null ? null : pesos(c.monto * e.con), "pesos", e.con === null ? `Sin confirmar: ${e.reparto.motivo}. No es un cero.` : e.reparto.pagos.length ? "Como si con cada pago se hubieran comprado más acciones, al precio de ese día." : "En ese tiempo no pagó dividendos en plata."],
-      [tema, "Con los dividendos reinvertidos: contra la inflación", e.con === null ? null : pct(e.con / x.inflacion - 1), "%", ""], [tema, "Con los dividendos reinvertidos: cambio en dólares de la bolsa", e.enDolares === null ? null : pct(e.enDolares), "%", ""],
+      [tema, "Con los dividendos reinvertidos: hoy tendrías", e.con === null ? null : pesos(c.monto * e.con), "pesos", e.con === null ? `Sin confirmar: ${e.reparto.motivo}. No es un cero.` : e.reparto.pagos.length ? `${e.reparto.piso ? `Al menos: puede faltar algún pago (${e.reparto.motivo}). ` : ""}Como si con cada pago se hubieran comprado más acciones, al precio de ese día.` : "En ese tiempo no pagó dividendos en plata."],
+      [tema, "Con los dividendos reinvertidos: contra la inflación", e.con === null ? null : pct(e.con / x.inflacion - 1), "%", e.reparto.piso ? "Al menos: puede faltar algún pago." : ""], [tema, "Con los dividendos reinvertidos: cambio en dólares de la bolsa", e.enDolares === null ? null : pct(e.enDolares), "%", e.reparto.piso ? "Al menos: puede faltar algún pago." : ""],
       ["El momento cambia todo", "Meses de compra que probamos", p.total, "meses", `Comprando al empezar cada mes desde ${f.mes(e.inicios[0]!)}, hasta hace un año.`], ["El momento cambia todo", "En cuántos hoy perderías contra la inflación", p.perdio, "meses", `De ${p.total} comienzos, en ${p.perdio} hoy estarías perdiendo contra la inflación.`]);
   } else filas.push(["Si comprabas y esperabas", "Hoy tendrías", null, "pesos", `${nombre} lleva muy poco tiempo en la bolsa para saberlo.`]);
   const ciertos = (balances ?? []).filter((a) => a.signo !== "sin confirmar").length;
@@ -53,8 +53,8 @@ export function libro(c: Contexto, todas: Analisis): Libro {
 
   filas.push(...cuentas.filas);
   const n = reparto.pagos.length;
-  filas.push(["¿Reparte dividendos?", "Lo que pagó por año, contra el precio de hoy", reparto.confirmado ? pct(reparto.porAnio) : null, "%", `${periodoDe(reparto)}, el período del análisis general. ${reparto.confirmado ? (n ? `Fueron ${n} ${n === 1 ? "pago" : "pagos"}: están en la hoja «Dividendos».` : "No pagó dividendos en plata.") : `Sin confirmar: ${reparto.motivo}. No es un cero.`}`],
-    ["¿Reparte dividendos?", "Lo que pagó en el período, por acción y en plata de hoy", reparto.confirmado ? { n: corto(reparto.total), decimales: decimalesDe(reparto.total) } : null, "pesos", ""],
+  filas.push(["¿Reparte dividendos?", "Lo que pagó por año, contra el precio de hoy", seSuma(reparto) ? pct(reparto.porAnio) : null, "%", `${periodoDe(reparto)}, el período del análisis general. ${reparto.confirmado ? (n ? `Fueron ${n} ${n === 1 ? "pago" : "pagos"}: están en la hoja «Dividendos».` : "No pagó dividendos en plata.") : reparto.piso ? `Al menos: encontramos ${n} ${n === 1 ? "pago" : "pagos"}, en la hoja «Dividendos», y puede faltar alguno. El motivo: ${reparto.motivo}.` : `Sin confirmar: ${reparto.motivo}. No es un cero.`}`],
+    ["¿Reparte dividendos?", "Lo que pagó en el período, por acción y en plata de hoy", seSuma(reparto) ? { n: corto(reparto.total), decimales: decimalesDe(reparto.total) } : null, "pesos", reparto.piso ? "Al menos: puede faltar algún pago." : ""],
     ["Puntaje", "Total", puntaje.total === null ? null : { n: puntaje.total, decimales: 1 }, "de 1 a 5", `${COMO_PUNTAJE} El detalle está en la hoja «Puntaje».`], ["Puntaje", "Cuánto del puntaje tiene datos", puntaje.conDatos, "%", ""]);
 
   const hojas: Hoja[] = [

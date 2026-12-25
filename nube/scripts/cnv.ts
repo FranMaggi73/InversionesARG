@@ -17,7 +17,7 @@ import { sumarDias } from "../src/cuentas.ts";
 import { EMPRESAS } from "../src/empresas.ts";
 import { VERSION_CNV, type Cnv, type Cuentas, type Pago } from "../src/informes.ts";
 import type { Serie } from "../src/splits.ts";
-import { enAviso, listar, type Control, type Pagado } from "./dividendos.ts";
+import { divisiones, enAviso, listar, type Control, type Hallado, type Pagado } from "./dividendos.ts";
 import { cierreDe, esBalance, esDividendo, leerBalance, leerFormulario, leerLista, MONEDA, TIPO, type Aviso, type Leida } from "./fichas.ts";
 import { accionesEn, armar, enPesos, mesDeCierre, nominal, ordenar, type Pistas, type Presentado } from "./trimestres.ts";
 
@@ -27,10 +27,10 @@ const CUIT: Readonly<Record<string, string>> = { AGRO: "30503087967", ALUA: "305
 const MAYORISTA = 5;
 const COPIA = join(import.meta.dirname, "../src/copia"), ARCHIVO = join(COPIA, "cnv.json"), GUARDADAS = join(COPIA, "cnv-fichas.json"), PAUSA_MS = 300, HORAS = 20, FALLAS = 5;
 /** Los trimestres de dos años, y el cierre anterior, que hace falta para saber en qué moneda están. Los dividendos, los de diez años. */
-const BALANCES_DIAS = 1200, LISTA_ANIOS = 11, FICHAS_VERSION = 1;
+const BALANCES_DIAS = 1200, LISTA_ANIOS = 11, FICHAS_VERSION = 1, BUSCADOR = 2;
 export const LISTA = (cuit: string) => `https://www.cnv.gov.ar/SitioWeb/Empresas/Empresa/${cuit}`;
 const FICHA = (id: string) => `https://aif2.cnv.gov.ar/presentations/publicview/${id}`;
-interface Guardadas { version: number; fichas: Record<string, Leida | null>; /** Los avisos ante la SEC, por empresa y corte. */ avisos: Record<string, (Pago & { corte: string }) | null>; control: Record<string, Control[]> }
+interface Guardadas { version: number; fichas: Record<string, Leida | null>; /** Los avisos ante la SEC, por empresa y corte. */ avisos: Record<string, (Pago & { corte: string; parcial?: true }) | null>; /** Con qué versión del buscador se leyeron: al cambiar, se buscan otra vez. */ buscador?: number; control: Record<string, Control[]> }
 
 /** Con esto no se insiste: el sitio no quiere más pedidos. */
 class Rechazo extends Error {}
@@ -66,18 +66,21 @@ async function control(ticker: string): Promise<Control[]> {
 /** De un aviso ante la SEC queda el texto, sin las imágenes ni las etiquetas. */
 const enTexto = (x: string) => x.replace(/<TYPE>(GRAPHIC|PDF|ZIP|XML|EX-101)[\s\S]*?<\/DOCUMENT>/g, "").replace(/<(script|style)[\s\S]*?<\/\1>/gi, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;|&#xA0;/gi, " ").replace(/&#?\w+;/g, "'").replace(/\s+/g, " ");
 /** Los pagos sin formulario en la CNV, en los avisos que la misma empresa presentó ante la SEC por esos días. */
-async function avisosSec(ticker: string, faltan: readonly Control[], g: Guardadas) {
+async function avisosSec(ticker: string, faltan: readonly Control[], g: Guardadas, acciones: (dia: string) => number | null, hasta: string) {
   const nuevos = faltan.filter(([corte]) => !(`${ticker} ${corte}` in g.avisos)), cik = CIK[ticker];
   if (carpeta || !cik || !nuevos.length) return;
   const { form, filingDate, accessionNumber, size } = JSON.parse(await pedir(`https://data.sec.gov/submissions/CIK${String(cik).padStart(10, "0")}.json`)).filings.recent, textos = new Map<string, string>();
   for (const c of nuevos) {
-    let hallado: (Pago & { corte: string }) | null = null;
+    let hallado: (Pago & { corte: string; parcial?: true }) | null = null, juntos = "";
+    const cuantas = acciones(c[0]), partes = divisiones(ticker, c[0], hasta), anotar = (x: Hallado | null, n: string, url: string) => { if (x) hallado = { corte: c[0], ...x, numero: n, enlace: url }; };
     for (let i = 0; i < form.length && !hallado; i++) {
       if (form[i] !== "6-K" || filingDate[i] < sumarDias(c[0], -25) || filingDate[i] > sumarDias(c[0], 5) || size[i] > 1_500_000) continue;
       const n: string = accessionNumber[i], url = `https://www.sec.gov/Archives/edgar/data/${cik}/${n}.txt`;
       if (!textos.has(n)) textos.set(n, enTexto(await pedir(url)));
-      const x = enAviso(textos.get(n)!, c);
-      if (x) hallado = { corte: c[0], fecha: x.fecha, pesos: x.pesos, numero: n, enlace: url };
+      anotar(enAviso(textos.get(n)!, c, cuantas, partes), n, url);
+      // A veces el monto está en un aviso y la fecha en otro de los mismos días
+      if (!hallado && juntos) anotar(enAviso(`${juntos} ${textos.get(n)!}`, c, cuantas, partes), n, url);
+      if (/dividend/i.test(textos.get(n)!)) juntos = `${juntos} ${textos.get(n)!}`;
     }
     // El aviso puede llegar después: lo reciente se vuelve a buscar
     if (hallado || c[0] < sumarDias(new Date().toISOString().slice(0, 10), -60)) g.avisos[`${ticker} ${c[0]}`] = hallado;
@@ -111,7 +114,7 @@ async function traer(ticker: string, g: Guardadas, base: { cer: Serie; dolar: Se
   const b = typeof enPlata === "string" ? [] : enPlata, delDia = (dia: string) => b.filter((x) => x.cierre <= dia).at(-1) ?? b[0], vn = (dia: string) => { const y = b.filter((x) => x.cierre <= sumarDias(dia, 90)); return nominal(y.length ? y : b.slice(0, 4)); };
   const entrada = { ticker, formularios: pagados, avisos: lista.filter((a) => /DIVIDENDO/i.test(a.que) && !esDividendo(a)), control: suyo.filter(([d]) => d >= sumarDias(hasta, -3700)), acciones: (dia: string) => { const x = delDia(dia), n = vn(dia); return x && n ? accionesEn(x, n) : null; }, nominal: vn, dolar: ccl, hasta };
   const solos = listar(entrada), sueltos = entrada.control.filter(([corte]) => corte < solos.desde && corte > sumarDias(hasta, -1900) && !solos.pagos.some((p) => p.fecha >= sumarDias(corte, -5) && p.fecha <= sumarDias(corte, 25)));
-  try { await avisosSec(ticker, sueltos, g); } catch (e) { console.error(`ATENCIÓN: ${ticker}: ${(e as Error).message}, al buscar sus avisos de dividendos.`); }
+  try { await avisosSec(ticker, sueltos, g, entrada.acciones, hasta); } catch (e) { console.error(`ATENCIÓN: ${ticker}: ${(e as Error).message}, al buscar sus avisos de dividendos.`); }
   const otros = Object.entries(g.avisos).flatMap(([k, x]) => (x && k.startsWith(`${ticker} `) ? [x] : []));
   return { cuentas, dividendos: otros.length ? listar({ ...entrada, otros }) : solos };
 }
@@ -121,6 +124,7 @@ if (import.meta.main) {
   let vieja: Partial<Cnv> = abrir(ARCHIVO), g: Guardadas = abrir(GUARDADAS);
   if (vieja.version !== VERSION_CNV) vieja = {};
   if (g.version !== FICHAS_VERSION) g = { version: FICHAS_VERSION, fichas: {}, avisos: {}, control: {} };
+  if (g.buscador !== BUSCADOR) { g.avisos = {}; g.buscador = BUSCADOR; }
   if (!process.argv.includes("--forzar") && vieja.bajada && Date.now() - Date.parse(vieja.bajada) < HORAS * 3_600_000) { console.log(`Balances y dividendos de la CNV: se bajaron hace menos de ${HORAS} horas.`); process.exit(); }
   const c = leerCopia(abrir(join(COPIA, "datos.json"))), mas = abrir(join(COPIA, "mas.json")), sec: Record<string, Cuentas> = abrir(join(COPIA, "valor.json")).empresas ?? {};
   sumarMas(c, mas);

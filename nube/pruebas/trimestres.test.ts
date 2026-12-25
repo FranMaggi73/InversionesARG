@@ -6,7 +6,7 @@ import { sumarDias } from "../src/cuentas.ts";
 import { EMPRESAS } from "../src/empresas.ts";
 import type { Serie } from "../src/splits.ts";
 import { leerLista, numero, RUBROS } from "../scripts/fichas.ts";
-import { armar, inflacion, sumarEnDolares, sumarEnPesos, ultimoCierre, type Presentado } from "../scripts/trimestres.ts";
+import { acumuladoEnDolares, armar, inflacion, sumarEnDolares, sumarEnPesos, ultimoCierre, type Presentado } from "../scripts/trimestres.ts";
 
 const casi = (a: number | null | undefined, b: number, margen = 1e-6) => assert.ok(typeof a === "number" && Math.abs(a / b - 1) < margen, `${a} no es ${b}`);
 const dias = (desde: string, n: number, v: (d: string) => number): Serie => { const fechas = Array.from({ length: n }, (_, i) => sumarDias(desde, i)); return { fechas, cierres: fechas.map(v) }; };
@@ -88,4 +88,12 @@ test("lo que trajo el último armado: las cuentas cierran, tienen su fecha y dic
     for (const k of ["ganancia", "ventas", "patrimonio"] as const) if (u[k] === null) assert.ok(x.faltan[k], `${t}: falta ${k} y no dice por qué`);
     if (!c.control?.pasa) assert.ok(x.faltan.variacion, `${t}: no se compara y no dice por qué`);
   }
+});
+test("en dólares: si el patrimonio va al dólar del cierre, las ganancias van al promedio de todo el tramo", () => {
+  // Un dólar que sube un peso por día: el de cierre es bastante más alto que el promedio
+  const d = Array.from({ length: 366 }, (_, i) => sumarDias("2025-12-31", i)), sube = { fechas: d, cierres: d.map((_, i) => 1000 + i) }, van: Record<string, number> = { "2026-03-31": 100, "2026-06-30": 300, "2026-09-30": 600 }, de = (c: string) => van[c] ?? null;
+  const entero = acumuladoEnDolares("2026-09-30", 12, sube, Object.keys(van), () => true, de)!, separado = acumuladoEnDolares("2026-09-30", 12, sube, Object.keys(van), () => false, de)!;
+  casi(entero.valor, 600 / (1000 + 274 / 2)); // 273 días: del 1 al 273
+  assert.deepEqual([entero.usados, separado.usados.length], [["2026-09-30"], 3]);
+  assert.ok(entero.valor > 600 / 1273 * 1.05 && separado.valor < entero.valor);
 });

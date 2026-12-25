@@ -4,7 +4,7 @@ import { redondo } from "./analisis.ts";
 import type { Columna, Dato, Hoja } from "./xlsx.ts";
 import { de, inclina, contado, venia, type Perfil, type Senal } from "./senales.ts";
 import { mediana } from "./splits.ts";
-import type { Repartido } from "./dividendos.ts";
+import { losSuma, seSuma, type Repartido } from "./dividendos.ts";
 import type { Puntaje } from "./puntaje.ts";
 import type { Valor } from "./valor.ts";
 
@@ -16,7 +16,7 @@ export function memoria<T>(maximo = 200) { const m = new Map<string, T>(); retur
 
 const p1 = (v: number | null | undefined) => (typeof v === "number" ? redondo(v) : null), una = (v: number | null | undefined) => (typeof v === "number" ? Math.round(v * 10) / 10 : null);
 /** Cada medida, con su columna y cómo se saca. Todas son números y se pueden ordenar. */
-type Medida = [titulo: string, saca: (x: Fichado) => number | null, /** Si no es de los dos apartados. */ solo?: "cedear" | "accion", /** De cuándo es, si no es de la fecha de los precios: va en la columna de al lado. */ fecha?: (x: Fichado) => string | null];
+type Medida = [titulo: string, saca: (x: Fichado) => number | null, /** Si no es de los dos apartados. */ solo?: "cedear" | "accion", /** De cuándo es, si no es de la fecha de los precios: va en la columna de al lado. */ fecha?: ((x: Fichado) => string | null) | null, /** Una aclaración en la columna de al lado. */ aclara?: [titulo: string, dice: (x: Fichado) => string]];
 const alCierre = (x: Fichado) => x.valor?.c.cierre ?? null;
 /** Una cifra de balance. En las acciones lleva su fecha al lado. */
 const deBalance = (acciones: string, saca: Medida[1], cedears = acciones): Medida[] => [[cedears, saca, "cedear"], [acciones, saca, "accion", alCierre]];
@@ -30,7 +30,7 @@ const MEDIDAS: readonly Medida[] = [
   ...deBalance("Precio contra la ganancia de los últimos 4 trimestres (veces)", (x) => una(x.valor?.veces), "Precio contra la ganancia de un año (veces)"), ...deBalance("Precio contra lo que tiene, sin sus deudas (veces)", (x) => una(x.valor?.sobrePatrimonio)),
   ...deBalance("Cambio de la ganancia contra los 4 trimestres anteriores (%)", (x) => p1(x.valor?.ganancia), "Cambio de la ganancia contra el año anterior (%)"), ...deBalance("Cambio de las ventas contra los 4 trimestres anteriores (%)", (x) => p1(x.valor?.ventas), "Cambio de las ventas contra el año anterior (%)"),
   ...deBalance("De lo que vende, cuánto le queda (%)", (x) => p1(x.valor?.margen)), ...deBalance("De todo lo que tiene, cuánto debe (%)", (x) => p1(x.valor?.deudas)), ["Dividendos del año, contra el precio de hoy (%)", (x) => p1(x.valor?.dividendo), "cedear"],
-  ["Dividendos por año en el período elegido, contra el precio de hoy (%)", (x) => (x.propio?.reparto.confirmado ? p1(x.propio.reparto.porAnio) : null), "accion"],
+  ["Dividendos por año en el período elegido, contra el precio de hoy (%)", (x) => (x.propio && seSuma(x.propio.reparto) ? p1(x.propio.reparto.porAnio) : null), "accion", null, ["¿Están todos los dividendos del período?", (x) => (!x.propio ? "" : seSuma(x.propio.reparto) ? losSuma(x.propio.reparto) : "no encontramos ninguno")]],
   ["Cuánto se negocia por día, en promedio (millones de pesos)", (x) => (typeof x.propio?.porDia === "number" ? Number((x.propio.porDia / 1e6).toPrecision(3)) : null), "accion"],
 ];
 const medidasDe = (cedear: boolean) => MEDIDAS.filter((m) => !m[2] || (m[2] === "cedear") === cedear);
@@ -45,10 +45,10 @@ export function hojaMedidas(todos: readonly Fichado[], cedear: boolean, negociad
   const texto = (titulo: string, ancho: number): Columna => ({ titulo, ancho }), num = (titulo: string, decimales = 1): Columna => ({ titulo, decimales, ancho: 17 });
   return {
     nombre: "Medidas de cada una",
-    columnas: [texto(cedear ? "CEDEAR" : "Empresa", 24), texto("Código", 9), texto("Qué es", 26), texto("Grupo con el que se compara", 20), num("Señales en contra", 0), num("Señales a favor", 0), texto("Cuáles, en contra", 60), texto("Cuáles, a favor", 60), texto("Cómo viene, según la hoja «Antecedentes»", 18), ...medidasDe(cedear).flatMap(([t, , , fecha]) => [num(t), ...(fecha ? [texto(suFecha(t), 14)] : [])]),
-      ...(de4 ? [texto("Lo que se negocia: desde (fecha)", 14), texto("Lo que se negocia: hasta (fecha)", 14), texto("Dividendos: desde (fecha)", 14), texto("Dividendos: hasta (fecha)", 14), texto("¿Confirmamos todos los dividendos del período?", 16), texto("Resultado de los últimos 4 trimestres", 14), texto("Esos 4 trimestres empiezan (fecha)", 14), texto("Esos 4 trimestres terminan (fecha)", 14), texto("El último balance se presentó (fecha)", 14)] : [texto("Resultado del último año", 14), texto("Cierre de esas cuentas (fecha)", 14)])],
-    filas: todos.map((x): Dato[] => { const s = x.perfil.senales, g = x.valor?.ultimo.ganancia; return [x.nombre, x.ticker, x.rubro, x.grupo, de(s, "en contra").length, de(s, "a favor").length, nombresDe(s, "en contra"), nombresDe(s, "a favor"), x.perfil.estado ? COMO_VIENE[x.perfil.estado] : "ninguno de los dos", ...medidasDe(cedear).flatMap(([, saca, , fecha]): Dato[] => { const v = saca(x); return [v, ...(fecha ? [v === null ? null : dia(fecha(x))] : [])]; }),
-      ...(de4 ? [...(typeof x.propio?.porDia === "number" ? [dia(negociado?.desde), dia(negociado?.hasta)] : [null, null]), dia(x.propio?.reparto.desde), dia(x.propio?.reparto.hasta), x.propio ? (x.propio.reparto.confirmado ? "sí" : "no") : null] : []), typeof g === "number" ? (g < 0 ? "perdió" : "ganó") : null, ...(de4 ? [dia(x.valor?.c.trimestres?.desde)] : []), x.valor ? { dia: x.valor.c.cierre } : null, ...(de4 ? [dia(x.valor?.c.presentado)] : [])]; }),
+    columnas: [texto(cedear ? "CEDEAR" : "Empresa", 24), texto("Código", 9), texto("Qué es", 26), texto("Grupo con el que se compara", 20), num("Señales en contra", 0), num("Señales a favor", 0), texto("Cuáles, en contra", 60), texto("Cuáles, a favor", 60), texto("Cómo viene, según la hoja «Antecedentes»", 18), ...medidasDe(cedear).flatMap(([t, , , fecha, aclara]) => [num(t), ...(fecha ? [texto(suFecha(t), 14)] : []), ...(aclara ? [texto(aclara[0], 20)] : [])]),
+      ...(de4 ? [texto("Lo que se negocia: desde (fecha)", 14), texto("Lo que se negocia: hasta (fecha)", 14), texto("Dividendos: desde (fecha)", 14), texto("Dividendos: hasta (fecha)", 14), texto("Resultado de los últimos 4 trimestres", 14), texto("Esos 4 trimestres empiezan (fecha)", 14), texto("Esos 4 trimestres terminan (fecha)", 14), texto("El último balance se presentó (fecha)", 14)] : [texto("Resultado del último año", 14), texto("Cierre de esas cuentas (fecha)", 14)])],
+    filas: todos.map((x): Dato[] => { const s = x.perfil.senales, g = x.valor?.ultimo.ganancia; return [x.nombre, x.ticker, x.rubro, x.grupo, de(s, "en contra").length, de(s, "a favor").length, nombresDe(s, "en contra"), nombresDe(s, "a favor"), x.perfil.estado ? COMO_VIENE[x.perfil.estado] : "ninguno de los dos", ...medidasDe(cedear).flatMap(([, saca, , fecha, aclara]): Dato[] => { const v = saca(x); return [v, ...(fecha ? [v === null ? null : dia(fecha(x))] : []), ...(aclara ? [aclara[1](x)] : [])]; }),
+      ...(de4 ? [...(typeof x.propio?.porDia === "number" ? [dia(negociado?.desde), dia(negociado?.hasta)] : [null, null]), dia(x.propio?.reparto.desde), dia(x.propio?.reparto.hasta)] : []), typeof g === "number" ? (g < 0 ? "perdió" : "ganó") : null, ...(de4 ? [dia(x.valor?.c.trimestres?.desde)] : []), x.valor ? { dia: x.valor.c.cierre } : null, ...(de4 ? [dia(x.valor?.c.presentado)] : [])]; }),
   };
 }
 /** Las señales, una por fila. Con varios, dice de quién es cada una. */

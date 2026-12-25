@@ -142,13 +142,15 @@ export function sumarEnPesos(hasta: string, mes: number, cer: Serie, de: (cierre
 export function ultimoCierre(iso: string, mes: number): string { let d = finDeTrimestre(sumarDias(iso, -1), mes); while (Number(d.slice(5, 7)) !== mes) d = finDeTrimestre(sumarDias(d, -1), mes); return d; }
 /**
  * Lo acumulado desde que empezó el año hasta un cierre, en dólares. Lo común es que el balance pase cada mes con su dólar: ahí se separa
- * cada trimestre y se usa el promedio de sus días (si falta uno del medio, el del tramo entero). Algunas pasan todo con el dólar del cierre.
+ * cada trimestre y se usa el promedio de sus días (si falta uno del medio, el del tramo entero).
+ * `entero`: la empresa pasa su patrimonio con el dólar del cierre. Sus ganancias van con el de cada operación, pero en los primeros balances
+ * algunas las pasaron también con el del cierre y en el siguiente lo corrigieron: restar uno de otro mezclaría las dos cuentas.
  */
-export function acumuladoEnDolares(hasta: string, mes: number, dolar: Serie, cierres: readonly string[], alCierre: (cierre: string) => boolean, de: (cierre: string) => number | null): Suma | null {
+export function acumuladoEnDolares(hasta: string, mes: number, dolar: Serie, cierres: readonly string[], entero: (cierre: string) => boolean, de: (cierre: string) => number | null): Suma | null {
   const v = de(hasta), inicio = ultimoCierre(hasta, mes);
   if (v === null) return null;
-  if (alCierre(hasta)) { const d = valorAl(dolar, hasta); return d ? { valor: v / d, usados: [hasta] } : null; }
-  const previo = cierres.filter((c) => c < hasta && c > inicio && de(c) !== null && !alCierre(c)).at(-1), antes = previo ? acumuladoEnDolares(previo, mes, dolar, cierres, alCierre, de) : { valor: 0, usados: [] }, d = promedio(dolar, previo ?? inicio, hasta);
+  if (entero(hasta)) { const d = promedio(dolar, inicio, hasta); return d ? { valor: v / d, usados: [hasta] } : null; }
+  const previo = cierres.filter((c) => c < hasta && c > inicio && de(c) !== null && !entero(c)).at(-1), antes = previo ? acumuladoEnDolares(previo, mes, dolar, cierres, entero, de) : { valor: 0, usados: [] }, d = promedio(dolar, previo ?? inicio, hasta);
   return antes && d ? { valor: antes.valor + (v - (previo ? de(previo)! : 0)) / d, usados: [...antes.usados, hasta] } : null;
 }
 /** Un año terminado en `hasta`: lo acumulado, más el año anterior, menos lo acumulado a la misma altura. */
@@ -158,7 +160,7 @@ export function sumarEnDolares(hasta: string, mes: number, acumulado: (cierre: s
   const b = acumulado(ultimoCierre(hasta, mes)), c = acumulado(anioAntes(hasta, mes));
   return b && c ? { valor: a.valor + b.valor - c.valor, usados: [...a.usados, ...b.usados, ...c.usados] } : null;
 }
-/** ¿Pasa todo el balance con el dólar del cierre, también las ganancias? Se ve en el capital ajustado, que entonces cambia igual que el dólar. */
+/** ¿Pasa su patrimonio con el dólar del cierre? Se ve en el capital ajustado, que entonces cambia igual que el dólar. */
 export function convierteAlCierre(x: Presentado, b: readonly Presentado[], dolar: Serie): boolean {
   const previo = b.filter((y) => y.anual && y.consolidado === x.consolidado && y.cierre < x.cierre).at(-1), suma = (y: Presentado) => y.c[RUBROS.capital]! + (y.c[RUBROS.ajuste] ?? 0), a = previo && valorAl(dolar, previo.cierre), z = valorAl(dolar, x.cierre);
   if (!previo || !a || !z) return false;

@@ -1,7 +1,8 @@
 /** El puntaje: las reglas, los factores que faltan, y la vista por sector. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sectores, tablaSectores } from "../src/acciones/puntaje.ts";
+import { puntajeDe, sectores, tablaSectores } from "../src/acciones/puntaje.ts";
+import type { Repartido } from "../src/dividendos.ts";
 import type { Fichado } from "../src/perfiles.ts";
 import { FACTORES, puntuar, type Medido } from "../src/puntaje.ts";
 
@@ -27,10 +28,14 @@ test("los bordes de la tendencia y de los dividendos", () => {
   assert.deepEqual([0.06, 0.04, 0.02, 0.001, 0, null].map((dividendo) => puntuar(M({ dividendo })).factores.dividendos), [5, 4, 3, 2, 1, null]);
 });
 test("por sector: con tres o más, la del medio; con una o dos, cada una con su nombre", () => {
-  const x = (ticker: string, grupo: string) => ({ ticker, nombre: ticker, grupo, rubro: "", valor: null, perfil: {}, propio: { porDia: 1, puntaje: puntuar(M()), reparto: { confirmado: false } } }) as unknown as Fichado;
+  const x = (ticker: string, grupo: string) => ({ ticker, nombre: ticker, grupo, rubro: "", valor: null, perfil: {}, propio: { porDia: 1, puntaje: puntuar(M()), reparto: { confirmado: ticker === "A", piso: ticker === "B" || ticker === "D", porAnio: 0.03, pagos: [1] } } }) as unknown as Fichado;
   const todos = [x("A", "Electricidad"), x("B", "Electricidad"), x("C", "Electricidad"), x("D", "Fábricas"), x("E", "Fábricas")], real = new Map([["A", 0.1], ["B", 0.5], ["C", -0.2], ["D", 0.3], ["E", -0.123]]);
   const [e, f] = sectores(todos, real).map((s) => s.medidas[0]!);
-  assert.deepEqual([e!.medio, f!.medio, f!.con], [10, null, [{ nombre: "E", v: -12.3 }, { nombre: "D", v: 30 }]]);
+  assert.deepEqual([e!.medio, f!.medio, f!.con], [10, null, [{ nombre: "E", v: -12.3, como: "solo precio" }, { nombre: "D", v: 30, como: "al menos" }]]);
   const t = tablaSectores(todos, real).filas.map((r) => r[2]!.replace(/\u00a0/g, " "));
-  assert.deepEqual(t, ["10,0 % más (3)", "E: 12,3 % menos; D: 30,0 % más"]);
+  assert.deepEqual(t, ["10,0 % más (3; 1 al menos, 1 solo precio)", "E: 12,3 % menos (solo precio); D: 30,0 % más (al menos)"]);
+});
+test("si puede faltar un dividendo, hay nota solo cuando lo encontrado ya alcanza el 5", () => {
+  const r = (porAnio: number, piso: boolean) => ({ porAnio, piso, confirmado: !piso, pagos: [], total: 0, desde: "", hasta: "", motivo: "" }) as Repartido, nota = (x: Repartido) => puntajeDe(null, x, 2e9).factores.dividendos;
+  assert.deepEqual([nota(r(0.07, true)), nota(r(0.06, true)), nota(r(0.059, true)), nota(r(0.059, false)), nota({ ...r(0, true), piso: false })], [5, 5, null, 4, null]);
 });

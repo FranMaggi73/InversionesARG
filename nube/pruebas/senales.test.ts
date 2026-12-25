@@ -94,3 +94,7 @@ test("el plazo fijo se mide contra la inflación igual que los papeles", () => {
   assert.ok(p.tramos.every((t) => t.gano === t.veces && t.peor > 1));
   assert.equal(elPlazoFijo({ fechas: [], cierres: [] }, quieta, hasta), null);
 });
+test("dividendos: si puede faltar un pago, la señal sale solo cuando lo encontrado ya llega al 4 %", () => {
+  const s = (porAnio: number, piso: boolean) => mirar({ serie: quieta, reparto: { desde: "2025-01-02", hasta: "2026-01-02", pagos: [{ fecha: "2025-06-02", pesos: 1, numero: "1", enlace: "x" }], total: 1, porAnio, confirmado: !piso, piso, motivo: "" } }).senales.filter((x) => /[Rr]epart/.test(x.senal)).map((x) => `${x.senal}: ${x.lado}`);
+  assert.deepEqual([s(0.05, true), s(0.039, true), s(0.039, false)], [["Reparte buenos dividendos: a favor"], [], ["Reparte poco: neutra"]]);
+});

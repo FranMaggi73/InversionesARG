@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CNV } from "../src/cnv.ts";
-import { cuantoElDolar, porAnioDe, reinvertido, repartio } from "../src/dividendos.ts";
+import { cuantoElDolar, losSuma, porAnioDe, reinvertido, repartio, seSuma } from "../src/dividendos.ts";
 import type { Dividendos, Pago } from "../src/informes.ts";
 import type { Serie } from "../src/splits.ts";
 import { enAviso, listar, type Entrada, type Pagado } from "../scripts/dividendos.ts";
@@ -19,10 +19,12 @@ test("los del período: el día de la compra no se cobra, el último sí, y cada
   casi(r.porAnio, 20 / 200 / (730 / 365.25));
   assert.equal(repartio(d, "2024-12-29", "2026-12-30", 200, cer).pagos.length, 3, "comprando un día antes, ese también");
 });
-test("sin confirmar no es cero: se dice, y no sale un número", () => {
+test("si puede faltar un pago, lo encontrado es un piso; si no hay ninguno, no es cero ni sale un número", () => {
   const d = lista("2025-06-01", pago("2025-12-30", 5));
-  for (const [r, texto] of [[repartio(d, "2024-12-30", "2026-12-30", 200, cer), "sin confirmar"], [repartio(undefined, "2024-12-30", "2026-12-30", 200, cer), "sin confirmar"], [repartio(lista(""), "2024-12-30", "2026-12-30", 200, cer), "no pagó"]] as const) assert.equal(porAnioDe(r).texto, texto);
-  assert.equal(porAnioDe(repartio(d, "2024-12-30", "2026-12-30", 200, cer)).valor, null);
+  for (const [r, texto] of [[repartio(d, "2024-12-30", "2026-12-30", 200, cer), "al menos 2,5 %"], [repartio(lista("2025-06-01"), "2024-12-30", "2026-12-30", 200, cer), "sin confirmar"], [repartio(undefined, "2024-12-30", "2026-12-30", 200, cer), "sin confirmar"], [repartio(lista(""), "2024-12-30", "2026-12-30", 200, cer), "no pagó"]] as const) assert.equal(porAnioDe(r).texto.replace(/\u00a0/g, " "), texto);
+  assert.deepEqual([porAnioDe(repartio(d, "2024-12-30", "2026-12-30", 200, cer)).valor, porAnioDe(repartio(undefined, "2024-12-30", "2026-12-30", 200, cer)).valor], [2.5, null]);
+  const r = (x: Dividendos) => { const y = repartio(x, "2024-12-30", "2026-12-30", 200, cer); return [y.confirmado, y.piso, seSuma(y), losSuma(y)]; };
+  assert.deepEqual([r(d), r(lista("2025-06-01")), r(lista(""))], [[false, true, true, "al menos: puede faltar algún pago"], [false, false, false, "no, es solo el precio"], [true, false, true, "sí"]]);
   assert.ok(repartio(d, "2025-06-01", "2026-12-30", 200, cer).confirmado, "desde el día en que la lista está completa, sí");
 });
 test("rendimiento total: cada dividendo compra más acciones al precio de ese día, o del último con precio", () => {
@@ -62,6 +64,25 @@ test("un aviso ante la SEC vale si trae el monto del control y el día de pago",
   assert.deepEqual(enAviso(t, ["2025-11-07", 60.63]), { pesos: 60.631, fecha: "2025-11-12" });
   assert.equal(enAviso(t, ["2025-11-07", 70]), null);
   assert.equal(enAviso(t, ["2025-06-07", 60.63]), null);
+});
+test("un aviso con el total en pesos: se divide por las acciones del aviso o del balance", () => {
+  const solo = "the distribution of AR$ 200,000,000,000 as cash dividends. Said cash dividends shall be available for payment to shareholders as from June 11, 2025.";
+  assert.deepEqual(enAviso(solo, ["2025-06-05", 200.1], 1e9), { pesos: 200, fecha: "2025-06-11" });
+  assert.deepEqual([enAviso(solo, ["2025-06-05", 200.1]), enAviso(solo, ["2025-06-05", 210], 1e9), enAviso(solo, ["2025-03-05", 200.1], 1e9)], [null, null, null], "sin las acciones, con otro monto o en otra fecha, no");
+  assert.equal(enAviso(solo, ["2025-06-05", 20.01], 1e9, 10)!.pesos, 20, "si después cada acción se dividió en diez");
+  // El porcentaje tiene las mismas cifras que el monto por acción, aunque la coma esté en otro lado
+  const con = (p: string) => `a cash dividend of ARS 4,340,000,000, charged to the year, equivalent to ${p}% of the stock capital represented by a total of 801,569,067 shares, will be made available to the shareholders as of November 8, 2022, or later`;
+  casi(enAviso(con("541,438059261"), ["2022-11-04", 5.658])!.pesos, 4340 / 801.569067);
+  assert.equal(enAviso(con("641,438059261"), ["2022-11-04", 5.658]), null, "si el porcentaje no coincide, no");
+});
+test("un pago en parte en papeles: se suma si el aviso dice cuánto valen, y si no, queda dicho que falta", () => {
+  const t = (p: string) => `a cash dividend for the sum of ARS 2,000,000,000.- and a dividend in kind through the delivery of 1,000,000 shares of OTRA, according to the price of said shares which amounts to the sum of ARS 500.50, equivalent to 200 . 0000% for the cash dividend and ${p}% for the dividend in kind, represented by a total of 1,000,000,000 shares, will be made available to the shareholders as of October 12, 2023`, c = ["2023-10-10", 2] as const;
+  casi(enAviso(t("50.05000"), c)!.pesos, 2.5005);
+  assert.equal(enAviso(t("50.05000"), c)!.en, "especie");
+  assert.equal(enAviso(t("70.00000"), c)!.parcial, true);
+  assert.deepEqual(listar(entrada({ control: [c], otros: [{ corte: c[0], parcial: true, fecha: "2023-10-12", pesos: 2, numero: "1", enlace: "x" }] })).desde, "2023-10-13");
+  const bonos = "the dividend payment equivalent to $ 32.431222 per share as follows: 7.00% of Dividends shall be paid in Pesos, which is $ 2.270186 per share, on December 11, 2023";
+  assert.deepEqual(enAviso(bonos, ["2023-12-07", 2.270185]), { pesos: 32.431222, fecha: "2023-12-11", en: "especie" });
 });
 
 test("lo que trajo el último armado: pagos ordenados, con su documento, y un motivo si falta algo", () => {
