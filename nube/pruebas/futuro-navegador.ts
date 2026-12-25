@@ -15,7 +15,7 @@ import { leerCopia, sumarMas } from "../src/copia.ts";
 import { peorCaida, sumarDias } from "../src/cuentas.ts";
 import * as f from "../src/formato.ts";
 import type { Serie } from "../src/splits.ts";
-import { textoPdf } from "./leer-archivos.ts";
+import { leerExcel, revisarLibro, textoExcel } from "./leer-archivos.ts";
 
 const RAIZ = join(import.meta.dirname, ".."), ASSETS = join(RAIZ, "dist/assets"), CAPTURAS = process.env.CAPTURAS, BASE = "http://127.0.0.1:4187/";
 if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
@@ -55,7 +55,7 @@ function mercado(hoy: string) {
 
 const n = (t: string) => t.replace(/[\u00a0\s]+/g, " "), texto = async (p: Page, q: string) => n(await p.innerText(q));
 async function abrir(id: "acciones" | "bonos" | "cedears", hoy: string, red: "bien" | "caida", ancho = 1280) {
-  const c = await navegador.newContext({ locale: "es-AR", viewport: { width: ancho, height: 900 }, acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] }), p = await c.newPage(), errores: string[] = [], pedidos: string[] = [], headers = { "access-control-allow-origin": "*" }, m = mercado(hoy);
+  const c = await navegador.newContext({ locale: "es-AR", viewport: { width: ancho, height: 900 }, acceptDownloads: true }), p = await c.newPage(), errores: string[] = [], pedidos: string[] = [], headers = { "access-control-allow-origin": "*" }, m = mercado(hoy);
   p.on("console", (x) => { if (["error", "warning"].includes(x.type()) && !/Failed to load resource/.test(x.text())) errores.push(x.text()); });
   p.on("pageerror", (e) => errores.push(String(e)));
   await p.clock.setFixedTime(Date.parse(`${hoy}T21:00:00Z`));
@@ -70,14 +70,13 @@ async function abrir(id: "acciones" | "bonos" | "cedears", hoy: string, red: "bi
     return r.fulfill({ headers, json: Object.keys(cedears.series).flatMap((t) => { const c = m.ced(t).cierres.at(-1)!; return [{ symbol: t, c, v: 1 }, { symbol: `${t}C`, c: c / m.dolar, v: 1 }]; }) });
   });
   await p.goto(`${BASE}#${id}`);
-  await p.waitForSelector(`#${id}-ia-pregunta option`, { state: "attached" });
+  await p.waitForSelector(".portada .descargas button");
   await quieto(p);
   return { c, p, m, errores, pedidos };
 }
 /** Hasta que no quede nada por llegar. */
 const quieto = async (p: Page) => { await p.waitForLoadState("networkidle"); await p.waitForFunction(() => !/Buscando si hay|Trayendo/.test(document.querySelector("#principal")!.textContent!)); };
-let turno: Promise<unknown> = Promise.resolve();
-const copiado = (p: Page): Promise<string> => { const x = turno.then(async () => { await p.locator(".ia button").click(); await p.locator(".ia .dice", { hasText: "Copiado" }).waitFor(); return n(await p.evaluate(() => navigator.clipboard.readText())); }); turno = x.catch(() => {}); return x; };
+const bajar = async (p: Page, zona: string) => { const [d] = await Promise.all([p.waitForEvent("download"), p.click(`${zona} .descargas button`)]), x = leerExcel(readFileSync(await d.path())); revisarLibro(x); return { nombre: d.suggestedFilename(), libro: x, texto: textoExcel(x) }; };
 /** Edge repite la imagen en las capturas de más de 16.384 píxeles de alto: las largas van en partes. */
 const captura = async (p: Page, nombre: string) => {
   if (!CAPTURAS) return;
@@ -88,7 +87,7 @@ const FALSO = /undefined|\bNaN\b|\bnull\b|Infinity|Invalid|\[object/;
 const PLAZOS = [["6 meses", 182], ["1 año", 365], ["2 años", 731]] as const;
 
 const pruebas: Record<string, () => Promise<void>> = {
-  async "data912 caída: se muestra la copia y su fecha se dice arriba, en el análisis, en el PDF y en lo que se copia"() {
+  async "data912 caída: se muestra la copia y su fecha se dice arriba, en el análisis y en los dos Excel"() {
     await Promise.all(PLAZOS.map(async ([nombre, d]) => { for (const id of ["acciones", "bonos", "cedears"] as const) {
       const hoy = sumarDias(HASTA, d), { c, p, errores } = await abrir(id, hoy, "caida", d === 731 ? 390 : 1280), copia = { acciones, bonos, cedears }[id].hasta, aviso = `Estos precios son del ${f.dia(copia)}, hace ${n(f.lapso(copia, hoy))}. Donde dice «hoy», es ese día.`;
       assert.equal(await texto(p, ".portada .viejo"), aviso);
@@ -96,9 +95,7 @@ const pruebas: Record<string, () => Promise<void>> = {
       await p.locator(`#${id}-analisis`).scrollIntoViewIfNeeded();
       await p.waitForSelector(`#${id}-analisis .conclusiones li`);
       assert.ok((await texto(p, `#${id}-analisis`)).includes(aviso), `${id}: el análisis lo dice`);
-      assert.ok((await copiado(p)).includes(aviso), `${id}: lo copiado lo dice`);
-      const [x] = await Promise.all([p.waitForEvent("download"), p.locator(`#${id}-analisis .botones button`).first().click()]);
-      assert.ok(textoPdf(readFileSync(await x.path())).replace(/\s/g, "").includes(aviso.replace(/\s/g, "")), `${id}: el PDF lo dice`);
+      for (const zona of [".portada", `#${id}-analisis`]) { const x = await bajar(p, zona); assert.ok(x.texto.includes(aviso) && x.nombre.endsWith(`-${copia}.xlsx`), `${id}: el Excel de ${zona} lo dice, y se llama ${x.nombre}`); }
       await p.locator("#principal details").evaluateAll((l) => l.forEach((y) => { (y as HTMLDetailsElement).open = true; }));
       assert.doesNotMatch(await texto(p, "#principal"), FALSO);
       if (id === "bonos") {
@@ -126,6 +123,10 @@ const pruebas: Record<string, () => Promise<void>> = {
         assert.doesNotMatch(await texto(p, "#principal"), FALSO);
         const historicos = pedidos.filter((u) => u.includes("historical")).length, enVivo = pedidos.filter((u) => u.includes("/live/")).length;
         assert.ok(historicos <= (id === "cedears" ? 2 : 1) && enVivo <= 1, `${id}: ${pedidos.filter((u) => u.includes("data912"))}`);
+        // El Excel del elegido trae la historia nueva, y la misma caída
+        const x = await bajar(p, ".portada"), ultima = x.libro.Precios!.filas.at(-1)![0] as { fecha: string };
+        assert.equal(ultima.fecha, serie.fechas.at(-1));
+        assert.ok(x.libro.Resumen!.filas.some((y) => y[1] === "Cuánto bajó" && y[2] === Number((-cambio * 100).toFixed(1))));
         await captura(p, `${id}-${d}-bien`);
         assert.deepEqual(errores, []);
         await c.close();
@@ -145,7 +146,7 @@ const pruebas: Record<string, () => Promise<void>> = {
       assert.equal(tabla.length, 10);
       for (const r of tabla) assert.equal(r[2], f.dia(porCobrar(bono(r[0]!.slice(0, 4)).vence, hoy)[0]!.fecha));
       const supone = `Damos por hecho que el Estado pagó en fecha desde ${f.mes(bonos.hasta)}: la página no puede comprobarlo.`;
-      assert.ok((await texto(p, ".bonos-respuesta")).includes(supone) && (await copiado(p)).includes(supone) && n((await p.locator("#bonos-analisis details").textContent())!).includes(supone));
+      assert.ok((await texto(p, ".bonos-respuesta")).includes(supone) && (await bajar(p, ".portada")).texto.includes(supone) && n((await p.locator("#bonos-analisis details").textContent())!).includes(supone));
       if (d > 183) assert.match(await texto(p, "#bonos-analisis"), new RegExp(`entre septiembre de 2021 y ${f.mes(bonos.hasta)}`));
       await c.close();
     }));

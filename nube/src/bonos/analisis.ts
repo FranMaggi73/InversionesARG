@@ -1,12 +1,12 @@
 /** Los bonos juntos: cuánto promete cada uno y cuándo, cuánto rinde al precio de hoy y qué pasa si el Estado no paga. */
-import { BONO, celda, enPct, extremos, laQue, mayuscula, nombres, parte, redondo, SIN_DATO, type Analisis } from "../analisis.ts";
+import { BONO, celda, CODIGO, DATA912, enFecha, enPct, extremos, laQue, mayuscula, nombres, parte, redondo, SIN_DATO, type Analisis, type Celda } from "../analisis.ts";
 import { sumarDias } from "../cuentas.ts";
 import * as f from "../formato.ts";
-import { BONOS, type Bono, type Momento } from "./condiciones.ts";
+import { BONOS, DECRETO, type Bono, type Momento } from "./condiciones.ts";
 import { cuenta, dolares, recupera, rendimiento } from "./cuentas.ts";
 import { deLaCopia, REFERENCIA, sinComprobar, type Copia, type Precios } from "./datos.ts";
 
-const enDolares = (v: number) => ({ texto: dolares(v), valor: v < 20 ? Number(v.toFixed(2)) : v < 1e6 ? Math.round(v) : Math.round(v / 1e5) * 1e5, decimales: v < 20 ? 2 : 0 });
+export const enDolares = (v: number): Celda => ({ texto: dolares(v), valor: v < 20 ? Number(v.toFixed(2)) : v < 1e6 ? Math.round(v) : Math.round(v / 1e5) * 1e5, decimales: v < 20 ? 2 : 0 });
 /** Los que empezaron a tener precios más tarde que esto no comparten la historia de los demás. */
 const CASI = 45 * 86_400_000;
 
@@ -35,20 +35,20 @@ export function analizar(copia: Copia, precios: Precios | null, monto: number, m
     if (caidas.length) { const e = extremos(caidas, (y) => y.caida, (y) => f.pct(y.caida * 100)), que = f.pct(e.mas[0]!.caida * 100); const cuando = p.dia > sumarDias(copia.hasta, 7) ? `entre ${f.mes(desde)} y ${f.mes(copia.hasta)}` : `desde ${f.mes(desde)}`; conclusiones.push(redondo(e.mas[0]!.caida) ? `Vender antes puede doler. ${e.iguales && caidas.length > 1 ? `En el peor momento todos bajaron ${que}` : `${laQue(tickers(e.mas), BONO, "más bajó", "más bajaron")}: ${que} en el peor momento`} ${cuando}, medido en dólares y contando lo cobrado.` : `${mayuscula(cuando)}, ${parte(0, caidas.length, BONO, "bajó", "bajaron")}. Eso no quiere decir que no puedan bajar.`); }
   } else conclusiones.push("No tenemos precios de bonos a los que les queden pagos.");
   return {
-    id: "bonos", titulo: "Los bonos, todos juntos", dia: p.dia, conclusiones, aparte,
+    id: "bonos", titulo: "Los bonos, todos juntos", monto, dia: p.dia, conclusiones, aparte,
     periodo: `Si ponés ${puse} en cada uno y esperás hasta el final.`, datos: `${p.hora ? `Precios que informaba data912.com el ${f.momento(p.hora)}: pueden ser de ese día o del último día de bolsa.` : `Precios al ${f.dia(p.dia)}, de data912.com.`} Las caídas, con precios del ${f.dia(desde)} al ${f.dia(copia.hasta)}.`,
-    referencias: uno ? [[`${puse} al dólar de la bolsa de hoy (${f.pesos(p.dolar)})`, dolares(uno.c.hoy)]] : [],
+    referencias: uno ? [[`${puse} al dólar de la bolsa de hoy (${f.pesos(p.dolar)})`, enDolares(uno.c.hoy), "US$"]] : [],
     orden: "Por año en que terminan.",
-    columnas: [["Bono", "Bono"], ["Último pago", "Último pago"], ["Próximo pago", "Próximo pago"], ["Cobrás ese día", "Cobrás ese día (US$)"], ["Cobrás en total", "Cobrás en total (US$)"], ["Rinde por año, si pagan", "Rinde por año, si pagan todo (%)"], ["Juntás lo que pusiste", "Juntás lo que pusiste"], ["Peor caída, en dólares", "Peor caída, en dólares (%)"]].map(([titulo, planilla]) => ({ titulo: titulo!, planilla: planilla! })),
-    filas: filas.map(({ b, c, primero, rinde, vuelve, caida }) => [celda(`${b.ticker} (ley ${b.ley})`), celda(f.dia(c.pagos.at(-1)!.fecha)), celda(f.dia(primero.fecha)), enDolares(primero.interes + primero.capital), enDolares(c.total), enPct(rinde / 100), vuelve ? celda(f.dia(vuelve)) : celda("ni cobrando todo"), caida === null ? SIN_DATO : enPct(caida)]),
+    columnas: [{ titulo: "Bono", excel: "Bono" }, CODIGO, { titulo: "Ley", excel: "Ley", soloExcel: true }, ...[["Último pago", "Último pago (fecha)"], ["Próximo pago", "Próximo pago (fecha)"], ["Cobrás ese día", "Cobrás ese día (US$)"], ["Cobrás en total", "Cobrás en total (US$)"], ["Rinde por año, si pagan", "Rinde por año, si pagan todo (%)"], ["Juntás lo que pusiste", "Juntás lo que pusiste (fecha)"], ["Peor caída, en dólares", "Peor caída, en dólares (%)"]].map(([titulo, excel]) => ({ titulo: titulo!, excel: excel! }))],
+    filas: filas.map(({ b, c, primero, rinde, vuelve, caida }) => [celda(`${b.ticker} (ley ${b.ley})`), celda(b.ticker), celda(b.ley), enFecha(c.pagos.at(-1)!.fecha), enFecha(primero.fecha), enDolares(primero.interes + primero.capital), enDolares(c.total), enPct(rinde / 100), vuelve ? enFecha(vuelve) : { texto: "ni cobrando todo", valor: null }, caida === null ? SIN_DATO : enPct(caida)]),
     limites: [
       ...(uno && sinComprobar(uno.b, copia.hasta, p.dia) ? [sinComprobar(uno.b, copia.hasta, p.dia)] : []),
       "Todo es una promesa: vale si el Estado paga todo y en fecha, y ya incumplió varias veces.",
       "«Rinde por año» es la tasa anual, en dólares, que sale de comparar lo que cuesta el bono hoy con cada pago en su fecha (se la llama TIR). Cambia todos los días con el precio, y si vendés antes, no es lo que ganás.",
-      "«Juntás lo que pusiste» es el pago con el que los cobros suman los dólares que ponés hoy, sin contar inflación.",
+      `«Juntás lo que pusiste» es el pago con el que los cobros suman los dólares que ponés hoy, sin contar inflación.${filas.every((y) => y.vuelve) ? "" : " A veces no alcanza ni cobrando todo: en el Excel, esa celda queda vacía."}`,
       "La peor caída es el peor par de días para comprar y vender, en dólares y sumando los pagos cobrados. Falta el primer año de estos bonos, porque no tenemos esos precios. Llega hasta la última fecha de la copia: la de cada bono, en la página, puede ser más nueva.",
       `Los pesos se pasan a dólares con el dólar de la bolsa (MEP) que sale del ${REFERENCIA}.`, "No cuenta comisiones ni impuestos.",
     ],
-    fuentes: ["Precios: data912.com, el proyecto gratuito de una persona. No es una fuente oficial y puede tener errores.", "Pagos: las condiciones que publicó el Estado en el Decreto 676/2020."],
+    fuentes: [["Precios: data912.com, el proyecto gratuito de una persona. No es una fuente oficial y puede tener errores.", DATA912], ["Pagos: las condiciones que publicó el Estado en el Decreto 676/2020.", DECRETO]],
   };
 }

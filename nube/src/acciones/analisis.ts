@@ -1,5 +1,5 @@
 /** Todas las empresas juntas, en el mismo período: cuáles rindieron más y menos, contra qué, sus caídas y sus balances. */
-import { cayeron, celda, conCodigo, contra, EMPRESA, enComun, enPct, enPlata, haceAnios, nombres, rindieron, SIN_DATO, type Analisis } from "../analisis.ts";
+import { BANCO_CENTRAL, cayeron, CODIGO, conCodigo, DATA912, contra, EMPRESA, enComun, enPct, enPlata, haceAnios, nombres, rindieron, SIN_DATO, type Analisis, type Referencia } from "../analisis.ts";
 import { ANIOS, BALANCES, type Balances } from "../balances.ts";
 import type { Contexto } from "../contexto.ts";
 import type { Copia } from "../copia.ts";
@@ -32,14 +32,14 @@ export function analizar(c: Contexto, copia: Copia, anios: number, balances: Bal
     return x ? [{ ticker: t, nombre: nombre(t), x, hoy: monto * x.accion, real: x.accion / x.inflacion - 1, plazo: plazo ? x.accion / plazo - 1 : null, caida: -(peorCaida(s.cierres.slice(lugar(s.fechas, inicio!)))?.cambio ?? 0), balance: contados(t, balances) }] : [];
   }), x = filas[0]?.x, dudas = filas.filter((y) => y.balance && y.balance.ciertos < ANIOS.length).map((y) => y.nombre), ficha = c.precios.serie.fechas.at(-1)!;
   return {
-    id: "acciones", titulo: "Las acciones, todas juntas", dia: hasta,
+    id: "acciones", titulo: "Las acciones, todas juntas", monto, dia: hasta,
     periodo: x ? `Del ${f.dia(x.desde)} al ${f.dia(x.hasta)}, las mismas fechas para todas.` : `Buscamos ${anios === 1 ? "1 año" : `${anios} años`} de precios.`, datos: u ? `El final es ${consultado(u)}.` : `Precios al ${f.dia(hasta)}, de data912.com.`,
     ...(!u && ficha !== hasta && { ojo: `Este análisis usa precios del ${f.dia(hasta)}, y la cuenta de ${c.empresa.nombre} sola, en la página, del ${f.dia(ficha)}. Pedir la historia nueva de cada empresa cargaría demasiado a data912, que es un proyecto chico.` }),
     conclusiones: x ? [...rindieron(filas, monto, EMPRESA), cayeron(filas, EMPRESA), segunBalances(filas.map((y) => y.ticker), balances)] : ["En este período no hay ninguna empresa con precios suficientes para comparar. Probá con uno más corto."],
-    referencias: x ? [[`Inflación: para comprar lo mismo que con ${f.monto(monto)} de entonces, hoy hacen falta`, f.plata(monto * x.inflacion)], ...(plazo ? [["Plazo fijo renovado cada 30 días: hoy tendrías", f.plata(monto * plazo)] as [string, string]] : []), ...(x.dolar ? [["Dólares al precio oficial: hoy tendrías", f.plata(monto * x.dolar)] as [string, string]] : [])] : [],
+    referencias: x ? [[`Inflación: para comprar lo mismo que con ${f.monto(monto)} de entonces, hoy hacen falta`, enPlata(monto * x.inflacion), "pesos"], ...(plazo ? [["Plazo fijo renovado cada 30 días: hoy tendrías", enPlata(monto * plazo), "pesos"] as Referencia] : []), ...(x.dolar ? [["Dólares al precio oficial: hoy tendrías", enPlata(monto * x.dolar), "pesos"] as Referencia] : [])] : [],
     orden: "Por orden alfabético.",
-    columnas: [{ titulo: "Empresa", planilla: "Empresa" }, { titulo: `Con ${f.monto(monto)}, hoy tendrías`, planilla: `Con ${f.monto(monto)}, hoy tendrías (pesos)` }, { titulo: "Contra la inflación", planilla: "Contra la inflación (%)" }, { titulo: "Contra el plazo fijo", planilla: "Contra el plazo fijo (%)" }, { titulo: "Peor caída, en pesos", planilla: "Peor caída, en pesos (%)" }, { titulo: "Años con ganancia", planilla: "Años con ganancia" }],
-    filas: filas.map((y) => [conCodigo(y.nombre, y.ticker), enPlata(y.hoy), contra(y.real), y.plazo === null ? SIN_DATO : contra(y.plazo), enPct(y.caida), y.balance?.ciertos ? celda(`${y.balance.gano} de ${y.balance.ciertos}`) : SIN_DATO]),
+    columnas: [{ titulo: "Empresa", excel: "Empresa" }, CODIGO, { titulo: `Con ${f.monto(monto)}, hoy tendrías`, excel: `Con ${f.monto(monto)}, hoy tendrías (pesos)` }, { titulo: "Contra la inflación", excel: "Contra la inflación (%)" }, { titulo: "Contra el plazo fijo", excel: "Contra el plazo fijo (%)" }, { titulo: "Peor caída, en pesos", excel: "Peor caída, en pesos (%)" }, { titulo: "Años con ganancia", excel: "Años con ganancia" }, { titulo: "Años confirmados", excel: `Años que se pudieron confirmar, de ${ANIOS.length}`, soloExcel: true }],
+    filas: filas.map((y) => [...conCodigo(y.nombre, y.ticker), enPlata(y.hoy), contra(y.real), y.plazo === null ? SIN_DATO : contra(y.plazo), enPct(y.caida), ...(y.balance?.ciertos ? [{ texto: `${y.balance.gano} de ${y.balance.ciertos}`, valor: y.balance.gano }, { texto: String(y.balance.ciertos), valor: y.balance.ciertos }] : [SIN_DATO, SIN_DATO])]),
     aparte,
     limites: [
       "«Contra la inflación» y «contra el plazo fijo» dicen cuánta más o menos plata tendrías hoy que si solo hubieras empatado con ellos.",
@@ -49,6 +49,6 @@ export function analizar(c: Contexto, copia: Copia, anios: number, balances: Bal
       "Son empresas que hoy siguen en la bolsa. Las que quebraron o se fueron no están, y eso hace ver la historia mejor de lo que fue.",
       "Con otro período, el resultado puede ser muy distinto.",
     ],
-    fuentes: ["Precios: data912.com, el proyecto gratuito de una persona. No es una fuente oficial y puede tener errores.", "Inflación (CER), dólar oficial y tasa promedio del plazo fijo: Banco Central.", "Balances: informes anuales que presentan las empresas ante la SEC, el organismo que controla la bolsa de Estados Unidos."],
+    fuentes: [["Precios: data912.com, el proyecto gratuito de una persona. No es una fuente oficial y puede tener errores.", DATA912], ["Inflación (CER), dólar oficial y tasa promedio del plazo fijo: Banco Central.", BANCO_CENTRAL], ["Balances: informes anuales que presentan las empresas ante la SEC, el organismo que controla la bolsa de Estados Unidos.", "https://www.sec.gov"]],
   };
 }

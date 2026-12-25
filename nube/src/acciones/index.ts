@@ -7,7 +7,7 @@ import URL_COPIA from "../copia/datos.json?url";
 import URL_MAS from "../copia/mas.json?url";
 import { alInstante, bajarCopia, bajarMas, pedir, type Copia, type Precios } from "../copia.ts";
 import { calibrar, sumarDias, type Cuantiles } from "../cuentas.ts";
-import { bloqueIA } from "../ia.ts";
+import { descargas } from "../descargas.ts";
 import { banda, boton, esperando, grupos, h, selector } from "../dom.ts";
 import { empresa, porGrupo, PRINCIPALES } from "../empresas.ts";
 import { seccionEsperar } from "../esperar.ts";
@@ -19,7 +19,6 @@ import { seccionRiesgo } from "../riesgo.ts";
 import { irA } from "../rutas.ts";
 import { copiaVieja, otraVez, pedirUltimos, ultimosGuardados, type Ultimos } from "../ultimos.ts";
 import { enlaceGeneral, seccionGeneral } from "./general.ts";
-import { ficha } from "./ia.ts";
 
 const DEMORA_MS = 400, INICIAL = "GGAL";
 
@@ -42,9 +41,9 @@ function armar(raiz: HTMLElement, copia: Copia) {
     h("div", { class: "campo" }, h("label", { for: "empresa" }, "en acciones de"), lista),
     h("div", { class: "campo" }, h("span", { "aria-hidden": "true" }, "y miro a"), selector("plazo", "Plazo", HISTORICO.map((m) => [String(m.ruedas), m.plazo]), String(medicion.ruedas), (v) => { medicion = HISTORICO.find((m) => String(m.ruedas) === v)!; pintar(); })), error, trayendo);
   const estado = h("p", { class: "nota estado", role: "status" });
-  const historia = [seccionEsperar((mes) => { desde = mes; pintarHistoria(); }), seccionRepartir()], balances = seccionBalances(), ideas = seccionIdeas(), general = seccionGeneral(new URL(URL_MAS, document.baseURI).href), ia = bloqueIA("acciones");
+  const historia = [seccionEsperar((mes) => { desde = mes; pintarHistoria(); }), seccionRepartir()], balances = seccionBalances(), ideas = seccionIdeas(), general = seccionGeneral(new URL(URL_MAS, document.baseURI).href), excel = descargas("de esta empresa", () => { const c = contexto(); return import("./excel.ts").then((m) => m.libro(c)); });
   const secciones = [seccionRiesgo(formulario, estado), seccionCaida(), ...historia, balances, ideas];
-  secciones[0]!.nodo.append(ia.nodo, enlaceGeneral());
+  secciones[0]!.nodo.append(excel.nodo, enlaceGeneral());
 
   /** El rango se calibra con el grupo en el que se lo probó: las 16 principales o las otras. */
   function calibrado(mas: boolean): Cuantiles {
@@ -66,13 +65,13 @@ function armar(raiz: HTMLElement, copia: Copia) {
   function pintar() {
     const c = contexto();
     for (const s of [...secciones, general]) s.pintar(c);
-    ia.pintar(ficha(c));
+    excel.limpiar();
   }
   /** Lo que depende de la fecha de compra y del último precio de todas. */
   function pintarHistoria() {
     const c = contexto();
     for (const s of [...historia, general]) s.pintar(c);
-    ia.pintar(ficha(c));
+    excel.limpiar();
   }
   /** Una vez por visita, y solo si la copia ya tiene un día: el último precio de todas. */
   function traerUltimos() {

@@ -7,7 +7,7 @@ import EMPRESAS from "../../modules/empresas.json";
 import { descargas } from "./descargas.ts";
 import { boton, esperando, h, plegable } from "./dom.ts";
 import * as f from "./formato.ts";
-import { anotar, enOrden, type Leidas, type Nota } from "./leidas.ts";
+import { enOrden, type Leidas, type Nota } from "./leidas.ts";
 import { bajarJson } from "./red.ts";
 
 // Sin El Cronista: sus términos piden autorización para difundir contenido.
@@ -107,9 +107,8 @@ export function vistaNoticias(): HTMLElement {
   const pedir = () => {
     zona.replaceChildren(esperando("Buscando noticias", 4));
     buscar().then((x) => {
-      const bajar = descargas("Descargar las noticias (PDF)", "Descargar la lista (CSV para Excel)", (m) => ({ nombre: `noticias-${f.hoyAca(x.hora)}`, pdf: () => m.informeNoticias(x), csv: () => m.planillaNoticias(x) }));
+      const bajar = descargas("de las noticias", () => import("./excel.ts").then((m) => m.noticias(x)));
       zona.replaceChildren(...lista(enOrden(x.notas)), bajar.nodo);
-      anotar(x);
     })
       .catch(() => zona.replaceChildren(h("div", { class: "banda mal", role: "status" }, h("p", {}, "Ahora no se pudieron leer las noticias."), boton("Probar de nuevo", pedir, "secundario"))));
   };

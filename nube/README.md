@@ -27,16 +27,20 @@ Se abre en http://127.0.0.1:4180. La primera compilación baja los precios, con 
 
 Las noticias y la economía están abajo de todos. Al abrir Acciones no se baja nada de los otros.
 
-## Copiar, analizar y descargar
+## Analizar y descargar
 
 Los tres apartados tienen lo mismo:
 
-- **«Copiar para preguntarle a tu IA»** (`src/ia.ts` y el `ia.ts` de cada uno). Arma un texto con la pregunta elegida, las cifras que se están viendo, con su monto y sus fechas, las advertencias y las fuentes. Le pide a la IA que use solo esos datos, que diga qué falta, y que no recomiende ni pronostique. Solo se ofrecen preguntas que esos datos contestan. La página no se conecta con ninguna IA ni manda nada. Si el navegador no deja copiar, el texto queda a la vista.
 - **El análisis general** (`src/analisis.ts` y el `analisis.ts` de cada uno). Entre 3 y 5 conclusiones armadas con reglas y una tabla con todos, en las mismas fechas. El que no tiene historia para ese período queda aparte, con el motivo. Los empates se dicen, y se decide con la cifra redondeada que se ve. No hay pronósticos ni un orden de «qué comprar»: la tabla va por orden alfabético o por el año en que terminan.
 - **El período** abre en 5 años para Acciones y en 3 para CEDEARs: el más largo con precios de todos.
 - **Acciones** necesita las 41: `mas.json` (unos 117 KB, de este mismo sitio) se baja también al acercarse al análisis. El análisis no le pide nada a data912. Si la empresa elegida tiene precios más nuevos que la copia, lo aclara.
-- **PDF y planilla** (`src/informe.ts` y `src/pdf.ts`). Se arman en el navegador recién al tocar el botón, con lo mismo que se ve. El PDF se escribe a mano, con las letras que ya trae todo lector: son unos 4 KB comprimidos, contra más de 100 de una biblioteca. Por eso solo tiene los caracteres del español: un emoji sale como «?». La planilla es un CSV para el Excel en español: punto y coma, coma decimal y los acentos bien. Un texto de afuera que empieza como una fórmula lleva un apóstrofo adelante; los números negativos no.
-- **Noticias.** Se descargan los titulares leídos, también los plegados: título, medio, fecha, enlace y empresas nombradas. Ni el texto ni el resumen, que son de cada medio. No se pide nada nuevo. En el PDF de cada análisis se pueden sumar con una casilla, que viene sin marcar, y se aclara que no explican los precios.
+- **«Descargar Excel»** (`src/descargas.ts`, `src/excel.ts` y el `excel.ts` de cada apartado). Es la única descarga: está en lo que se elige (una acción, un bono o un CEDEAR, con su monto y su fecha), en el análisis general y en las noticias. El archivo se entiende solo, para una persona o para la IA a la que se lo suba:
+  - «Resumen»: qué es, la fecha de los precios, el aviso de que no es una recomendación, y cada resultado de la pantalla con su número, su unidad y en palabras.
+  - Una hoja por tabla: precios (la historia que ya está cargada, con inflación, dólar y tasa), balances, pagos o la comparación. Los encabezados van en la primera fila, con la unidad; los números y las fechas son números y fechas de Excel; un dato que falta queda vacío.
+  - «Fuentes y límites»: fuentes, período, qué no cuenta, datos sin confirmar y la dirección de la página.
+  - No lleva instrucciones para la IA. No se pide nada a data912 para armarlo.
+- **El `.xlsx`** (`src/xlsx.ts`) se escribe a mano: es un zip con XML. Son unos 3 KB comprimidos, contra más de 100 de una biblioteca, y se bajan recién al tocar el botón. Comprime el propio navegador; en uno de antes de 2023, que no sabe, el archivo sale igual pero más grande. Un texto de afuera nunca es una fórmula, y un enlace que no sea http o https, o que esté mal escrito, queda como texto.
+- **Noticias.** Se descargan los titulares leídos, también los plegados: título, medio, fecha y hora, enlace y empresas nombradas. Ni el texto ni el resumen, que son de cada medio. No se pide nada nuevo.
 
 Lo que sigue es sobre Acciones, hasta [Bonos](#bonos).
 
@@ -239,7 +243,7 @@ Las tipografías se sirven desde el mismo sitio: Saira y Asap, de Omnibus-Type, 
 ```
 npm test                                # balances, cuentas, datos, paridad con Python, cifras publicadas y textos
 npm run build && npm run test:navegador # Acciones y el menú, en Edge real; CANAL=chrome para Chrome, CAPTURAS=carpeta para guardar imágenes
-npm run build && npm run test:analisis  # copiar, análisis general y descargas en los tres; REALES=1 usa las copias de verdad
+npm run build && npm run test:analisis  # análisis general y Excel en los tres, celda por celda contra la pantalla; REALES=1 usa las copias de verdad
 npm run build && npm run test:futuro    # la misma página 6 meses, 1 año y 2 años después, con precios nuevos y sin ellos
 ```
 

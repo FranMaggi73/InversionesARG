@@ -14,15 +14,18 @@ import type { Contexto } from "../src/contexto.ts";
 import type { Copia } from "../src/copia.ts";
 import { sumarDias } from "../src/cuentas.ts";
 import { empresa } from "../src/empresas.ts";
-import { informe, informeNoticias, planilla, planillaNoticias } from "../src/informe.ts";
+import { enNombre, general, noticias } from "../src/excel.ts";
 import type { Leidas } from "../src/leidas.ts";
-import { aBytes, medir, renglones } from "../src/pdf.ts";
 import type { Serie, Series } from "../src/splits.ts";
+import { escribir, seVisita, serial, type Libro } from "../src/xlsx.ts";
 import { copiaBonos, HASTA } from "./bonos-copia.ts";
-import { celdasCsv, textoPdf } from "./leer-archivos.ts";
+import { leerExcel, revisarLibro, textoExcel } from "./leer-archivos.ts";
 
 const n = (t: string) => t.replace(/[\u00a0\s]+/g, " "), dice = (a: Analisis) => n(a.conclusiones.join(" | "));
-const sano = (a: Analisis) => { assert.doesNotMatch(JSON.stringify(a), /undefined|NaN|Infinity/); assert.ok(a.conclusiones.length >= 1 && a.conclusiones.length <= 5); textoPdf(informe(a)); for (const f of a.filas) assert.equal(f.length, a.columnas.length); };
+const sano = (a: Analisis) => { assert.doesNotMatch(JSON.stringify(a), /undefined|NaN|Infinity/); assert.ok(a.conclusiones.length >= 1 && a.conclusiones.length <= 5); for (const f of a.filas) assert.equal(f.length, a.columnas.length); pendientes.push(leer(general(a)).then(revisarLibro)); };
+const leer = async (x: Libro) => leerExcel(await escribir(x)), pendientes: Promise<void>[] = [];
+/** La celda de una columna, por su título en la página. */
+const ver = (a: Analisis, i: number, titulo: string) => a.filas[i]![a.columnas.findIndex((c) => c.titulo === titulo)]!;
 
 // ---------- Acciones y CEDEARs: precios de un año, a mano ----------
 const DIAS = ["2025-12-23", "2026-03-02", "2026-06-01", "2026-12-23"], serie = (...cierres: number[]): Serie => ({ fechas: DIAS.slice(-cierres.length), cierres });
@@ -38,7 +41,7 @@ test("acciones: lo común, contra la inflación y el plazo fijo", () => {
   assert.match(dice(a), /La que más rindió fue Galicia: \$ 100\.000 pasaron a ser \$ 300\.000\. La que menos rindió fue Pampa Energía: \$ 110\.000\./);
   assert.match(dice(a), /La peor caída fue la de Galicia: en el medio llegó a bajar 50,0 %\. Pampa Energía no bajó\./);
   assert.match(dice(a), /no tenemos balances/);
-  assert.deepEqual(a.filas.map((f) => n(f.map((c) => c.texto).join(" · "))), ["Galicia (GGAL) · $ 300.000 · 100,0 % más · 146,0 % más · 50,0 % · sin dato", "Pampa Energía (PAMP) · $ 110.000 · 26,7 % menos · 9,8 % menos · 0,0 % · sin dato", "YPF (YPFD) · $ 130.000 · 13,3 % menos · 6,6 % más · 10,0 % · sin dato"]);
+  assert.deepEqual(a.filas.map((f) => n(f.filter((_, i) => !a.columnas[i]!.soloExcel).map((c) => c.texto).join(" · "))), ["Galicia (GGAL) · $ 300.000 · 100,0 % más · 146,0 % más · 50,0 % · sin dato", "Pampa Energía (PAMP) · $ 110.000 · 26,7 % menos · 9,8 % menos · 0,0 % · sin dato", "YPF (YPFD) · $ 130.000 · 13,3 % menos · 6,6 % más · 10,0 % · sin dato"]);
 });
 test("acciones: empates, todas iguales, ninguna, una sola y vacío", () => {
   assert.match(dice(deAcciones({ GGAL: serie(100, 90, 90, 300), YPFD: serie(10, 9, 9, 30), PAMP: serie(1, 1, 1, 1) })), /Las que más rindieron fueron Galicia y YPF, empatadas:.*La peor caída fue la de Galicia y YPF/);
@@ -54,14 +57,14 @@ test("acciones: sin tasa no se habla del plazo fijo; quien no tiene historia que
   const c = copia({ GGAL: serie(100, 90, 95, 130), YPFD: serie(100, 90, 130), PAMP: { fechas: DIAS.slice(0, 3), cierres: [1, 2, 3] } }), a = acciones(contexto(c), { ...c, tasa: { fechas: ["2025-12-20"], cierres: [20] } }, 1, {});
   sano(a);
   assert.match(dice(a), /Con el plazo fijo no pudimos comparar/);
-  assert.deepEqual([a.filas.length, a.filas[0]![3]!.texto, a.referencias.length], [1, "sin dato", 2]);
+  assert.deepEqual([a.filas.length, ver(a, 0, "Contra el plazo fijo").texto, a.referencias.length], [1, "sin dato", 2]);
   assert.deepEqual(a.aparte, ["Pampa Energía: su último precio es del 01/06/2026, anterior al de los demás.", "YPF: no tenemos precios anteriores al 02/03/2026."]);
 });
 test("acciones: los balances cuentan solo años confirmados", () => {
   const s = serie(1, 1, 1, 2), anios = (t: string) => [...t].map((x, i) => ({ anio: 2017 + i, signo: ({ g: "gano", p: "perdio", d: "sin confirmar" } as const)[x as "g"] }));
   const a = deAcciones({ GGAL: s, YPFD: s, PAMP: s, EDN: s }, { GGAL: anios("gggggggg"), YPFD: anios("dggggggg"), PAMP: anios("gpppppdd"), EDN: anios("dddddddd") });
   assert.match(dice(a), /Tenemos los balances de 3\. Con ganancia en todos los años que pudimos confirmar entre 2017 y 2024: Galicia y YPF\. La menor cantidad de años con ganancia es 1: Pampa Energía\. De las otras 1 no tenemos|De la otra no tenemos/);
-  assert.deepEqual(Object.fromEntries(a.filas.map((f) => [f[0]!.texto.split(" ")[0], f[5]!.texto])), { Edenor: "sin dato", Galicia: "8 de 8", Pampa: "1 de 6", YPF: "7 de 7" });
+  assert.deepEqual(Object.fromEntries(a.filas.map((f) => [f[0]!.texto.split(" ")[0], f[a.columnas.findIndex((c) => c.titulo === "Años con ganancia")]!.texto])), { Edenor: "sin dato", Galicia: "8 de 8", Pampa: "1 de 6", YPF: "7 de 7" });
   assert.match(a.limites.join(), /A Edenor, Pampa Energía e YPF|A Edenor, Pampa Energía y YPF/);
 });
 test("acciones: con otra fecha que la ficha, se dice", () => {
@@ -101,14 +104,14 @@ test("bonos: lo común, todos iguales, uno que no junta lo puesto, uno sin preci
   assert.match(dice(de(c)), /prometen entre US\$ .* El próximo pago es en julio de 2026 para todos\..*rinden entre .* por año, en dólares.*no está más barato en ninguno de los 5 pares.*¿Y si no pagan\?.*en el peor momento desde septiembre de 2021/);
   const p = deLaCopia(c), caro = de(c, { ...p, pesos: { ...p.pesos, GD29: 200 * p.dolar } });
   assert.match(dice(caro), /El de ley argentina está más barato en 1 de los 5 pares.*Con 1 no los juntás ni cobrando todo/);
-  assert.equal(caro.filas.find((f) => f[0]!.texto.startsWith("GD29"))![6]!.texto, "ni cobrando todo");
+  assert.equal(ver(caro, 1, "Juntás lo que pusiste").texto, "ni cobrando todo");
   const solo = { ...c, dolares: { AL30: c.dolares.AL30! } };
   assert.match(dice(de(solo)), /el AL30 promete US\$/);
   assert.doesNotMatch(dice(de(solo)), /pares|para todos|todos/);
   const { GD35: _, ...sin } = p.pesos;
   assert.match(de(c, { ...p, pesos: sin, afuera: ["GD35"] }).aparte.join(), /^GD35: su precio nuevo no llegó/);
   const corto = { ...c, dolares: { ...c.dolares, GD41: { fechas: ["2025-01-02", HASTA], cierres: [70, 78] } } }, a = de(corto);
-  assert.deepEqual([a.filas.length, a.filas.at(-1)![7]!.texto], [10, "sin dato"]);
+  assert.deepEqual([a.filas.length, ver(a, 9, "Peor caída, en dólares").texto], [10, "sin dato"]);
   assert.match(a.aparte.join(), /GD41, solo en la peor caída/);
   const q = deLaCopia(c);
   assert.ok(Math.abs(rendimiento(cuenta({ ticker: "AL30", vence: "2030", ley: "argentina" }, 1e5, q), q.dia)! - rendimiento(cuenta({ ticker: "AL30", vence: "2030", ley: "argentina" }, 1e7, q), q.dia)!) < 1e-12, "no depende del monto");
@@ -127,31 +130,36 @@ test("las frases concuerdan en número y género", () => {
 });
 
 // ---------- Archivos ----------
-test("la planilla: negativos como números, y nada de afuera se ejecuta", () => {
-  const a = deAcciones({ GGAL: serie(100, 90, 95, 130) }), t = planilla({ ...a, aparte: ["=1+1", "con \"comillas\"; y punto y coma"] }), c = celdasCsv(t);
-  assert.ok(t.startsWith("\ufeffEmpresa;"));
-  assert.ok(t.startsWith("\ufeff") && t.includes("\r\n"));
-  assert.equal(c[1]!.join("|"), "Galicia (GGAL)|130000|-13,3|6,6|10,0|sin dato");
-  assert.ok(c.some((f) => f[1] === "'=1+1") && c.some((f) => f[1] === "con \"comillas\"; y punto y coma"));
+test("los análisis de arriba, también los vacíos y los que tienen huecos, dan un Excel sano", async () => { assert.ok(pendientes.length > 12); await Promise.all(pendientes); });
+test("el Excel del análisis: números con signo, huecos vacíos y nada que se ejecute", async () => {
+  const a = deAcciones({ GGAL: serie(100, 90, 95, 130) }), x = await leer(general({ ...a, aparte: ["=1+1", "con \"comillas\"; <b> & 'algo'"] })), h = x["Comparación"]!;
+  assert.deepEqual(h.encabezados, ["Empresa", "Código", "Con $ 100.000, hoy tendrías (pesos)", "Contra la inflación (%)", "Contra el plazo fijo (%)", "Peor caída, en pesos (%)", "Años con ganancia", "Años que se pudieron confirmar, de 8"]);
+  assert.deepEqual(h.filas, [["Galicia", "GGAL", 130000, -13.3, 6.6, 10, null, null]]);
+  assert.deepEqual(x["Fuentes y límites"]!.filas.filter((f) => f[0] === "Queda aparte").map((f) => f[1]), ["=1+1", "con \"comillas\"; <b> & 'algo'"]);
 });
-test("noticias: fórmulas, enlaces raros, letras que el PDF no conoce y un medio que faltó", () => {
-  const nota = (titulo: string, url = "https://example.com/a(b)", empresas: string[] = []) => ({ titulo, url, empresas, fuente: "Ámbito", fecha: "2026-12-24T02:30:00.000Z" });
-  const x: Leidas = { hora: Date.parse("2026-12-24T12:00:00Z"), faltan: ["La Nación"], notas: [nota("=cmd|' /C calc'!A0"), nota("+1"), nota("-1"), nota("@x"), nota("\t=2"), nota("Sube YPF 🚀", "https://example.com/z", ["YPFD", "ZZZ"]), nota("x".repeat(250), `https://example.com/${"largo-".repeat(150)}`)] };
-  const c = celdasCsv(planillaNoticias(x));
-  assert.deepEqual(c.slice(1, 7).map((f) => f[0]), ["Sube YPF 🚀", "'=cmd|' /C calc'!A0", "'+1", "'-1", "'@x", "'=2"]);
-  assert.deepEqual(c[1]!.slice(1), ["Ámbito", "23/12/2026", "23:30", "YPF (YPFD) y ZZZ", "https://example.com/z"]);
-  const t = textoPdf(informeNoticias(x));
-  assert.match(t, /Son 7 titulares\. La página los leyó el 24\/12\/2026 a las 09:00, de los RSS de Ámbito\. No se pudo leer La Nación/);
-  assert.match(t, /Sube YPF \?/);
-  const crudo = Buffer.from(informeNoticias({ ...x, notas: [nota("Mala", "javascript:alert(1)")] })).toString("latin1");
-  assert.doesNotMatch(crudo, /URI\(javascript/);
+test("noticias: fórmulas, letras raras y enlaces con problemas quedan como texto", async () => {
+  const nota = (titulo: string, url = "https://example.com/a(b)", empresas: string[] = []) => ({ titulo, url, empresas, fuente: "Ámbito", fecha: "2026-12-24T02:30:00.000Z" }), malas = ["=cmd|' /C calc'!A0", "+1", "-1", "@x", "=HYPERLINK(\"http://malo.example\";\"premio\")"];
+  const x: Leidas = { hora: Date.parse("2026-12-24T12:00:00Z"), faltan: ["La Nación"], notas: [...malas.map((y) => nota(y)), nota("Sube YPF 🚀", "https://example.com/z", ["YPFD", "ZZZ"]), nota("a\u0000b\u000bc \ud800 _x0041_ <&>\uffff", "https://example.com/%zz"), nota("dos numerales", "https://example.com/#a#b"), nota("Mala", "javascript:alert(1)"), nota("x".repeat(250), `https://example.com/?a=1&b=${"largo-".repeat(150)}`)] };
+  const l = await leer(noticias(x)), h = l.Noticias!, fila = (t: string) => h.filas.find((f) => String(f[0]).startsWith(t))!, enlace = (t: string) => h.enlaces[`E${h.filas.indexOf(fila(t)) + 2}`];
+  revisarLibro(l);
+  assert.deepEqual(h.filas[0], ["Sube YPF 🚀", "Ámbito", { fecha: "2026-12-23T23:30" }, "YPF (YPFD) y ZZZ", "https://example.com/z"]);
+  assert.deepEqual(h.filas.slice(1, 6).map((f) => f[0]), malas, "quedan tal cual, sin apóstrofos");
+  assert.equal(fila("ab")[0], "abc  _x0041_ <&>");
+  assert.deepEqual([enlace("Sube"), enlace("ab"), enlace("dos"), enlace("Mala")], ["https://example.com/z", undefined, undefined, undefined]);
+  assert.equal(enlace("xxx"), x.notas.at(-1)!.url);
+  assert.match(textoExcel(l), /La página los leyó el 24\/12\/2026 a las 09:00, de los RSS de Ámbito\. No se pudo leer La Nación/);
 });
-test("el PDF: acentos en un byte y renglones que entran", () => {
-  assert.deepEqual(aBytes("ñ¿−’…€"), [0xf1, 0xbf, 0x96, 0x92, 0x85, 0x80]);
-  assert.equal(medir("Hola", "normal", 1000), 722 + 556 + 222 + 556);
-  for (const t of ["una frase común que no entra en un renglón", "x".repeat(200), "$\u00a012.345.678,9\u00a0millones de algo"]) {
-    const r = renglones(t, "normal", 12, 90);
-    assert.ok(r.every((y) => medir(y, "normal", 12) <= 90), t);
-    assert.equal(r.join("").replace(/[ \u00a0]/g, ""), t.replace(/[ \u00a0]/g, ""));
-  }
+test("el .xlsx: fechas, direcciones y un navegador que no sabe comprimir", async (t) => {
+  assert.deepEqual([serial(Date.UTC(1900, 2, 1)), serial(Date.UTC(2026, 11, 24))], [61, 46380]);
+  assert.deepEqual(["https://a.com", "http://a.com/x?y=1&z=%20#w", "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=1&type=20-F", "ftp://a.com", "https://a.com/a b", "https://a.com/%2", "https://a.com/[x]", "/relativa"].map(seVisita), [true, true, true, false, false, false, false, false]);
+  const libro: Libro = { nombre: "x", titulo: "X & Y", hojas: [{ nombre: "Hoja", columnas: [{ titulo: "Uno" }, { titulo: "Dos", decimales: 2 }], filas: [["ñandú", -1234.5], [null, { dia: "2020-02-29" }], ["", { anio: 2024 }]] }] };
+  const con = await escribir(libro);
+  t.mock.method(globalThis, "CompressionStream", function () { throw new TypeError("no existe"); } as never);
+  const sin = await escribir(libro);
+  assert.ok(sin.length > con.length);
+  assert.deepEqual(leerExcel(sin), leerExcel(con));
+  assert.deepEqual(leerExcel(sin).Hoja!.filas, [["ñandú", -1234.5], [null, { fecha: "2020-02-29" }], [null, 2024]]);
+  assert.deepEqual(leerExcel(sin).Hoja!.formatos, { A1: "0", B1: "0", A2: "49", B2: "#,##0.00", B3: "dd/mm/yyyy", B4: "0" });
+  await assert.rejects(escribir({ ...libro, hojas: [{ ...libro.hojas[0]!, filas: [["x", NaN]] }] }), /no es un número/);
+  assert.deepEqual(["McDonald’s", "Transportadora de Gas del Sur", "Cablevisión Holding"].map(enNombre), ["mcdonalds", "transportadora-de-gas-del-sur", "cablevision-holding"]);
 });

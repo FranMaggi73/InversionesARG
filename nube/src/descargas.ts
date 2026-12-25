@@ -1,31 +1,30 @@
-/** Los botones para bajar un informe en PDF y su tabla. Los archivos se arman en el navegador, con un pedazo de la página que se baja recién ahí. */
+/** El botón «Descargar Excel». El archivo se arma en el navegador, con un pedazo de la página que se baja recién al tocarlo. */
 import { boton, h } from "./dom.ts";
+import type { Libro } from "./xlsx.ts";
 
-function guardar(nombre: string, contenido: BlobPart, type: string) {
-  const url = URL.createObjectURL(new Blob([contenido], { type })), a = h("a", { href: url, download: nombre });
+function guardar(nombre: string, contenido: BlobPart) {
+  const url = URL.createObjectURL(new Blob([contenido], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })), a = h("a", { href: url, download: nombre });
   document.body.append(a);
   a.click();
   a.remove();
   // Safari empieza a leer el archivo un rato después del toque
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
-/** `nombre` va sin la extensión. */
-export interface Archivos { nombre: string; pdf: () => Uint8Array<ArrayBuffer>; csv: () => string }
-export function descargas(pdf: string, csv: string, armar: (m: typeof import("./informe.ts")) => Archivos, ...opciones: HTMLElement[]) {
+/** `de`: qué trae, para quien escucha la página y se cruza con tres botones iguales. `armar` toma lo que se ve en ese momento. */
+export function descargas(de: string, armar: () => Promise<Libro>) {
   const dice = h("p", { class: "dice", role: "status" });
-  async function bajar(b: HTMLButtonElement, que: "pdf" | "csv") {
+  const b = boton("Descargar Excel", () => {
     b.disabled = true;
-    try {
-      const x = armar(await import("./informe.ts")), nombre = `inversionesarg-${x.nombre}.${que}`;
-      if (que === "pdf") guardar(nombre, x.pdf(), "application/pdf"); else guardar(nombre, x.csv(), "text/csv;charset=utf-8");
+    dice.replaceChildren();
+    Promise.all([armar(), import("./xlsx.ts")]).then(async ([libro, { escribir }]) => {
+      const nombre = `inversionesarg-${libro.nombre}.xlsx`;
+      guardar(nombre, await escribir(libro));
       dice.replaceChildren(`Listo. Buscá ${nombre} en tus descargas.`);
-    } catch (e) {
+    }).catch((e) => {
       console.error(e);
       dice.replaceChildren("No pudimos armar el archivo. Revisá la conexión y probá de nuevo.");
-    } finally {
-      b.disabled = false;
-    }
-  }
-  const uno = boton(pdf, () => void bajar(uno, "pdf")), otro = boton(csv, () => void bajar(otro, "csv"), "secundario");
-  return { nodo: h("div", { class: "descargas" }, h("div", { class: "botones" }, uno, otro), ...opciones, dice), limpiar: () => dice.replaceChildren() };
+    }).finally(() => { b.disabled = false; });
+  });
+  b.append(h("span", { class: "oculto" }, ` ${de}`));
+  return { nodo: h("div", { class: "descargas" }, b, h("p", { class: "nota" }, "Podés abrirlo en Excel o Google Sheets, o subirlo a la IA que uses."), dice), /** Lo bajado antes ya no es lo que se ve. */ limpiar: () => dice.replaceChildren() };
 }

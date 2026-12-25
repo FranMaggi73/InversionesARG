@@ -2,15 +2,18 @@
 import { descargas } from "./descargas.ts";
 import { banda, h, plegable, tabla } from "./dom.ts";
 import * as f from "./formato.ts";
-import { alLeer, leidas } from "./leidas.ts";
 import type { Series } from "./splits.ts";
 
 export const SITIO = "https://inversiones-arg-73.web.app/";
-/** `texto` es lo que se ve; `valor`, lo mismo para una planilla, con el redondeo de la pantalla. null si no hay dato. */
-export interface Celda { texto: string; valor: number | string | null; /** Decimales que se ven. */ decimales?: number }
-export interface Columna { titulo: string; /** Para la planilla, donde las celdas van sin unidad. */ planilla: string }
+/** `texto` es lo que se ve; `valor`, lo mismo para el Excel, con el redondeo de la pantalla. null si no hay dato. */
+export interface Celda { texto: string; valor: number | string | null | { dia: string }; /** Decimales que se ven. */ decimales?: number }
+/** `excel`: el título en el archivo, con la unidad, porque ahí las celdas van sin ella. `soloExcel`: no se muestra en la página. */
+export interface Columna { titulo: string; excel: string; soloExcel?: true }
+export type Referencia = [rotulo: string, cifra: Celda, unidad: string];
+export type Fuente = [texto: string, enlace: string];
+export const DATA912 = "https://data912.com", BANCO_CENTRAL = "https://www.bcra.gob.ar";
 export interface Analisis {
-  id: "acciones" | "bonos" | "cedears"; titulo: string;
+  id: "acciones" | "bonos" | "cedears"; titulo: string; monto: number;
   /** Día de los precios, AAAA-MM-DD: va en el nombre del archivo. */
   dia: string;
   /** De cuándo son los precios, y qué se mira. */
@@ -18,19 +21,21 @@ export interface Analisis {
   /** Si la cuenta de un solo instrumento usa otra fecha. */
   ojo?: string;
   conclusiones: string[];
-  /** Con qué comparar: rótulo y cifra. */
-  referencias: [rotulo: string, cifra: string][];
+  /** Con qué comparar. */
+  referencias: Referencia[];
   /** En qué orden están las filas. */
   orden: string; columnas: Columna[]; filas: Celda[][];
   /** Los que no entran en la comparación, y por qué. */
-  aparte: string[]; limites: string[]; fuentes: string[];
+  aparte: string[]; limites: string[]; fuentes: Fuente[];
 }
 
 // ---------- Celdas ----------
 export const SIN_DATO: Celda = { texto: "sin dato", valor: null };
 export const celda = (t: string): Celda => ({ texto: t, valor: t });
-/** «Galicia (GGAL)»; «IRSA», si el nombre ya es el código. */
-export const conCodigo = (nombre: string, ticker: string) => celda(nombre === ticker ? nombre : `${nombre} (${ticker})`);
+export const enFecha = (iso: string): Celda => ({ texto: f.dia(iso), valor: { dia: iso } });
+/** Dos celdas: «Galicia (GGAL)», o «IRSA» si el nombre ya es el código, y el código solo, para el Excel. */
+export const conCodigo = (nombre: string, ticker: string): [Celda, Celda] => [{ texto: nombre === ticker ? nombre : `${nombre} (${ticker})`, valor: nombre }, celda(ticker)];
+export const CODIGO: Columna = { titulo: "Código", excel: "Código", soloExcel: true };
 export const enPlata = (v: number): Celda => { const r = Number(v.toPrecision(3)); return { texto: f.plata(v), valor: r < 1e6 ? r : Math.round(r / 1e5) * 1e5, decimales: r < 100 ? 2 : 0 }; };
 /** Lo que se ve de una fracción en %, con un decimal. */
 export const enPct = (v: number): Celda => ({ texto: f.pct(redondo(v)), valor: redondo(v), decimales: 1 });
@@ -106,16 +111,12 @@ export const PERIODOS: [string, string][] = [["1", "1 año"], ["3", "3 años"], 
 export const haceAnios = (iso: string, n: number) => { const d = `${Number(iso.slice(0, 4)) - n}${iso.slice(4)}`; return d.endsWith("02-29") && Number(d.slice(0, 4)) % 4 ? `${d.slice(0, 5)}02-28` : d; };
 
 // ---------- Pantalla ----------
+const aLaVista = <T>(a: Analisis, x: T[]) => x.filter((_, i) => !a.columnas[i]!.soloExcel);
 /** `controles`: para elegir el período. */
 export function vistaAnalisis(id: Analisis["id"], titulo: string, controles?: HTMLElement) {
   let actual: Analisis | null = null;
   const t = `t-${id}-analisis`, cuando = h("p", { class: "bajada" }), ojo = h("p", { class: "aviso" }), frases = h("ol", { class: "conclusiones" }), cifras = h("dl", { class: "referencias" }), cuadro = h("div", {}), aparte = h("div", {}), mas = h("div", {}), falta = h("div", {});
-  // Las noticias son contexto, y van solo si se piden. Sin noticias leídas no hay nada que ofrecer
-  const casilla = h("input", { type: "checkbox", id: `${id}-con-noticias` }) as HTMLInputElement, incluir = h("label", { class: "casilla" }, casilla, "Incluir noticias en el PDF");
-  incluir.hidden = true;
-  alLeer(() => { incluir.hidden = false; });
-  const bajar = descargas("Descargar el informe (PDF)", "Descargar la tabla (CSV para Excel)", (m) => { const a = actual!; return { nombre: `${a.id}-${a.dia}`, pdf: () => m.informe(a, casilla.checked ? leidas() : null), csv: () => m.planilla(a) }; }, incluir);
-  casilla.addEventListener("change", bajar.limpiar);
+  const bajar = descargas("con todos juntos", () => { const a = actual!; return import("./excel.ts").then((m) => m.general(a)); });
   const cuerpo = h("div", {}, cuando, ojo, frases, cifras, bajar.nodo, cuadro, aparte, h("div", { class: "detalles" }, plegable("Cómo hicimos este análisis", mas)));
   const nodo = h("section", { class: "seccion ancho analisis", id: `${id}-analisis`, "aria-labelledby": t }, h("h2", { id: t }, h("span", { class: "pregunta" }, "Análisis general"), ` ${titulo}`), controles, falta, cuerpo);
   cuerpo.hidden = true;
@@ -133,10 +134,10 @@ export function vistaAnalisis(id: Analisis["id"], titulo: string, controles?: HT
       ojo.replaceChildren(a.ojo ?? "");
       frases.replaceChildren(...a.conclusiones.map((x) => h("li", {}, x)));
       cifras.hidden = !a.referencias.length;
-      cifras.replaceChildren(...a.referencias.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v))));
-      cuadro.replaceChildren(...(a.filas.length ? [h("p", { class: "guia" }, `${a.orden} No es un orden de preferencia.`), h("div", { class: "cuadro", role: "region", tabindex: 0, "aria-label": `${a.titulo}: la tabla` }, tabla(a.titulo, a.columnas.map((c) => c.titulo), a.filas.map((x) => x.map((c) => c.texto)))), h("p", { class: "nota corrida" }, "La tabla sigue hacia la derecha: deslizala con el dedo.")] : []));
+      cifras.replaceChildren(...a.referencias.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v.texto))));
+      cuadro.replaceChildren(...(a.filas.length ? [h("p", { class: "guia" }, `${a.orden} No es un orden de preferencia.`), h("div", { class: "cuadro", role: "region", tabindex: 0, "aria-label": `${a.titulo}: la tabla` }, tabla(a.titulo, aLaVista(a, a.columnas).map((c) => c.titulo), a.filas.map((x) => aLaVista(a, x).map((c) => c.texto)))), h("p", { class: "nota corrida" }, "La tabla sigue hacia la derecha: deslizala con el dedo.")] : []));
       aparte.replaceChildren(...(a.aparte.length ? [banda("info", h("p", {}, h("strong", {}, "Quedan aparte, porque no se pueden comparar en igualdad:")), h("ul", { class: "puntos" }, ...a.aparte.map((x) => h("li", {}, x))))] : []));
-      mas.replaceChildren(h("ul", { class: "puntos" }, ...[...a.limites, ...a.fuentes].map((x) => h("li", {}, x))));
+      mas.replaceChildren(h("ul", { class: "puntos" }, ...[...a.limites, ...a.fuentes.map((x) => x[0])].map((x) => h("li", {}, x))));
     },
   };
 }

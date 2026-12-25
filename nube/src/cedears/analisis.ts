@@ -1,5 +1,5 @@
 /** Los CEDEARs juntos, en el mismo período: en pesos, en dólares, sus caídas y cuánto puso el dólar. */
-import { CEDEAR, cayeron, conCodigo, contra, enComun, enPct, enPlata, haceAnios, parte, mayuscula, redondo, rindieron, SIN_DATO, type Analisis } from "../analisis.ts";
+import { BANCO_CENTRAL, CEDEAR, cayeron, CODIGO, conCodigo, DATA912, contra, enComun, enPct, enPlata, haceAnios, parte, mayuscula, redondo, rindieron, SIN_DATO, type Analisis, type Referencia } from "../analisis.ts";
 import { esperar, lugar, peorCaida, plazoFijo, valorAl } from "../cuentas.ts";
 import * as f from "../formato.ts";
 import { conUltimo } from "../ultimos.ts";
@@ -21,17 +21,17 @@ export function analizar(copia: Copia, n: Nuevos | null, monto: number, anios: n
   }), x = filas[0]?.x, puse = f.monto(monto), total = filas.length;
   const subio = filas.filter((y) => redondo(y.p.empresa - 1) > 0).length, masDolar = filas.filter((y) => peso(y.p) < 0).length;
   return {
-    id: "cedears", titulo: "Los CEDEARs, todos juntos", dia: hasta,
+    id: "cedears", titulo: "Los CEDEARs, todos juntos", monto, dia: hasta,
     periodo: x ? `Del ${f.dia(x.desde)} al ${f.dia(x.hasta)}, las mismas fechas para todos.` : `Buscamos ${anios === 1 ? "1 año" : `${anios} años`} de precios.`,
     datos: n ? `El final es el último precio que informaba data912 el ${f.momento(n.hora)}, que puede ser de ese día o del último día de bolsa.` : `Precios al ${f.dia(hasta)}, de data912.com.`,
     conclusiones: x ? [...rindieron(filas, monto, CEDEAR),
       `El dólar de la bolsa pasó de ${f.monto(valorAl(dolar, x.desde)!)} a ${f.monto(valorAl(dolar, x.hasta)!)}. Solo por ese cambio, ${puse} puestos en cualquiera de ellos pasaban a ser ${f.plata(monto * x.dolar!)}.`,
       `Medidos en dólares, ${parte(subio, total, CEDEAR, "subió", "subieron")}. ${mayuscula(parte(masDolar, total, CEDEAR, "cambió", "cambiaron"))} en pesos más por el dólar que por la empresa.`,
       cayeron(filas.map((y) => ({ nombre: y.nombre, caida: y.enDolares })), CEDEAR, " en dólares")] : ["En este período no hay ningún CEDEAR con precios suficientes para comparar. Probá con uno más corto."],
-    referencias: x ? [[`Inflación: para comprar lo mismo que con ${puse} de entonces, hoy hacen falta`, f.plata(monto * x.inflacion)], ...(plazo ? [["Plazo fijo renovado cada 30 días: hoy tendrías", f.plata(monto * plazo)] as [string, string]] : []), ["Dólares de la bolsa, guardados: hoy tendrías", f.plata(monto * x.dolar!)]] : [],
+    referencias: x ? [[`Inflación: para comprar lo mismo que con ${puse} de entonces, hoy hacen falta`, enPlata(monto * x.inflacion), "pesos"], ...(plazo ? [["Plazo fijo renovado cada 30 días: hoy tendrías", enPlata(monto * plazo), "pesos"] as Referencia] : []), ["Dólares de la bolsa, guardados: hoy tendrías", enPlata(monto * x.dolar!), "pesos"]] : [],
     orden: "Por orden alfabético, y al final los fondos.",
-    columnas: [["CEDEAR", "CEDEAR"], [`Con ${puse}, hoy tendrías`, `Con ${puse}, hoy tendrías (pesos)`], ["Contra la inflación", "Contra la inflación (%)"], ["Contra el plazo fijo", "Contra el plazo fijo (%)"], ["Cambio en dólares", "Cambio en dólares (%)"], ["Peor caída, en pesos", "Peor caída, en pesos (%)"], ["Peor caída, en dólares", "Peor caída, en dólares (%)"]].map(([titulo, planilla]) => ({ titulo: titulo!, planilla: planilla! })),
-    filas: filas.map((y) => [conCodigo(y.nombre, y.ticker), enPlata(y.hoy), contra(y.real), y.plazo === null ? SIN_DATO : contra(y.plazo), enPct(y.p.empresa - 1), enPct(y.caida), enPct(y.enDolares)]),
+    columnas: [{ titulo: "CEDEAR", excel: "CEDEAR" }, CODIGO, ...[[`Con ${puse}, hoy tendrías`, `Con ${puse}, hoy tendrías (pesos)`], ["Contra la inflación", "Contra la inflación (%)"], ["Contra el plazo fijo", "Contra el plazo fijo (%)"], ["Cambio en dólares", "Cambio en dólares (%)"], ["Peor caída, en pesos", "Peor caída, en pesos (%)"], ["Peor caída, en dólares", "Peor caída, en dólares (%)"]].map(([titulo, excel]) => ({ titulo: titulo!, excel: excel! }))],
+    filas: filas.map((y) => [...conCodigo(y.nombre, y.ticker), enPlata(y.hoy), contra(y.real), y.plazo === null ? SIN_DATO : contra(y.plazo), enPct(y.p.empresa - 1), enPct(y.caida), enPct(y.enDolares)]),
     aparte,
     limites: [
       "«Contra la inflación» y «contra el plazo fijo» dicen cuánta más o menos plata tendrías hoy que si solo hubieras empatado con ellos.",
@@ -41,6 +41,6 @@ export function analizar(copia: Copia, n: Nuevos | null, monto: number, anios: n
       "Son los 20 que más plata movieron entre diciembre de 2025 y diciembre de 2026, de los que tienen al menos tres años de precios. Los más negociados suelen ser los que ya subieron: con otros, la historia podría verse peor.",
       "No cuenta dividendos, comisiones ni impuestos. El plazo fijo sí cuenta los intereses.", "Con otro período, el resultado puede ser muy distinto.",
     ],
-    fuentes: ["Precios: data912.com, el proyecto gratuito de una persona. No es una fuente oficial y puede tener errores.", "Dólar de la bolsa (CCL): no tiene un precio oficial. Lo calculamos comparando papeles que se negocian en pesos y en dólares.", "Inflación (CER) y tasa promedio del plazo fijo: Banco Central."],
+    fuentes: [["Precios: data912.com, el proyecto gratuito de una persona. No es una fuente oficial y puede tener errores.", DATA912], ["Dólar de la bolsa (CCL): no tiene un precio oficial. Lo calculamos comparando papeles que se negocian en pesos y en dólares.", ""], ["Inflación (CER) y tasa promedio del plazo fijo: Banco Central.", BANCO_CENTRAL]],
   };
 }

@@ -162,8 +162,8 @@ const pruebas: Record<string, () => Promise<void>> = {
     const { c, p } = await abrir(), foco = () => p.evaluate(() => document.activeElement!.id || document.activeElement!.tagName);
     await p.locator("#cedears-monto").focus();
     const orden = [await foco()];
-    for (let i = 0; i < 7; i++) { await p.keyboard.press("Tab"); orden.push(await foco()); }
-    assert.deepEqual(orden, ["cedears-monto", "cedears-cual", "cedears-mes", "cedears-anio", "cedears-ia-pregunta", "BUTTON", "A", "SUMMARY"]);
+    for (let i = 0; i < 6; i++) { await p.keyboard.press("Tab"); orden.push(await foco()); }
+    assert.deepEqual(orden, ["cedears-monto", "cedears-cual", "cedears-mes", "cedears-anio", "BUTTON", "A", "SUMMARY"]);
     assert.notEqual(await p.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle), "none");
     await p.keyboard.press("Enter");
     assert.ok(await p.locator("#cedears-separar details").evaluate((d) => (d as HTMLDetailsElement).open));

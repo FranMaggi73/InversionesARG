@@ -6,17 +6,17 @@ import type { Contexto } from "../contexto.ts";
 import { comienzos, esperar, peorCaida, plazoFijo, sumarDias, valorAl } from "../cuentas.ts";
 import { banda, barra, boton, esperando, h, plegable, selector } from "../dom.ts";
 import * as f from "../formato.ts";
-import { bloqueIA } from "../ia.ts";
+import { descargas } from "../descargas.ts";
 import { irA } from "../rutas.ts";
 import { conUltimo } from "../ultimos.ts";
 import { analizar } from "./analisis.ts";
 import { bajarCopia, copiaVieja, type Copia } from "./copia.ts";
 import URL_COPIA from "./copia/cedears.json?url";
-import { caidaEnDolares, ficha, type Vista } from "./ia.ts";
 import { CEDEARS, cedear, type Cedear } from "./lista.ts";
 import { deAhora, guardados, pedirHistoria, pedirNuevos, type Historia } from "./precios.ts";
 import { faltaHistoria, motivoDe } from "../copia.ts";
 import { respuesta, separar } from "./separar.ts";
+import { caidaEnDolares, type Vista } from "./vista.ts";
 
 const COMIENZO = "AAPL", ANIOS = 5;
 const enlace = (texto: string, href: string) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, texto);
@@ -93,7 +93,8 @@ function armar(copia: Copia, raiz: HTMLElement) {
     h("div", { class: "campo cedears-ancho" }, h("label", { for: "cedears-cual" }, "en el CEDEAR de"), lista),
     h("div", { class: "campo" }, h("span", { "aria-hidden": "true" }, "en"), h("div", { class: "cedears-fecha" }, selMes, selAnio)), error);
   const titular = h("h1", { "aria-live": "polite" }), viejo = h("p", { class: "viejo" }), cuerpo = h("div", {}), estado = h("p", { class: "nota estado", role: "status" });
-  const partes = seccionSeparar(), caida = seccionCaida(), queEs = seccionQueEs(), enDolares = h("p", { class: "aviso" }), ia = bloqueIA("cedears");
+  const partes = seccionSeparar(), caida = seccionCaida(), queEs = seccionQueEs(), enDolares = h("p", { class: "aviso" }), excel = descargas("de este CEDEAR", () => { const v = vista!, m = motivo; return import("./excel.ts").then((x) => x.libro(v, m)); });
+  let vista: Vista | null = null;
   let anios = "3"; // el período más largo con precios de todos: es la regla para estar en la lista
   const general = vistaAnalisis("cedears", "Todos los CEDEARs, en las mismas fechas.", h("div", { class: "periodo" }, h("span", { "aria-hidden": "true" }, "Mirando"), selector("cedears-periodo", "Cuánto tiempo mirar", PERIODOS, anios, (v) => { anios = v; pintarGeneral(); })));
   const pintarGeneral = () => general.pintar(analizar(copia, nuevos && Object.keys(nuevos.precios).length ? nuevos : null, monto, Number(anios)));
@@ -116,23 +117,24 @@ function armar(copia: Copia, raiz: HTMLElement) {
     const inicios = comienzos(serie.fechas, hasta), compra = inicios.find((d) => d.slice(0, 7) >= desde) ?? inicios.at(-1)!, anio = compra.slice(0, 4), x = esperar(serie, cer, dolar, compra, hasta)!;
     opciones(selAnio, [...new Set(inicios.map((d) => d.slice(0, 4)))].map((a) => [a, a]), anio);
     opciones(selMes, inicios.filter((d) => d.startsWith(anio)).map((d) => [d.slice(5, 7), f.nombreMes(Number(d.slice(5, 7)))]), compra.slice(5, 7));
-    const vista: Vista = { que, monto, copia, nuevos: n, x, plazo: plazoFijo(tasa, x.desde, x.hasta), precio: ahora?.precio ?? serie.cierres.at(-1)!, historia: previa?.serie ?? copia.series[ticker]!, alDia: !!ahora, dolares: [valorAl(dolar, x.desde)!, valorAl(dolar, x.hasta)!] }, real = x.accion / x.inflacion;
+    const v: Vista = { que, monto, copia, nuevos: n, x, plazo: plazoFijo(tasa, x.desde, x.hasta), precio: ahora?.precio ?? serie.cierres.at(-1)!, historia: previa?.serie ?? copia.series[ticker]!, alDia: !!ahora, dolares: [valorAl(dolar, x.desde)!, valorAl(dolar, x.hasta)!] }, real = x.accion / x.inflacion;
+    vista = v;
     titular.replaceChildren(h("span", { class: "pregunta" }, "¿Cuánto tendría hoy?"), " ", h("span", { class: "b" }, `${f.plata(monto * x.accion)}.`), ` ${Math.abs(real - 1) < 0.03 ? "Casi empata con la inflación" : real > 1 ? "Le ganó a la inflación" : "Perdió contra la inflación"}.`);
     viejo.replaceChildren(f.avisoViejo(x.hasta));
     viejo.hidden = !viejo.textContent;
     cuerpo.replaceChildren(
       barras(([["accion", `${que.nombre}: hoy tendrías`, monto * x.accion], ["inflacion", "Inflación: para comprar lo mismo que entonces, hoy hacen falta", monto * x.inflacion],
-        ...(vista.plazo ? [["plazo", "Plazo fijo renovado cada 30 días: hoy tendrías", monto * vista.plazo]] : []), ["dolar", "Dólares de la bolsa, guardados: hoy tendrías", monto * x.dolar!]] as [string, string, number][]).sort((a, b) => b[2] - a[2])),
+        ...(v.plazo ? [["plazo", "Plazo fijo renovado cada 30 días: hoy tendrías", monto * v.plazo]] : []), ["dolar", "Dólares de la bolsa, guardados: hoy tendrías", monto * x.dolar!]] as [string, string, number][]).sort((a, b) => b[2] - a[2])),
       h("p", { class: "bajada" }, `Todo aumentó, así que tener más pesos no alcanza. En poder de compra, tus ${f.monto(monto)} de ${f.mes(x.desde)} hoy serían ${f.plata(monto * real)}.`),
-      ...(vista.plazo ? [] : [h("p", { class: "nota" }, "El plazo fijo no aparece porque no pudimos traer la tasa de estos días del Banco Central.")]));
-    decirEstado(vista);
-    partes.pintar(vista);
-    queEs.pintar(vista);
-    ia.pintar(ficha(vista, motivo));
+      ...(v.plazo ? [] : [h("p", { class: "nota" }, "El plazo fijo no aparece porque no pudimos traer la tasa de estos días del Banco Central.")]));
+    decirEstado(v);
+    partes.pintar(v);
+    queEs.pintar(v);
+    excel.limpiar();
     pintarGeneral();
     // La peor caída sale solo de la historia, que tiene fechas. En dólares llega hasta la copia: después no hay un dólar de cada día
-    const enPesos = peorCaida(vista.historia.cierres)?.cambio ?? 0, { fechas } = copia.series[ticker]!, d = caidaEnDolares(copia, ticker);
-    caida.pintar({ empresa: { ticker, nombre: que.nombre, rubro: que.que }, monto, precios: { serie: vista.historia, cer, dolar: copia.dolar, tasa: copia.tasa, alDia: true } } as Contexto);
+    const enPesos = peorCaida(v.historia.cierres)?.cambio ?? 0, { fechas } = copia.series[ticker]!, d = caidaEnDolares(copia, ticker);
+    caida.pintar({ empresa: { ticker, nombre: que.nombre, rubro: que.que }, monto, precios: { serie: v.historia, cer, dolar: copia.dolar, tasa: copia.tasa, alDia: true } } as Contexto);
     enDolares.replaceChildren(...(d ? [...(d.cambio < enPesos - 0.01 ? [h("strong", {}, "En pesos no se ve todo. ")] : []), `Medido en dólares${f.esViejo(copia.hasta) ? ` y hasta ${f.mes(copia.hasta)}, porque después no tenemos el dólar de cada día` : ""}, ${que.nombre} llegó a bajar ${f.pct(-d.cambio * 100)}, entre ${f.mes(fechas[d.pico]!)} y ${f.mes(fechas[d.fondo]!)}.`] : []));
   }
   function traer() {
@@ -173,7 +175,7 @@ function armar(copia: Copia, raiz: HTMLElement) {
 
   raiz.replaceChildren(h("section", { class: "portada ancho", id: "cedears-hoy" },
     h("p", { class: "entrada" }, "Un CEDEAR es una parte de una acción de afuera, como Apple o Coca-Cola, que se compra acá y en pesos. Elegí uno y mirá cómo le habría ido a tu plata."),
-    formulario, titular, viejo, cuerpo, estado, ia.nodo, irAlAnalisis("cedears", "Ver todos los CEDEARs juntos: el análisis general")), partes.nodo, caida.nodo, queEs.nodo, general.nodo);
+    formulario, titular, viejo, cuerpo, estado, excel.nodo, irAlAnalisis("cedears", "Ver todos los CEDEARs juntos: el análisis general")), partes.nodo, caida.nodo, queEs.nodo, general.nodo);
   traerHistoria();
   if (!nuevos && copiaVieja(copia)) traer();
   else pintar();

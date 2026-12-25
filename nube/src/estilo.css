@@ -199,18 +199,9 @@ figcaption { margin-top: 1.1rem; font-weight: 600; }
 .ideas li:nth-child(n + 4) { grid-column: span 3; }
 .ideas p { margin-top: .5rem; }
 
-/* ---------- Copiar para una IA, análisis general y descargas ---------- */
-.ia { margin-top: 2rem; padding: 1.1rem 1.4rem 1.3rem; background: var(--hundido); }
-.ia h2 { font-size: 1.45rem; font-weight: 650; font-stretch: 80%; line-height: 1.2; }
-.ia-fila { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem 1.25rem; margin-top: .7rem; }
-.ia-fila > div { flex: 0 1 26rem; min-width: 0; }
-.ia label { display: block; font-weight: 600; }
-.ia select { width: 100%; min-height: 2.75rem; font-family: Saira, system-ui, sans-serif; font-size: 1.05rem; font-weight: 600; font-stretch: 87%; }
-.ia .nota { margin-top: .7rem; max-width: 46rem; }
+/* ---------- Análisis general y descargas ---------- */
 .dice { display: flex; align-items: center; gap: .5rem; margin-top: .8rem; font-weight: 700; overflow-wrap: anywhere; }
 .dice:empty { display: none; }
-.a-mano { margin-top: .8rem; }
-.a-mano textarea { display: block; width: 100%; margin-top: .3rem; padding: .7rem; border: 1.5px solid var(--tenue); border-radius: 0; background: var(--alto); color: var(--tinta); font: 1rem/1.45 Asap, system-ui, sans-serif; resize: vertical; }
 .al-analisis { margin-top: 1.4rem; font-weight: 600; }
 .periodo { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin-top: 1.4rem; font-family: Saira, system-ui, sans-serif; font-weight: 600; font-size: 1.25rem; }
 .conclusiones { display: grid; gap: 1rem; margin-top: 1.75rem; max-width: 52rem; counter-reset: conclusion; }
@@ -220,9 +211,7 @@ figcaption { margin-top: 1.1rem; font-weight: 600; }
 .referencias > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1.25rem; padding: .5rem 0; border-top: 1px solid var(--linea); }
 .referencias dd { flex: none; font-family: Saira, system-ui, sans-serif; font-weight: 700; font-stretch: 80%; font-size: 1.35rem; white-space: nowrap; }
 .descargas { margin-top: 1.75rem; }
-.botones { display: flex; flex-wrap: wrap; gap: .75rem 1rem; }
-.casilla { display: inline-flex; align-items: center; gap: .6rem; min-height: 2.75rem; margin-top: .4rem; font-weight: 600; cursor: pointer; }
-.casilla input { width: 1.3rem; height: 1.3rem; margin: 0; accent-color: var(--accion); }
+.descargas .nota { margin-top: .6rem; }
 .cuadro { margin-top: .9rem; overflow-x: auto; }
 .cuadro table { min-width: 54rem; }
 .cuadro thead th { vertical-align: bottom; line-height: 1.25; }
@@ -284,8 +273,7 @@ figcaption { margin-top: 1.1rem; font-weight: 600; }
   .anios { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .45rem; }
   .anios li { padding-inline: .45rem .2rem; }
   .anios span { font-family: Saira, system-ui, sans-serif; font-stretch: 72%; }
-  .ia { margin-inline: calc(-1 * var(--margen)); padding-inline: var(--margen); }
-  .ia button, .descargas button { flex: 1 1 100%; }
+  .descargas button { width: 100%; }
   .conclusiones li { padding-left: 2rem; font-size: 1.1rem; }
   .cuadro table { min-width: 44rem; font-size: 1rem; }
   .cuadro :is(th, td):first-child { min-width: 8rem; max-width: 9.5rem; }
